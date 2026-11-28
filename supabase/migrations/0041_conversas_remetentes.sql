@@ -1,18 +1,20 @@
 -- Quem pode mandar mensagem pela aba Conversas, e como (Lucca, 28/11/2026): "só a Amanda, a Thaís
 -- e a Stella, por enquanto". A Amanda é a IA (n8n), não passa pela aba; aqui entram as pessoas.
 --
--- Cada pessoa envia com o token PESSOAL dela no Chatwoot. A integração Uazapi↔Chatwoot assina a
--- mensagem no WhatsApp com o nome do usuário do Chatwoot que postou: com o token da integração
--- ("Lucca") toda resposta do dash chegava ao cliente como "*Lucca*". Com o token dela, sai o nome dela.
---
--- O token NUNCA fica no banco: `segredo` é só o NOME do secret da edge function `conversas`
--- (supabase secrets set CHATWOOT_TOKEN_THAIS=...). Sem linha aqui, ou sem o secret, a pessoa vê a
--- aba mas não envia. Rodar um comando por vez no SQL Editor (WAF).
+-- O nome que o cliente vê:
+--  · Meta (o destino, logo): ninguém assina; o dash escreve `*assinatura*` na primeira linha. Basta a
+--    linha aqui: não precisa de token pessoal.
+--  · Uazapi (hoje): a integração assina sozinha com o usuário do Chatwoot que postou; com o token da
+--    integração saía "*Lucca*". Para mandar por aqui antes da Meta, a pessoa precisa do token PESSOAL
+--    dela num secret da function `conversas` (`segredo` = só o NOME do secret; o token nunca fica no
+--    banco). Sem ele, a function recusa em vez de assinar errado.
+-- Sem linha aqui a pessoa vê a aba mas não envia. Rodar um comando por vez no SQL Editor (WAF).
 
 create table if not exists public.conversas_remetentes (
   user_id            uuid primary key references auth.users(id) on delete cascade,
-  chatwoot_agente_id integer not null,             -- usuário dela no Chatwoot (conta 1)
-  segredo            text not null check (segredo ~ '^CHATWOOT_TOKEN_[A-Z_]+$'),
+  chatwoot_agente_id integer,                      -- usuário dela no Chatwoot (conta 1), se tiver
+  assinatura         text not null,                -- o nome que o cliente vê na Meta: *Thaís*
+  segredo            text check (segredo ~ '^CHATWOOT_TOKEN_[A-Z_]+$'),  -- só para a Uazapi
   ativo              boolean not null default true
 );
 
@@ -24,7 +26,7 @@ create policy conversas_remetentes_ver on public.conversas_remetentes
   for select to authenticated using (user_id = auth.uid());
 
 -- Thaís (agente 6 no Chatwoot) e Stella (agente 3)
-insert into public.conversas_remetentes (user_id, chatwoot_agente_id, segredo) values
-  ('b567dac6-b435-4b6a-b35a-dc6f1b6d44bc', 6, 'CHATWOOT_TOKEN_THAIS'),
-  ('e5c65d53-8638-47c8-8166-a64b2cb63820', 3, 'CHATWOOT_TOKEN_STELLA')
+insert into public.conversas_remetentes (user_id, chatwoot_agente_id, assinatura, segredo) values
+  ('b567dac6-b435-4b6a-b35a-dc6f1b6d44bc', 6, 'Thaís', 'CHATWOOT_TOKEN_THAIS'),
+  ('e5c65d53-8638-47c8-8166-a64b2cb63820', 3, 'Stella', 'CHATWOOT_TOKEN_STELLA')
   on conflict (user_id) do nothing;

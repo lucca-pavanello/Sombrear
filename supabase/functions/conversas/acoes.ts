@@ -17,22 +17,31 @@ import { carimboDoModelo, lerModelos, type Modelo, modeloParaEnviar, parametrosD
 /** uma caixa do WhatsApp da loja (tabela caixas_whatsapp) */
 export type Caixa = { canal: 'uazapi' | 'meta'; ativa: boolean }
 
-/**
- * O Chatwoot com o token PESSOAL de quem manda (conversas_remetentes). A Uazapi assina a mensagem no
- * WhatsApp com o nome do usuário do Chatwoot que postou: com o token da integração saía "*Lucca*".
- */
+/** o Chatwoot com um token: JSON (`pedir`) e multipart (`enviarFormulario`, anexo) */
 export type Envio = {
   pedir: Pedir
-  /** o mesmo, em multipart (anexo) */
   enviarFormulario: (caminho: string, form: FormData) => Promise<any>
 }
 
-/** quem chama; `envio` null = vê a aba mas não manda mensagem (por enquanto só a Thaís e a Stella mandam) */
-export type Quem = { id: string; nome: string; envio: Envio | null }
+/**
+ * Quem pode mandar mensagem (conversas_remetentes). Por enquanto só a Thaís e a Stella.
+ *
+ * O nome que o cliente vê depende da caixa:
+ *  · Uazapi (hoje): a integração assina sozinha com o usuário do Chatwoot que postou. Com o token da
+ *    integração saía "*Lucca*"; por isso aqui a mensagem sai com o token PESSOAL dela (`envio`).
+ *  · Meta (destino): ninguém assina. O dash escreve `*<assinatura>*` na primeira linha e manda com o
+ *    token da integração; não precisa de token pessoal.
+ */
+export type Remetente = { assinatura: string; envio: Envio | null }
+
+/** quem chama; `remetente` null = vê a aba mas não manda mensagem */
+export type Quem = { id: string; nome: string; remetente: Remetente | null }
 
 export type Deps = {
   /** fetch JSON do Chatwoot com o token da integração (ler, etiquetas, status, nota); lança em resposta que não é 2xx */
   pedir: Pedir
+  /** o mesmo, em multipart, com o token da integração (anexo na caixa da Meta) */
+  enviarFormulario: Envio['enviarFormulario']
   /** grava a mensagem enviada em mensagens_sombrear; falha aqui não desfaz o envio */
   espelharMensagem: (linha: LinhaMensagem) => Promise<void>
   /** grava aberta/encerrada e etiquetas em conversas_estado */
@@ -119,12 +128,20 @@ const estado = (d: Deps, e: EstadoConversa) => d.espelharEstado(e).catch(x => av
 
 export async function enviar(d: Deps, quem: Quem, p: Extract<Pedido, { acao: 'enviar' | 'enviar_modelo' }>, arquivo: File | null): Promise<Resultado> {
   // antes de tudo: quem não manda mensagem não pode nem pausar a IA por tabela
-  const envio = quem.envio
-  if (!envio) return falha(403, 'Por enquanto só a Thaís e a Stella mandam mensagem por aqui.', 'so_atendentes')
+  const rem = quem.remetente
+  if (!rem) return falha(403, 'Por enquanto só a Thaís e a Stella mandam mensagem por aqui.', 'so_atendentes')
   const conversa = await conversaDaLoja(d, p.conversa_id)
   if (!conversa) return falha(404, 'Não achei essa conversa.', 'conversa')
   const barrado = bloqueio(conversa, p.acao === 'enviar_modelo')
   if (barrado) return barrado
+
+  // como o nome dela chega ao cliente (ver Remetente)
+  const meta = conversa.caixa.canal === 'meta'
+  if (!meta && !rem.envio) {
+    return falha(409, 'Seu usuário do Chatwoot ainda não está ligado ao dash, então a mensagem sairia com o nome errado. Fale com o Lucca.', 'sem_token')
+  }
+  const envio: Envio = meta ? { pedir: d.pedir, enviarFormulario: d.enviarFormulario } : rem.envio!
+  const assinar = (t: string | null) => (meta ? `*${rem.assinatura}*${t ? `\n${t}` : ''}` : t)
 
   // modelo: confere na lista aprovada ANTES de pausar a IA; o texto preenchido vai pro histórico
   let modelo: { content: string; template_params: unknown; carimbo: Record<string, string> } | null = null
@@ -148,14 +165,15 @@ export async function enviar(d: Deps, quem: Quem, p: Extract<Pedido, { acao: 'en
 
   // 3) enviar pela conversa, carimbada com quem mandou (o mapear.ts lê este carimbo)
   const carimbo: Record<string, string> = { autor: 'equipe', autor_nome: quem.nome, user_id: quem.id, origem: 'dash', ...(modelo?.carimbo ?? {}) }
-  const texto = modelo ? modelo.content : p.acao === 'enviar' ? p.texto : null
+  // modelo aprovado sai como foi aprovado (a Meta recusa texto mudado); o resto leva o nome na Meta
+  const texto = modelo ? modelo.content : p.acao === 'enviar' ? assinar(p.texto) : null
   let r: any
   try {
     if (arquivo && p.acao === 'enviar') {
       const form = new FormData()
       form.append('message_type', 'outgoing')
       form.append('private', 'false')
-      if (p.texto) form.append('content', p.texto)
+      if (texto) form.append('content', texto)
       for (const [k, v] of Object.entries(carimbo)) form.append(`content_attributes[${k}]`, v)
       form.append('attachments[]', arquivo, arquivo.name || 'arquivo')
       r = await envio.enviarFormulario(`/conversations/${conversa.id}/messages`, form)
