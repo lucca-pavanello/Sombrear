@@ -21,7 +21,12 @@
  * `voz` (áudio gravado em OGG/Opus): na caixa de hoje (Uazapi) o áudio vai como anexo pela
  * conversa do Chatwoot. No número oficial (V2) passa a sair direto pela Graph com `voice: true`.
  *
- * Env: CHATWOOT_URL, CHATWOOT_SOMBREAR_TOKEN (os mesmos de mensagens-chatwoot) e os do Supabase.
+ * Quem MANDA mensagem tem linha em `conversas_remetentes` (por enquanto Thaís e Stella); os outros veem
+ * a aba, pausam e religam a IA, mas não enviam. Na caixa da Meta o dash escreve o nome dela na primeira
+ * linha; na Uazapi (que assina sozinha com o usuário do Chatwoot) precisa do token pessoal dela num
+ * secret (CHATWOOT_TOKEN_THAIS, CHATWOOT_TOKEN_STELLA), senão recusa com 'sem_token'.
+ *
+ * Env: CHATWOOT_URL, CHATWOOT_SOMBREAR_TOKEN (os mesmos de mensagens-chatwoot), CHATWOOT_TOKEN_* e os do Supabase.
  * Deploy: npx supabase functions deploy conversas --no-verify-jwt
  * (--no-verify-jwt como as outras: o JWT é conferido aqui, e o OPTIONS do CORS chega sem ele)
  */
@@ -29,7 +34,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { preflight, resposta } from '../_shared/resposta.ts'
 import { ADMIN_EMAIL } from '../../../src/lib/constants.ts'
 import type { Pedir } from '../registrar-ligacao/chatwoot.ts'
-import { type Caixa, encerrar, enviar, ia, modelos, type Deps, type Quem } from './acoes.ts'
+import { type Caixa, encerrar, enviar, type Envio, ia, modelos, type Deps, type Quem } from './acoes.ts'
 import { lerPedido, recusaDoArquivo } from './pedido.ts'
 
 const CONTA = 1
@@ -40,32 +45,40 @@ const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 
 const falha = (status: number, erro: string, codigo: string) => resposta(status, { ok: false, erro, codigo })
 
-function chatwoot(caminho: string, init: RequestInit): Promise<Response> {
+function chatwoot(token: string, caminho: string, init: RequestInit): Promise<Response> {
   const base = (Deno.env.get('CHATWOOT_URL') ?? '').replace(/\/$/, '')
   return fetch(`${base}/api/v1/accounts/${CONTA}${caminho}`, {
     ...init,
-    headers: { ...(init.headers ?? {}), api_access_token: Deno.env.get('CHATWOOT_SOMBREAR_TOKEN') ?? '' },
+    headers: { ...(init.headers ?? {}), api_access_token: token },
   })
 }
 
-const pedir: Pedir = async (metodo, caminho, corpo) => {
-  const r = await chatwoot(caminho, {
-    method: metodo,
-    headers: { 'Content-Type': 'application/json' },
-    body: corpo === undefined ? undefined : JSON.stringify(corpo),
-  })
-  if (!r.ok) throw new Error(`chatwoot ${r.status} em ${metodo} ${caminho.split('?')[0]}`)
-  return r.json()
+/** o Chatwoot com um token: o da integração (leituras, etiquetas) ou o pessoal de quem manda */
+function comToken(token: string): Envio {
+  return {
+    async pedir(metodo, caminho, corpo) {
+      const r = await chatwoot(token, caminho, {
+        method: metodo,
+        headers: { 'Content-Type': 'application/json' },
+        body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      })
+      if (!r.ok) throw new Error(`chatwoot ${r.status} em ${metodo} ${caminho.split('?')[0]}`)
+      return r.json()
+    },
+    // sem Content-Type: o fetch põe o multipart com o boundary certo
+    async enviarFormulario(caminho, form) {
+      const r = await chatwoot(token, caminho, { method: 'POST', body: form })
+      if (!r.ok) throw new Error(`chatwoot ${r.status} em POST ${caminho}`)
+      return r.json()
+    },
+  }
 }
+
+const integracao = comToken(Deno.env.get('CHATWOOT_SOMBREAR_TOKEN') ?? '')
 
 const deps: Deps = {
-  pedir,
-  // sem Content-Type: o fetch põe o multipart com o boundary certo
-  async enviarFormulario(caminho, form) {
-    const r = await chatwoot(caminho, { method: 'POST', body: form })
-    if (!r.ok) throw new Error(`chatwoot ${r.status} em POST ${caminho}`)
-    return r.json()
-  },
+  pedir: integracao.pedir,
+  enviarFormulario: integracao.enviarFormulario,
   async espelharMensagem(linha) {
     const { data: lead } = await db.from('crm_sombrear_ia').select('id')
       .eq('id_conversa_chatwoot', String(linha.conversa_id)).limit(1).maybeSingle()
@@ -101,7 +114,17 @@ async function quemChama(req: Request): Promise<Quem | Response> {
   if (perfil?.approved !== true) return falha(403, 'Seu acesso ainda não foi aprovado.', 'acesso')
   const pode = perfil.is_admin === true || perfil.email === ADMIN_EMAIL || perfil.pode_conversas === true
   if (!pode) return falha(403, 'Você não tem acesso às Conversas.', 'acesso')
-  return { id: user.id, nome: String(perfil.full_name ?? '').trim() || 'Equipe' }
+
+  // quem manda mensagem: linha em conversas_remetentes. O token pessoal (só a Uazapi precisa) vem do secret
+  const { data: rem } = await db.from('conversas_remetentes')
+    .select('assinatura, segredo').eq('user_id', user.id).eq('ativo', true).maybeSingle()
+  const token = rem?.segredo ? Deno.env.get(rem.segredo) : undefined
+  if (rem?.segredo && !token) console.error(`[conversas] falta o secret ${rem.segredo}`)
+  const nome = String(perfil.full_name ?? '').trim() || 'Equipe'
+  return {
+    id: user.id, nome,
+    remetente: rem ? { assinatura: String(rem.assinatura), envio: token ? comToken(token) : null } : null,
+  }
 }
 
 /** o pedido do corpo (JSON ou multipart) e o arquivo, se veio */

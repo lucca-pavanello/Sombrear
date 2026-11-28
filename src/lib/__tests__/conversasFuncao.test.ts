@@ -4,11 +4,11 @@
  * mensagem que não vai sair não deixa rastro errado.
  */
 import { describe, expect, it } from 'vitest'
-import { type Caixa, encerrar, enviar, ia, modelos, type Deps } from '../../../supabase/functions/conversas/acoes'
+import { type Caixa, encerrar, enviar, ia, modelos, type Deps, type Quem } from '../../../supabase/functions/conversas/acoes'
 import { comIA, etiquetasDaResposta, lerPedido, recusaDoArquivo, TETO_ENVIO } from '../../../supabase/functions/conversas/pedido'
 import type { EstadoConversa, LinhaMensagem } from '../../../supabase/functions/mensagens-chatwoot/mapear'
 
-const QUEM = { id: 'user-1', nome: 'Thais' }
+let QUEM: Quem = { id: 'user-1', nome: 'Thais', remetente: null }
 
 /** Chatwoot em memória: uma conversa, com as etiquetas e o status que os testes mexem */
 function chatwootFalso(o: {
@@ -26,8 +26,10 @@ function chatwootFalso(o: {
   const estados: EstadoConversa[] = []
   const formularios: FormData[] = []
   const corpos: any[] = []
-  const responder = (metodo: string, caminho: string, corpo?: any) => {
+  const porAtendente: string[] = []
+  const responder = (metodo: string, caminho: string, corpo?: any, atendente = false) => {
     chamadas.push(`${metodo} ${caminho}`)
+    if (atendente) porAtendente.push(`${metodo} ${caminho}`)
     if (o.falhar?.(metodo, caminho)) throw new Error(`chatwoot 500 em ${metodo} ${caminho}`)
     if (caminho.endsWith('/labels')) {
       if (metodo === 'POST') etiquetas = corpo.labels
@@ -43,12 +45,18 @@ function chatwootFalso(o: {
   }
   const deps: Deps = {
     pedir: async (metodo, caminho, corpo) => responder(metodo, caminho, corpo),
-    enviarFormulario: async (caminho, form) => { formularios.push(form); return responder('POST', caminho, { content: form.get('content') }) },
     espelharMensagem: async (l) => { mensagens.push(l) },
     espelharEstado: async (e) => { estados.push(e) },
+    enviarFormulario: async (caminho, form) => { formularios.push(form); return responder('POST', caminho, { content: form.get('content') }) },
     caixas: async () => new Map(o.caixas ?? [[5, { canal: 'uazapi', ativa: true }]]),
   }
-  return { deps, chamadas, mensagens, estados, formularios, corpos, etiquetas: () => etiquetas, status: () => status }
+  // o token pessoal de quem manda: as mesmas respostas, mas a chamada fica marcada como dela
+  const envio = {
+    pedir: async (metodo: 'GET' | 'POST', caminho: string, corpo?: unknown) => responder(metodo, caminho, corpo, true),
+    enviarFormulario: async (caminho: string, form: FormData) => { formularios.push(form); return responder('POST', caminho, { content: form.get('content') }, true) },
+  }
+  QUEM = { id: 'user-1', nome: 'Thais', remetente: { assinatura: 'Thaís', envio } }
+  return { deps, chamadas, mensagens, estados, formularios, corpos, porAtendente, etiquetas: () => etiquetas, status: () => status }
 }
 
 const pedidoEnviar = { acao: 'enviar' as const, conversa_id: 356, texto: 'Bom dia!', voz: false }
@@ -291,5 +299,57 @@ describe('modelos (só Meta)', () => {
     const r = await modelos(chatwootFalso({ inbox: 9, caixas: META, podeResponder: false, templates: [MODELO_OK] }).deps, { acao: 'modelos', conversa_id: 356 })
     expect(r.corpo.janela_fechada).toBe(true)
     expect((r.corpo.modelos as { nome: string }[]).map(m => m.nome)).toEqual(['retomar_orcamento'])
+  })
+})
+
+describe('quem manda mensagem (token pessoal)', () => {
+  it('a mensagem sai pelo token da atendente; etiquetas e leitura seguem no da integração', async () => {
+    const cw = chatwootFalso()
+    expect((await enviar(cw.deps, QUEM, pedidoEnviar, null)).status).toBe(200)
+    expect(cw.porAtendente).toEqual(['POST /conversations/356/messages'])
+    expect(cw.chamadas).toContain('POST /conversations/356/labels')
+  })
+
+  it('sem token de atendente: recusa antes de qualquer chamada e a IA não pausa', async () => {
+    const cw = chatwootFalso()
+    const r = await enviar(cw.deps, { ...QUEM, remetente: null }, pedidoEnviar, null)
+    expect(r.status).toBe(403)
+    expect(r.corpo.codigo).toBe('so_atendentes')
+    expect(cw.chamadas).toEqual([])
+  })
+
+  it('sem token de atendente ainda pausa, religa e encerra', async () => {
+    const cw = chatwootFalso()
+    expect((await ia(cw.deps, { acao: 'ia', conversa_id: 356, ligada: false })).status).toBe(200)
+    expect(cw.etiquetas()).toContain('humano')
+  })
+})
+
+describe('o nome que o cliente vê', () => {
+  it('Uazapi sem token pessoal: recusa (sairia "*Lucca*") e a IA não pausa', async () => {
+    const cw = chatwootFalso()
+    const r = await enviar(cw.deps, { ...QUEM, remetente: { assinatura: 'Thaís', envio: null } }, pedidoEnviar, null)
+    expect(r.corpo.codigo).toBe('sem_token')
+    expect(cw.etiquetas()).toEqual([])
+  })
+
+  it('Uazapi com token: o texto vai sem prefixo (a integração já assina)', async () => {
+    const cw = chatwootFalso()
+    await enviar(cw.deps, QUEM, pedidoEnviar, null)
+    expect(cw.corpos[0].content).toBe('Bom dia!')
+  })
+
+  it('Meta: sem token pessoal, pelo token da integração, com *Thaís* na primeira linha', async () => {
+    const cw = chatwootFalso({ inbox: 9, caixas: META })
+    const r = await enviar(cw.deps, { ...QUEM, remetente: { assinatura: 'Thaís', envio: null } }, pedidoEnviar, null)
+    expect(r.status).toBe(200)
+    expect(cw.corpos[0].content).toBe('*Thaís*\nBom dia!')
+    expect(cw.porAtendente).toEqual([])
+  })
+
+  it('Meta: modelo sai como aprovado, sem o nome', async () => {
+    const cw = chatwootFalso({ inbox: 9, caixas: META, templates: [MODELO_OK] })
+    await enviar(cw.deps, QUEM, { acao: 'enviar_modelo', conversa_id: 356, nome: 'retomar_orcamento', idioma: 'pt_BR', parametros: ['Ana', 'rolô'] }, null)
+    expect(cw.corpos[0].content.startsWith('*')).toBe(false)
   })
 })
