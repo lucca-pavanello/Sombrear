@@ -11,6 +11,7 @@ import {
   telefoneLegivel, tipoDoAnexo, type Anexo, type Conversa, type Mensagem,
 } from '@/lib/conversas/lista'
 import { cn } from '@/lib/utils'
+import { fraseErroMeta } from '@/lib/conversas/errosMeta'
 import Compositor from './Compositor'
 import { BotaoIcone, Confirmar, ImagemAmpliada, Iniciais } from './pecas'
 
@@ -69,7 +70,7 @@ function Entrega({ m }: { m: Mensagem }) {
 }
 
 /** memo: a conversa pode ter centenas de bolhas e, a cada mensagem nova, só a que mudou desenha de novo */
-const Bolha = memo(function Bolha({ m, junta, ampliar }: { m: Mensagem; junta: boolean; ampliar: (url: string) => void }) {
+const Bolha = memo(function Bolha({ m, junta, ampliar, oficial }: { m: Mensagem; junta: boolean; ampliar: (url: string) => void; oficial: boolean }) {
   const sai = m.autor !== 'cliente'
   const ia = m.autor === 'ia'
   const celular = m.autor === 'equipe' && doCelular(m)
@@ -111,7 +112,7 @@ const Bolha = memo(function Bolha({ m, junta, ampliar }: { m: Mensagem; junta: b
       </div>
       {falhou(m) && (
         <p role="alert" className="mt-1 flex max-w-full items-start gap-1 px-1 text-xs text-destructive">
-          <AlertCircle className="mt-px h-3 w-3 shrink-0" aria-hidden="true" /> Não foi entregue{m.erro_entrega ? `: ${m.erro_entrega}` : '.'}
+          <AlertCircle className="mt-px h-3 w-3 shrink-0" aria-hidden="true" /> Não foi entregue{m.erro_entrega ? `: ${fraseErroMeta(m.erro_entrega, { oficial })}` : '.'}
         </p>
       )}
     </div>
@@ -207,7 +208,7 @@ export default function PainelChat({ conversa, voltar, marcarNaoLida, abrirDetal
                 <div className="sticky top-0 z-10 my-3 flex justify-center">
                   <span className="inline-flex h-6 items-center rounded-full border border-border bg-card px-2.5 text-[11px] font-semibold text-muted-foreground shadow-sm">{g.rotulo}</span>
                 </div>
-                {g.itens.map((m, i) => <Bolha key={m.id} m={m} junta={juntaComAnterior(m, g.itens[i - 1])} ampliar={setAmpliada} />)}
+                {g.itens.map((m, i) => <Bolha key={m.id} m={m} junta={juntaComAnterior(m, g.itens[i - 1])} ampliar={setAmpliada} oficial={conversa.canal === 'meta'} />)}
               </div>
             ))}
           </div>

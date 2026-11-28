@@ -14,6 +14,9 @@
  * - equipe pelo celular: a loja responde pelo WhatsApp, o WhatsApp devolve uma cópia e o
  *   Chatwoot grava no usuário dono do token da integração (hoje "Lucca"), COM source_id.
  *   O nome desse usuário não é de quem escreveu, então autor_nome fica null.
+ * - equipe pelo celular na Meta (coexistência): o Chatwoot marca o eco com
+ *   content_attributes.external_echo = true (como no motor do MIP, entrada.ts). Na Meta toda
+ *   mensagem enviada tem source_id (wamid), então o source_id sozinho não serve de sinal lá.
  * - equipe pelo dash (aba Conversas): a function `conversas` carimba content_attributes.autor =
  *   'equipe' com o nome de quem mandou. Vale antes de tudo: o token que envia é o da integração,
  *   então o usuário do Chatwoot não diz quem escreveu.
@@ -151,7 +154,7 @@ export function mapearMensagem(m: MensagemChatwoot, telefoneConversa?: string | 
     autorNome = 'Amanda'
   } else {
     autor = 'equipe'
-    const veioDoCelular = !!m.source_id && nome.toLowerCase() === USUARIO_ESPELHO_CELULAR
+    const veioDoCelular = attrs.external_echo === true || (!!m.source_id && nome.toLowerCase() === USUARIO_ESPELHO_CELULAR)
     canal = veioDoCelular ? 'celular' : 'chatwoot'
     if (veioDoCelular) autorNome = null
   }
