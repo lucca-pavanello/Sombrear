@@ -1,0 +1,126 @@
+{
+ "_foto": {
+  "de": "n8n sombrear",
+  "id": "uRBwU0hv4rHXTElK",
+  "nome": "Amanda | Calc Cortina",
+  "ativo": true,
+  "atualizado_no_n8n": "2026-08-22T23:35:43.441Z"
+ },
+ "nodes": [
+  {
+   "name": "code_calculadora",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "// Stella | Calc Cortina — porta FIEL de src/lib/cortina.ts do dash (validado ao\n// centavo contra os orcamentos reais da loja em 14/08/2026). NAO mude contas\n// aqui sem mudar la: os dois motores precisam dar o MESMO centavo.\n// Precos vem do Supabase (precos_cortina_tecidos / precos_cortina_valores) —\n// nada de valor hardcodado. Varao duplo sem preco => recusa com motivo\n// (\"sob consulta\"), nunca chute.\n\nconst r2 = (v) => Math.round((v + 1e-9) * 100) / 100;\nconst subirAoPasso = (v, passo) => Math.ceil(v / passo - 1e-9) * passo;\nconst fmtM = (v) => v.toFixed(2).replace('.', ',') + 'm';\nconst fmtRS = (v) => 'R$ ' + v.toFixed(2).replace('.', ',');\nconst brl = (v) => {\n  const n = Math.round(Number(v || 0) * 100) / 100;\n  const p = n.toFixed(2).split('.');\n  return 'R$ ' + p[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.') + ',' + p[1];\n};\n\nconst inp = $('Receber_Dados_Cortina - Trigger').first().json;\nconst tecidosAll = $('supa_tecidos').all().map(r => r.json);\nconst valores = $input.all().map(r => r.json);\n\nconst norm = (s) => String(s || '').toLowerCase()\n  .normalize('NFD').replace(/[̀-ͯ]/g, '')\n  .replace(/[^a-z0-9]+/g, ' ').trim();\n\n// O agente manda o nome como o cliente falou (\"gaze de linho\", \"blackout 70\").\n// Casa por tokens: todos os tokens pedidos precisam aparecer no nome da tabela;\n// empate resolve pelo mais barato (nunca cobrar mais por ambiguidade).\nfunction acharTecido(nome, tipo) {\n  const alvo = norm(nome);\n  if (!alvo) return null;\n  const doTipo = tecidosAll.filter(t => t.tipo === tipo);\n  const exato = doTipo.find(t => norm(t.nome) === alvo);\n  if (exato) return exato;\n  const toks = alvo.split(' ').filter(x => x && x !== 'm' && x !== '3 00m');\n  const candidatos = doTipo.filter(t => {\n    const n = ' ' + norm(t.nome) + ' ';\n    return toks.every(tk => n.indexOf(tk) >= 0);\n  });\n  if (candidatos.length) return candidatos.sort((a, b) => Number(a.preco) - Number(b.preco))[0];\n  return null;\n}\nfunction maisBarato(tipo) {\n  return tecidosAll.filter(t => t.tipo === tipo)\n    .sort((a, b) => Number(a.preco) - Number(b.preco))[0] || null;\n}\n\nconst param = (chave, padrao) => {\n  const p = valores.find(v => v.chave === chave);\n  const n = Number(p && p.valor);\n  return p && p.valor != null && isFinite(n) ? n : padrao;\n};\nconst paramOpcionalZero = (chave) => {\n  const p = valores.find(v => v.chave === chave);\n  const n = Number(p && p.valor);\n  return p && p.valor != null && isFinite(n) ? n : null;\n};\nconst paramOpcional = (chave) => {\n  const p = valores.find(v => v.chave === chave);\n  const n = Number(p && p.valor);\n  return p && p.valor != null && isFinite(n) && n > 0 ? n : null;\n};\n\nconst falha = (motivo) => [{ json: {\n  tipo: 'cortina', valor_venda: 0, custo: 0, acabamentos: 'Sem',\n  valor_venda_acabamento: 0, valor_instalacao: 0, instalacao_sob_consulta: false,\n  motivo: motivo,\n} }];\n\n/* ── entrada ────────────────────────────────────────────────── */\nconst parseNum = (v) => {\n  const n = parseFloat(String(v == null ? '' : v).replace(',', '.'));\n  return isFinite(n) ? n : 0;\n};\nconst simNao = (v) => /^(1|true|sim|s|yes)$/i.test(String(v == null ? '' : v).trim());\n\nconst L = parseNum(inp.Larg != null ? inp.Larg : inp.Largura);\nconst A = parseNum(inp.Alt != null ? inp.Alt : inp.Altura);\nconst qtd = Math.max(1, Math.round(parseNum(inp.Qtd != null ? inp.Qtd : inp.Quantidade) || 1));\nif (!(L > 0) || !(A > 0)) return falha('faltou a largura ou a altura da cortina');\n\nconst tipoRaw = norm(inp.cortina_tipo);\nconst modelo = tipoRaw.indexOf('preg') >= 0 ? 'pregas'\n  : tipoRaw.indexOf('franz') >= 0 ? 'franzida' : 'wave';\n\nconst supRaw = norm(inp.cortina_suporte);\nconst suporte = supRaw.indexOf('varao') >= 0 || supRaw.indexOf('vara') >= 0\n  ? (supRaw.indexOf('dupl') >= 0 ? 'varao_duplo' : 'varao_simples')\n  : (supRaw.indexOf('dupl') >= 0 ? 'trilho_duplo' : 'trilho_simples');\nconst ROTULO_SUPORTE = { trilho_simples: 'Trilho simples', trilho_duplo: 'Trilho duplo', varao_simples: 'Varão simples', varao_duplo: 'Varão duplo' };\nconst CHAVE_SUPORTE = { trilho_simples: 'preco_trilho_simples', trilho_duplo: 'preco_trilho_duplo', varao_simples: 'preco_varao_simples', varao_duplo: 'preco_varao_duplo' };\nconst ehVarao = suporte === 'varao_simples' || suporte === 'varao_duplo';\n\nconst tecidoNome = String(inp.Tecido || '').trim();\nconst tecido = /mais\\s*barato/i.test(tecidoNome) || !tecidoNome\n  ? maisBarato('tecido')\n  : acharTecido(tecidoNome, 'tecido');\nif (!tecido) return falha('o tecido \"' + tecidoNome + '\" nao esta no catalogo de cortinas — os tecidos disponiveis sao: '\n  + tecidosAll.filter(t => t.tipo === 'tecido').map(t => t.nome).join(', '));\n\nconst forroRaw = String(inp.cortina_forro || '').trim();\nlet forro = null;\nif (forroRaw && !/^(nao|n|sem|0|false)$/i.test(forroRaw)) {\n  forro = /^(sim|s|1|true|comum|forro)$/i.test(forroRaw) ? maisBarato('forro') : acharTecido(forroRaw, 'forro');\n  if (!forro) return falha('o forro \"' + forroRaw + '\" nao esta no catalogo — os forros disponiveis sao: '\n    + tecidosAll.filter(t => t.tipo === 'forro').map(t => t.nome).join(', '));\n}\n\nconst franzido = simNao(inp.cortina_franzido);\nconst incluirColocacao = simNao(inp.cortina_colocacao);\n\n// Ou o forro vai COSTURADO JUNTO, ou vira o PAINEL FRANZIDO atras — nunca os\n// dois. Se o cliente pediu franzido, o forro informado e o painel de tras.\nlet franzidoTecido = null;\nif (franzido) { franzidoTecido = forro; forro = null; }\n\n/* ── consumo (identico ao motor do dash) ────────────────────── */\nconst observacoes = [];\nconst memorial = [];\nconst limite = param('altura_limite_wave', 2.8);\nconst larguraRolo = Number(tecido.largura_rolo) || param('largura_rolo_padrao', 3);\nconst irregular = A > limite;\nconst fator = modelo === 'wave'\n  ? (irregular ? param('fator_wave_irregular', 3) : param('fator_wave_regular', 2.5))\n  : param('fator_prega_franzida', 3);\n\nconst bruto = L * fator;\nlet consumo, alturas = null, corte = null;\nif (!irregular) {\n  consumo = bruto;\n} else {\n  const passo = param('passo_alturas', 0.5);\n  const brutas = bruto / larguraRolo;\n  alturas = subirAoPasso(brutas, passo);\n  const entretelaCorte = modelo === 'franzida'\n    ? param('acrescimo_entretela_franzido', 0.10)\n    : param('acrescimo_entretela', 0.12);\n  corte = A + entretelaCorte + param('acrescimo_barra', 0.18);\n  consumo = alturas * corte;\n  memorial.push(fmtM(bruto) + ' / ' + fmtM(larguraRolo) + ' = ' + String(alturas).replace('.', ',') + ' alturas de ' + fmtM(corte));\n}\nmemorial.unshift(fmtM(L) + ' x ' + String(fator).replace('.', ',') + ' = ' + fmtM(bruto) + ' de tecido'\n  + (modelo === 'wave' ? ' (Wave ' + (irregular ? 'irregular' : 'regular') + ')' : ''));\n\n/* ── itens (sem arredondar; so no fim) ──────────────────────── */\nconst itens = [];\nconst add = (item, valor) => itens.push({ item: item, valor: valor });\n\nadd('Tecido ' + tecido.nome, consumo * Number(tecido.preco));\nif (forro) add('Forro ' + forro.nome, consumo * Number(forro.preco));\n\nconst metragemMo = consumo * (forro ? 2 : 1);\nconst moFaixa = param('mo_metragem', 1.5);\nconst moValor = param('mo_valor', 40);\nadd('Mão de obra', metragemMo / moFaixa * moValor);\n\nconst fita = modelo === 'wave' ? param('preco_fita_wave', 31.4) : param('preco_franzidor', 2.5);\nadd(modelo === 'wave' ? 'Fita/entretela' : 'Franzidor', consumo * fita);\n\nif (franzido) {\n  const levaFita = paramOpcionalZero('franzido_leva_fita');\n  const moIgual = paramOpcionalZero('franzido_mo_igual');\n  if (levaFita == null || moIgual == null) {\n    return falha('o painel franzido depende de configuracao pendente na tabela de precos (franzido leva fita / mo igual)');\n  }\n  const tecidoFr = (franzidoTecido || tecido);\n  const fatorFr = Number(tecidoFr.fator_franzido) > 0 ? Number(tecidoFr.fator_franzido) : param('fator_franzido', 1.8);\n  const consumoFr = L * fatorFr;\n  memorial.push('franzido atras: ' + fmtM(L) + ' x ' + String(fatorFr).replace('.', ',') + ' = ' + fmtM(consumoFr));\n  add('Franzido — ' + tecidoFr.nome, consumoFr * Number(tecidoFr.preco));\n  if (moIgual === 1) add('Mão de obra do franzido', consumoFr / moFaixa * moValor);\n  if (levaFita === 1) add('Franzidor do franzido', consumoFr * param('preco_franzidor', 2.5));\n}\n\nconst precoSuporte = paramOpcional(CHAVE_SUPORTE[suporte]);\nif (precoSuporte == null) {\n  return falha(ROTULO_SUPORTE[suporte] + ' e SOB CONSULTA (ainda sem preco de tabela). '\n    + 'Ofereca cotar com trilho duplo ou varao simples, ou diga que a equipe confirma o valor do '\n    + ROTULO_SUPORTE[suporte].toLowerCase() + ' e retorna.');\n}\nlet larguraSuporte = L;\nif (ehVarao) {\n  const passoVarao = param('passo_varao', 0.5);\n  larguraSuporte = subirAoPasso(L, passoVarao);\n}\nadd(ROTULO_SUPORTE[suporte], larguraSuporte * precoSuporte);\n\nif (incluirColocacao) add('Colocação', param('preco_colocacao', 25) * L);\n\n/* ── fechamento: arredonda SO agora ─────────────────────────── */\nconst subtotalCru = itens.reduce((s, i) => s + i.valor, 0) * qtd;\nconst subtotal = r2(subtotalCru);\nconst parcelado = r2(subtotalCru * (1 + param('acrescimo_parcelado_pct', 6) / 100));\nconst avista = r2(subtotalCru * (1 - param('desconto_avista_pct', 5) / 100));\n\nconst rotuloModelo = modelo === 'wave' ? 'Wave' : modelo === 'pregas' ? 'Pregas' : 'Franzida';\nif (modelo !== 'wave') observacoes.push('Pregas/Franzida: regras da loja de 14/08, ainda sem orcamento real de prova — confira antes de fechar.');\nif (ehVarao && larguraSuporte > L + 1e-9) observacoes.push('Varao vendido em barra de 0,5 em 0,5m: ' + fmtM(L) + ' vira ' + fmtM(larguraSuporte) + '.');\nif (qtd > 1) observacoes.push('Valor de ' + qtd + ' cortinas iguais.');\n\nreturn [{ json: {\n  tipo: 'cortina',\n  valor_venda: parcelado,          // padrao da loja: valor comercial em ate 4x\n  custo: 0,\n  acabamentos: 'Sem',\n  valor_venda_acabamento: 0,\n  valor_instalacao: 0,\n  instalacao_sob_consulta: false,\n  extras: {\n    produto: 'Cortina ' + rotuloModelo,\n    tecido: tecido.nome,\n    forro: forro ? forro.nome : (franzido ? 'painel franzido atras' : null),\n    suporte: ROTULO_SUPORTE[suporte],\n    colocacao_inclusa: incluirColocacao,\n    // colocacao NAO e \"sob consulta\": tem tabela (R$/m de largura). Quando nao\n    // incluida, o agente oferece como opcional com este valor.\n    colocacao_opcional: incluirColocacao ? null : r2(param('preco_colocacao', 25) * L * qtd),\n    colocacao_opcional_fmt: incluirColocacao ? null : brl(r2(param('preco_colocacao', 25) * L * qtd)),\n    subtotal: subtotal,\n    parcelado: parcelado,\n    parcelado_fmt: brl(parcelado),\n    avista: avista,\n    avista_fmt: brl(avista),\n    consumo_m: r2(consumo),\n    prazo: '20 a 25 dias uteis',\n    memorial: memorial,\n    observacoes: observacoes,\n  },\n} }];\n"
+   }
+  },
+  {
+   "name": "code_colapsar",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "// colapsa para 1 item: o proximo getAll roda 1x, nao 1x por tecido\nreturn [{ json: { total_tecidos: $input.all().length } }];"
+   }
+  },
+  {
+   "name": "Nota",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "height": 352,
+    "width": 1160,
+    "content": "## Stella | Calc Cortina\nPorta FIEL do motor do dash (src/lib/cortina.ts) — validada ao centavo contra os orcamentos reais da loja (14/08).\nPrecos: precos_cortina_tecidos / precos_cortina_valores (Supabase). Varao duplo sem preco => devolve motivo 'sob consulta' (valor_venda=0) e o Roteador explica ao cliente.\nEntrada (passthrough, via Adapter_Input do Roteador): Larg, Alt, Qtd, Tecido, cortina_tipo (wave|pregas|franzida), cortina_suporte, cortina_forro, cortina_franzido, cortina_colocacao.\nQualquer mudanca de regra: mudar TAMBEM no dash e rodar os goldens (motor.test.ts) + QA.",
+    "color": 6
+   }
+  },
+  {
+   "name": "Receber_Dados_Cortina - Trigger",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1.1,
+   "parameters": {
+    "inputSource": "passthrough"
+   }
+  },
+  {
+   "name": "supa_tecidos",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_cortina_tecidos",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "supa_valores",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_cortina_valores",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  }
+ ],
+ "connections": {
+  "Receber_Dados_Cortina - Trigger": {
+   "main": [
+    [
+     {
+      "node": "supa_tecidos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_tecidos": {
+   "main": [
+    [
+     {
+      "node": "code_colapsar",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "code_colapsar": {
+   "main": [
+    [
+     {
+      "node": "supa_valores",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_valores": {
+   "main": [
+    [
+     {
+      "node": "code_calculadora",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ }
+}

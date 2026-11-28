@@ -1,0 +1,163 @@
+[
+ {
+  "arquivo": "agente.json",
+  "id": "X4m4xyhiekL36m8h",
+  "nome": "Amanda | Agente principal",
+  "ativo": true,
+  "nodes": 141
+ },
+ {
+  "arquivo": "crm.json",
+  "id": "4YOzsi5c4kgFebId",
+  "nome": "Amanda | CRM",
+  "ativo": true,
+  "nodes": 30
+ },
+ {
+  "arquivo": "supervisor.json",
+  "id": "XTzhHWUmv0ewvhh4",
+  "nome": "Orçamentos | Supervisor",
+  "ativo": true,
+  "nodes": 62
+ },
+ {
+  "arquivo": "orc-rolo.json",
+  "id": "ox3dY1ErAF7AflDS",
+  "nome": "Orçamentos | Rolo",
+  "ativo": true,
+  "nodes": 31
+ },
+ {
+  "arquivo": "orc-double.json",
+  "id": "QdS7PySPhz7WBqOd",
+  "nome": "Orçamentos | Double",
+  "ativo": true,
+  "nodes": 31
+ },
+ {
+  "arquivo": "orc-romana.json",
+  "id": "TH6C2XH4DZpVNttx",
+  "nome": "Orçamentos | Romana",
+  "ativo": true,
+  "nodes": 29
+ },
+ {
+  "arquivo": "orc-ph-aluminio.json",
+  "id": "RCb4YeZImv0SBTsK",
+  "nome": "Orçamentos | PH Alumínio",
+  "ativo": true,
+  "nodes": 24
+ },
+ {
+  "arquivo": "orc-pv.json",
+  "id": "hQnfyByL6TxRr0lN",
+  "nome": "Orçamentos | PV",
+  "ativo": true,
+  "nodes": 24
+ },
+ {
+  "arquivo": "orc-ph-50.json",
+  "id": "6fhbRgLi0ocbiJFb",
+  "nome": "Orçamentos | PH 50mm",
+  "ativo": true,
+  "nodes": 24
+ },
+ {
+  "arquivo": "orc-rolo-motorizado.json",
+  "id": "EmxIkMe9qybzU20D",
+  "nome": "Orçamentos | Rolo Motorizado",
+  "ativo": true,
+  "nodes": 30
+ },
+ {
+  "arquivo": "sub-sobre-a-sombrear.json",
+  "id": "Pa8VIezmBoHWGh6l",
+  "nome": "Amanda | Sobre a Sombrear",
+  "ativo": true,
+  "nodes": 4
+ },
+ {
+  "arquivo": "sub-roteador-de-orcamentos.json",
+  "id": "WUPV24hJZtBeGzN5",
+  "nome": "Amanda | Roteador de orçamentos",
+  "ativo": true,
+  "nodes": 27
+ },
+ {
+  "arquivo": "sub-consultor-de-ambientes.json",
+  "id": "BaV8KNysupDwjaWW",
+  "nome": "Amanda | Consultor de ambientes",
+  "ativo": true,
+  "nodes": 4
+ },
+ {
+  "arquivo": "sub-catalogo.json",
+  "id": "jXB8YZ1WJhMrXSbo",
+  "nome": "Amanda | Catálogo",
+  "ativo": true,
+  "nodes": 4
+ },
+ {
+  "arquivo": "sub-quebra-de-objecoes.json",
+  "id": "UFEYbYYHGW63olEO",
+  "nome": "Amanda | Quebra de objeções",
+  "ativo": true,
+  "nodes": 4
+ },
+ {
+  "arquivo": "sub-calc-rolo.json",
+  "id": "19oWVJGeJ2M2QP79",
+  "nome": "Amanda | Calc Rolo",
+  "ativo": true,
+  "nodes": 26
+ },
+ {
+  "arquivo": "sub-calc-double.json",
+  "id": "JXN62dGlGiTY4Sxb",
+  "nome": "Amanda | Calc Double",
+  "ativo": true,
+  "nodes": 26
+ },
+ {
+  "arquivo": "sub-calc-romana.json",
+  "id": "jKq0X5bbLMFpIu7U",
+  "nome": "Amanda | Calc Romana",
+  "ativo": true,
+  "nodes": 24
+ },
+ {
+  "arquivo": "sub-calc-ph-aluminio.json",
+  "id": "gCCKFCqYEoi25Pc3",
+  "nome": "Amanda | Calc PH Alumínio",
+  "ativo": true,
+  "nodes": 19
+ },
+ {
+  "arquivo": "sub-calc-pv.json",
+  "id": "qBqV9aZraMPftrgD",
+  "nome": "Amanda | Calc PV",
+  "ativo": true,
+  "nodes": 19
+ },
+ {
+  "arquivo": "sub-calc-ph-50mm.json",
+  "id": "m9A8x2mzprKAujKQ",
+  "nome": "Amanda | Calc PH 50mm",
+  "ativo": true,
+  "nodes": 19
+ },
+ {
+  "arquivo": "sub-calc-rolo-motorizado.json",
+  "id": "f1EkN5KUqgmaWJlw",
+  "nome": "Amanda | Calc Rolo Motorizado",
+  "ativo": true,
+  "nodes": 25
+ },
+ {
+  "arquivo": "sub-calc-cortina.json",
+  "id": "uRBwU0hv4rHXTElK",
+  "nome": "Amanda | Calc Cortina",
+  "ativo": true,
+  "nodes": 6
+ }
+]

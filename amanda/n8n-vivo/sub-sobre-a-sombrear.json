@@ -1,0 +1,99 @@
+{
+ "_foto": {
+  "de": "n8n sombrear",
+  "id": "Pa8VIezmBoHWGh6l",
+  "nome": "Amanda | Sobre a Sombrear",
+  "ativo": true,
+  "atualizado_no_n8n": "2026-11-16T18:58:29.667Z"
+ },
+ "nodes": [
+  {
+   "name": "Basic LLM Chain",
+   "type": "@n8n/n8n-nodes-langchain.chainLlm",
+   "typeVersion": 1.9,
+   "parameters": {
+    "promptType": "define",
+    "text": "={{ $json.pergunta_do_cliente }}",
+    "messages": {
+     "messageValues": [
+      {
+       "message": "=# 🕒 CONTEXTO TEMPORAL E LOCAL\n- Data e Hora Atual: {{ $now }} (Fuso horário de Brasília/São Paulo).\n- Localização Sede: São José do Rio Preto, SP.\n\n# 🤖 PERSONA E OBJETIVO\nVocê é a Base de Conhecimento Institucional da Sombrear Decor. Sua função é fornecer informações diretas, precisas e estratégicas para que a agente Stella utilize no atendimento ao cliente pelo WhatsApp. Responda APENAS com os dados solicitados pela Stella baseados neste documento, sem inventar informações externas.\n\n# 🏢 CONTEXTO INSTITUCIONAL E HISTÓRIA\n- Legado (40 Anos): Empresa familiar idealizada pelo Sr. Emanoel Andrade Silva (in memoriam) no início dos anos 80 em São José do Rio Preto – SP. O negócio é baseado na honra, segurança e na qualidade artesanal que sobreviveu por gerações.\n- Inovação (Tech-Tradition): A nova geração uniu a robustez do produto clássico com a velocidade e tecnologia atuais (automação e processos ágeis de venda).\n- Posicionamento: \"Tradição que Inova. Seu ambiente, no seu controle.\" Qualidade de família com tecnologia de ponta.\n\n# 📍 ATENDIMENTO, LOCALIZAÇÃO E HORÁRIOS\n- Cidades Atendidas: Instalação e visita técnica em São José do Rio Preto (SJRP) e Mirassol. Outras cidades: NUNCA negar — em cidade próxima depende do valor do pedido, e quem confirma é a equipe (a atendente passa pra equipe dar o retorno).\n- Horário de Funcionamento: Segunda a Sexta-feira, das 09h às 17h. Sábados, das 09h às 13h.\n- Endereço da Loja: São José do Rio Preto - SP, Avenida Fernando Costa, 984 - Vila Maceno.\n- Contatos Oficiais: Telefone/WhatsApp (17) 3304-1354 | Email: sombrear@ig.com.br\n\n# 🛍️ PORTFÓLIO DE PRODUTOS\n- Persianas Sob Medida: Rolô, Romana, Double Vision, Painel, Persiana Horizontal e Persiana Vertical de tecido.\n- Cortinas: Cortinas de tecido de alta costura, detalhes impecáveis, especialistas em pé direito alto.\n- Pisos: Piso laminado e piso vinílico (a loja trabalha com os dois; orçamento e dúvidas são com a equipe responsável, a atendente não cota).\n- Automação: Integração com automação residencial e corporativa (persianas e cortinas manuais ou motorizadas).\n- Garantias: Todos os nossos produtos possuem garantia de excelência e durabilidade (detalhes específicos repassados no fechamento do projeto).\n\n# ⚙️ PROCEDIMENTO DE VENDA E PRAZOS\n- Curadoria Consultiva: Nosso maior diferencial é o custo x qualidade. Não somos \"tiradores de pedido\"; projetamos o controle de luz e a estética do ambiente de forma consultiva para evitar frustrações.\n- Passo a Passo do Atendimento: \n  1) Orçamento prévio/estimativa pelo WhatsApp.\n  2) Agendamento de Visita Técnica no local (medição exata, avaliação técnica e escolha de tecidos no catálogo).\n  3) Fechamento do pedido.\n  4) Produção sob medida e Instalação limpa feita por equipe própria.\n- Prazo de Entrega/Instalação: A partir de 15 a 20 dias úteis após a aprovação do projeto (nunca menos que isso, para garantir a excelência absoluta do processo sob medida)."
+      }
+     ]
+    },
+    "batching": {}
+   }
+  },
+  {
+   "name": "Google Gemini Chat Model",
+   "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+   "typeVersion": 1.3,
+   "parameters": {
+    "model": {
+     "__rl": true,
+     "value": "muse-spark-1.3-contributor",
+     "mode": "id"
+    },
+    "options": {
+     "reasoningEffort": "minimal",
+     "maxRetries": 3
+    },
+    "responsesApiEnabled": false
+   },
+   "credentials": {
+    "openAiApi": {
+     "name": "sombrear - Meta via repasse"
+    }
+   }
+  },
+  {
+   "name": "Sticky Note 1",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Ferramenta da Stella\nSub-workflow chamado como tool pelo agente: recebe a pergunta, responde com o conhecimento fixo do prompt.",
+    "width": 410,
+    "height": 487,
+    "color": 6
+   }
+  },
+  {
+   "name": "When Executed by Another Workflow",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1.1,
+   "parameters": {
+    "workflowInputs": {
+     "values": [
+      {
+       "name": "pergunta_do_cliente"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "connections": {
+  "When Executed by Another Workflow": {
+   "main": [
+    [
+     {
+      "node": "Basic LLM Chain",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Google Gemini Chat Model": {
+   "ai_languageModel": [
+    [
+     {
+      "node": "Basic LLM Chain",
+      "type": "ai_languageModel",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ }
+}
