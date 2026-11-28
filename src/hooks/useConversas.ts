@@ -160,6 +160,23 @@ async function chamar<T extends Record<string, unknown>>(body: Record<string, un
 export type Envio = { conversaId: number; texto?: string; arquivo?: File; voz?: boolean }
 
 /** texto, ou arquivo com legenda; `voz` marca o áudio gravado. Enviar pausa a IA na conversa. */
+/**
+ * Se quem está logado manda mensagem pela aba (linha própria em `conversas_remetentes`; a RLS só
+ * devolve a da pessoa). Por enquanto só a Thaís e a Stella. Na dúvida (carregando, erro), não mostra
+ * o campo: quem decide de verdade é a function, que recusa com 'so_atendentes'.
+ */
+export function useSouRemetente() {
+  return useQuery({
+    queryKey: ['conversas-remetente'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('conversas_remetentes').select('user_id').eq('ativo', true).maybeSingle()
+      if (error) throw error
+      return !!data
+    },
+    staleTime: 5 * 60_000,
+  })
+}
+
 export function useEnviarMensagem() {
   const qc = useQueryClient()
   return useMutation({

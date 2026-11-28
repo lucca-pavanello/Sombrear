@@ -21,7 +21,11 @@
  * `voz` (áudio gravado em OGG/Opus): na caixa de hoje (Uazapi) o áudio vai como anexo pela
  * conversa do Chatwoot. No número oficial (V2) passa a sair direto pela Graph com `voice: true`.
  *
- * Env: CHATWOOT_URL, CHATWOOT_SOMBREAR_TOKEN (os mesmos de mensagens-chatwoot) e os do Supabase.
+ * Quem MANDA mensagem tem linha em `conversas_remetentes` e o token pessoal do Chatwoot num secret
+ * (CHATWOOT_TOKEN_THAIS, CHATWOOT_TOKEN_STELLA): a mensagem sai com o nome dela no WhatsApp. Os outros
+ * veem a aba, pausam e religam a IA, mas não enviam.
+ *
+ * Env: CHATWOOT_URL, CHATWOOT_SOMBREAR_TOKEN (os mesmos de mensagens-chatwoot), CHATWOOT_TOKEN_* e os do Supabase.
  * Deploy: npx supabase functions deploy conversas --no-verify-jwt
  * (--no-verify-jwt como as outras: o JWT é conferido aqui, e o OPTIONS do CORS chega sem ele)
  */
@@ -29,7 +33,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { preflight, resposta } from '../_shared/resposta.ts'
 import { ADMIN_EMAIL } from '../../../src/lib/constants.ts'
 import type { Pedir } from '../registrar-ligacao/chatwoot.ts'
-import { type Caixa, encerrar, enviar, ia, modelos, type Deps, type Quem } from './acoes.ts'
+import { type Caixa, encerrar, enviar, type Envio, ia, modelos, type Deps, type Quem } from './acoes.ts'
 import { lerPedido, recusaDoArquivo } from './pedido.ts'
 
 const CONTA = 1
@@ -40,32 +44,37 @@ const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
 
 const falha = (status: number, erro: string, codigo: string) => resposta(status, { ok: false, erro, codigo })
 
-function chatwoot(caminho: string, init: RequestInit): Promise<Response> {
+function chatwoot(token: string, caminho: string, init: RequestInit): Promise<Response> {
   const base = (Deno.env.get('CHATWOOT_URL') ?? '').replace(/\/$/, '')
   return fetch(`${base}/api/v1/accounts/${CONTA}${caminho}`, {
     ...init,
-    headers: { ...(init.headers ?? {}), api_access_token: Deno.env.get('CHATWOOT_SOMBREAR_TOKEN') ?? '' },
+    headers: { ...(init.headers ?? {}), api_access_token: token },
   })
 }
 
-const pedir: Pedir = async (metodo, caminho, corpo) => {
-  const r = await chatwoot(caminho, {
-    method: metodo,
-    headers: { 'Content-Type': 'application/json' },
-    body: corpo === undefined ? undefined : JSON.stringify(corpo),
-  })
-  if (!r.ok) throw new Error(`chatwoot ${r.status} em ${metodo} ${caminho.split('?')[0]}`)
-  return r.json()
+/** o Chatwoot com um token: o da integração (leituras, etiquetas) ou o pessoal de quem manda */
+function comToken(token: string): Envio {
+  return {
+    async pedir(metodo, caminho, corpo) {
+      const r = await chatwoot(token, caminho, {
+        method: metodo,
+        headers: { 'Content-Type': 'application/json' },
+        body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      })
+      if (!r.ok) throw new Error(`chatwoot ${r.status} em ${metodo} ${caminho.split('?')[0]}`)
+      return r.json()
+    },
+    // sem Content-Type: o fetch põe o multipart com o boundary certo
+    async enviarFormulario(caminho, form) {
+      const r = await chatwoot(token, caminho, { method: 'POST', body: form })
+      if (!r.ok) throw new Error(`chatwoot ${r.status} em POST ${caminho}`)
+      return r.json()
+    },
+  }
 }
 
 const deps: Deps = {
-  pedir,
-  // sem Content-Type: o fetch põe o multipart com o boundary certo
-  async enviarFormulario(caminho, form) {
-    const r = await chatwoot(caminho, { method: 'POST', body: form })
-    if (!r.ok) throw new Error(`chatwoot ${r.status} em POST ${caminho}`)
-    return r.json()
-  },
+  pedir: comToken(Deno.env.get('CHATWOOT_SOMBREAR_TOKEN') ?? '').pedir,
   async espelharMensagem(linha) {
     const { data: lead } = await db.from('crm_sombrear_ia').select('id')
       .eq('id_conversa_chatwoot', String(linha.conversa_id)).limit(1).maybeSingle()
@@ -101,7 +110,13 @@ async function quemChama(req: Request): Promise<Quem | Response> {
   if (perfil?.approved !== true) return falha(403, 'Seu acesso ainda não foi aprovado.', 'acesso')
   const pode = perfil.is_admin === true || perfil.email === ADMIN_EMAIL || perfil.pode_conversas === true
   if (!pode) return falha(403, 'Você não tem acesso às Conversas.', 'acesso')
-  return { id: user.id, nome: String(perfil.full_name ?? '').trim() || 'Equipe' }
+
+  // quem manda mensagem: linha em conversas_remetentes E o secret do token dela publicado
+  const { data: rem } = await db.from('conversas_remetentes')
+    .select('segredo').eq('user_id', user.id).eq('ativo', true).maybeSingle()
+  const token = rem?.segredo ? Deno.env.get(rem.segredo) : undefined
+  if (rem && !token) console.error(`[conversas] falta o secret ${rem.segredo}`)
+  return { id: user.id, nome: String(perfil.full_name ?? '').trim() || 'Equipe', envio: token ? comToken(token) : null }
 }
 
 /** o pedido do corpo (JSON ou multipart) e o arquivo, se veio */

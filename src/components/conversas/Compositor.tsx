@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Bot, Clock, FileText, Lock, MessageSquareText, Mic, Paperclip, Send, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/primitives'
-import { useEnviarMensagem } from '@/hooks/useConversas'
+import { useEnviarMensagem, useSouRemetente } from '@/hooks/useConversas'
 import { useGravadorVoz } from '@/hooks/useGravadorVoz'
 import { ACEITA, problemaDoArquivo, tamanhoLegivel, tipoDoArquivo } from '@/lib/conversas/anexos'
 import { podeGravarAudio, tempoDeGravacao } from '@/lib/conversas/audioMp3'
@@ -41,6 +41,7 @@ export default function Compositor({ conversa }: { conversa: Conversa }) {
   const campo = useRef<HTMLTextAreaElement>(null)
   const seletor = useRef<HTMLInputElement>(null)
   const enviar = useEnviarMensagem()
+  const { data: souRemetente = false } = useSouRemetente()
   const gravador = useGravadorVoz()
   const ocupado = enviar.isPending || preparando
   const ehAudio = arquivo ? tipoDoArquivo(arquivo.type, arquivo.name) === 'audio' : false
@@ -149,6 +150,14 @@ export default function Compositor({ conversa }: { conversa: Conversa }) {
     return (
       <div className="flex shrink-0 items-center gap-2 border-t border-border bg-muted/30 px-3 py-3 text-sm text-muted-foreground sm:px-4" role="status">
         <Lock className="h-4 w-4 shrink-0" aria-hidden="true" /> Esta caixa é só de leitura: não dá para responder por aqui.
+      </div>
+    )
+  }
+
+  if (!souRemetente) {
+    return (
+      <div className="flex shrink-0 items-center gap-2 border-t border-border bg-muted/30 px-3 py-3 text-sm text-muted-foreground sm:px-4" role="status">
+        <Lock className="h-4 w-4 shrink-0" aria-hidden="true" /> Por enquanto só a Thaís e a Stella respondem por aqui.
       </div>
     )
   }

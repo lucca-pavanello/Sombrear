@@ -17,13 +17,22 @@ import { carimboDoModelo, lerModelos, type Modelo, modeloParaEnviar, parametrosD
 /** uma caixa do WhatsApp da loja (tabela caixas_whatsapp) */
 export type Caixa = { canal: 'uazapi' | 'meta'; ativa: boolean }
 
-export type Quem = { id: string; nome: string }
-
-export type Deps = {
-  /** fetch JSON do Chatwoot já com a base, a conta e o token; lança em resposta que não é 2xx */
+/**
+ * O Chatwoot com o token PESSOAL de quem manda (conversas_remetentes). A Uazapi assina a mensagem no
+ * WhatsApp com o nome do usuário do Chatwoot que postou: com o token da integração saía "*Lucca*".
+ */
+export type Envio = {
   pedir: Pedir
   /** o mesmo, em multipart (anexo) */
   enviarFormulario: (caminho: string, form: FormData) => Promise<any>
+}
+
+/** quem chama; `envio` null = vê a aba mas não manda mensagem (por enquanto só a Thaís e a Stella mandam) */
+export type Quem = { id: string; nome: string; envio: Envio | null }
+
+export type Deps = {
+  /** fetch JSON do Chatwoot com o token da integração (ler, etiquetas, status, nota); lança em resposta que não é 2xx */
+  pedir: Pedir
   /** grava a mensagem enviada em mensagens_sombrear; falha aqui não desfaz o envio */
   espelharMensagem: (linha: LinhaMensagem) => Promise<void>
   /** grava aberta/encerrada e etiquetas em conversas_estado */
@@ -109,6 +118,9 @@ async function mudarStatus(d: Deps, conversa: number, status: 'open' | 'resolved
 const estado = (d: Deps, e: EstadoConversa) => d.espelharEstado(e).catch(x => avisar('espelho do estado', x))
 
 export async function enviar(d: Deps, quem: Quem, p: Extract<Pedido, { acao: 'enviar' | 'enviar_modelo' }>, arquivo: File | null): Promise<Resultado> {
+  // antes de tudo: quem não manda mensagem não pode nem pausar a IA por tabela
+  const envio = quem.envio
+  if (!envio) return falha(403, 'Por enquanto só a Thaís e a Stella mandam mensagem por aqui.', 'so_atendentes')
   const conversa = await conversaDaLoja(d, p.conversa_id)
   if (!conversa) return falha(404, 'Não achei essa conversa.', 'conversa')
   const barrado = bloqueio(conversa, p.acao === 'enviar_modelo')
@@ -146,9 +158,9 @@ export async function enviar(d: Deps, quem: Quem, p: Extract<Pedido, { acao: 'en
       if (p.texto) form.append('content', p.texto)
       for (const [k, v] of Object.entries(carimbo)) form.append(`content_attributes[${k}]`, v)
       form.append('attachments[]', arquivo, arquivo.name || 'arquivo')
-      r = await d.enviarFormulario(`/conversations/${conversa.id}/messages`, form)
+      r = await envio.enviarFormulario(`/conversations/${conversa.id}/messages`, form)
     } else {
-      r = await d.pedir('POST', `/conversations/${conversa.id}/messages`, {
+      r = await envio.pedir('POST', `/conversations/${conversa.id}/messages`, {
         content: texto, message_type: 'outgoing', private: false, content_attributes: carimbo,
         ...(modelo ? { template_params: modelo.template_params } : {}),
       })
