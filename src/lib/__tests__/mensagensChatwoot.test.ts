@@ -82,6 +82,8 @@ describe('aba Conversas: quem mandou pelo dash, entrega e estado', () => {
       .toEqual({ conversa_id: 356, status: 'open', etiquetas: ['humano', 'vip'] })
     expect(estadoDaConversa({ event: 'conversation_status_changed', id: 356, status: 'resolved', labels: [] }))
       .toEqual({ conversa_id: 356, status: 'resolved', etiquetas: [] })
+    expect(estadoDaConversa({ event: 'message_created', conversation: { id: 356, status: 'open' } }))
+      .toEqual({ conversa_id: 356, status: 'open', etiquetas: null })
     expect(estadoDaConversa({ event: 'message_created', conversation: { id: 356 } })).toBeNull()
     expect(estadoDaConversa({ event: 'message_created' })).toBeNull()
   })

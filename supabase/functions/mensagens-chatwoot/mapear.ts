@@ -51,7 +51,7 @@ export type LinhaMensagem = {
 }
 
 /** o estado da conversa que vem junto de cada webhook: aberta/encerrada e etiquetas */
-export type EstadoConversa = { conversa_id: number; status: string; etiquetas: string[] }
+export type EstadoConversa = { conversa_id: number; status: string; etiquetas: string[] | null }
 
 type Remetente = { type?: string | null; name?: string | null; phone_number?: string | null } | null
 
@@ -118,7 +118,9 @@ export function estadoDaConversa(body: Record<string, unknown> | null): EstadoCo
   const c = (evento.startsWith('conversation_') ? body : body.conversation) as { id?: unknown; status?: unknown; labels?: unknown } | null | undefined
   const id = Number(c?.id)
   if (!c || !Number.isInteger(id) || id <= 0 || typeof c.status !== 'string' || !c.status) return null
-  const etiquetas = Array.isArray(c.labels) ? c.labels.map(e => String(e).trim()).filter(Boolean) : []
+  // sem `labels` no corpo = não sabemos as etiquetas: null, e quem grava não mexe nelas.
+  // Gravar [] aqui apagaria a `humano` do espelho e a tela mostraria a IA ligada sem estar.
+  const etiquetas = Array.isArray(c.labels) ? c.labels.map(e => String(e).trim()).filter(Boolean) : null
   return { conversa_id: id, status: c.status, etiquetas }
 }
 

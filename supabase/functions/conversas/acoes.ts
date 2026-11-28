@@ -9,9 +9,13 @@
  *  3. a mensagem vai pela conversa do Chatwoot, carimbada com quem mandou;
  *  4. só com id ela conta como enviada e vai pro espelho (o webhook confirma depois).
  */
-import { INBOX_WHATSAPP, notaInterna, type Pedir } from '../registrar-ligacao/chatwoot.ts'
+import { notaInterna, type Pedir } from '../registrar-ligacao/chatwoot.ts'
 import { mapearMensagem, type EstadoConversa, type LinhaMensagem, type MensagemChatwoot } from '../mensagens-chatwoot/mapear.ts'
 import { comIA, etiquetasDaResposta, HUMANO, type Pedido } from './pedido.ts'
+import { carimboDoModelo, lerModelos, type Modelo, modeloParaEnviar, parametrosDoModelo, preencher, validarParametros } from './modelos.ts'
+
+/** uma caixa do WhatsApp da loja (tabela caixas_whatsapp) */
+export type Caixa = { canal: 'uazapi' | 'meta'; ativa: boolean }
 
 export type Quem = { id: string; nome: string }
 
@@ -24,6 +28,8 @@ export type Deps = {
   espelharMensagem: (linha: LinhaMensagem) => Promise<void>
   /** grava aberta/encerrada e etiquetas em conversas_estado */
   espelharEstado: (estado: EstadoConversa) => Promise<void>
+  /** as caixas que a aba atende, por id da caixa no Chatwoot (caixas_whatsapp) */
+  caixas: () => Promise<Map<number, Caixa>>
 }
 
 export type Resultado = { status: number; corpo: Record<string, unknown> }
@@ -32,13 +38,44 @@ const falha = (status: number, erro: string, codigo: string): Resultado => ({ st
 const certo = (corpo: Record<string, unknown>): Resultado => ({ status: 200, corpo: { ok: true, ...corpo } })
 const avisar = (onde: string, e: unknown) => console.error(`[conversas] ${onde}:`, e instanceof Error ? e.message : e)
 
-type Conversa = { id: number; status: string; telefone: string | null }
+type Conversa = {
+  id: number; status: string; telefone: string | null; inbox: number
+  caixa: Caixa
+  /** Meta com a janela de 24 h fechada: só modelo sai. Quem calcula é o Chatwoot (`can_reply`). */
+  janelaFechada: boolean
+}
 
-/** a conversa, só se for da caixa do WhatsApp da loja; a caixa nunca vem do navegador */
+/** a conversa, só se for de uma caixa do WhatsApp da loja; a caixa nunca vem do navegador */
 async function conversaDaLoja(d: Deps, id: number): Promise<Conversa | null> {
   const c = await d.pedir('GET', `/conversations/${id}`).catch(() => null)
-  if (!c?.id || c.inbox_id !== INBOX_WHATSAPP) return null
-  return { id: Number(c.id), status: String(c.status ?? 'open'), telefone: c.meta?.sender?.phone_number ?? null }
+  const inbox = Number(c?.inbox_id)
+  const caixa = c?.id ? (await d.caixas()).get(inbox) : undefined
+  if (!caixa) return null
+  return {
+    id: Number(c.id), status: String(c.status ?? 'open'), telefone: c.meta?.sender?.phone_number ?? null, inbox, caixa,
+    janelaFechada: caixa.canal === 'meta' && c.can_reply === false,
+  }
+}
+
+/** os modelos aprovados que o Chatwoot sincronizou na caixa; null = não conseguiu ler */
+async function modelosDaCaixa(d: Deps, inbox: number): Promise<Modelo[] | null> {
+  try {
+    const r = await d.pedir('GET', `/inboxes/${inbox}`)
+    return lerModelos(r?.message_templates)
+  } catch (e) {
+    avisar('modelos da caixa', e)
+    return null
+  }
+}
+
+/** o que impede de mandar nesta conversa, conferido antes de pausar a IA (mensagem que não sai não cala a IA) */
+function bloqueio(c: Conversa, modelo: boolean): Resultado | null {
+  if (!c.caixa.ativa) return falha(409, 'Esta conversa é de um número que não envia mais. Responda na conversa atual.', 'so_leitura')
+  if (modelo && c.caixa.canal !== 'meta') return falha(409, 'Modelo só sai pelo número oficial (Meta).', 'modelo_so_oficial')
+  if (!modelo && c.janelaFechada) {
+    return falha(409, 'Passou 24 h da última mensagem do cliente: o WhatsApp só aceita modelo aprovado. Quando ele escrever de novo, o envio volta.', 'janela_fechada')
+  }
+  return null
 }
 
 /** liga ou pausa a IA (a `humano`), lendo e regravando a lista inteira; null = não conseguiu */
@@ -71,9 +108,23 @@ async function mudarStatus(d: Deps, conversa: number, status: 'open' | 'resolved
 
 const estado = (d: Deps, e: EstadoConversa) => d.espelharEstado(e).catch(x => avisar('espelho do estado', x))
 
-export async function enviar(d: Deps, quem: Quem, p: Extract<Pedido, { acao: 'enviar' }>, arquivo: File | null): Promise<Resultado> {
+export async function enviar(d: Deps, quem: Quem, p: Extract<Pedido, { acao: 'enviar' | 'enviar_modelo' }>, arquivo: File | null): Promise<Resultado> {
   const conversa = await conversaDaLoja(d, p.conversa_id)
   if (!conversa) return falha(404, 'Não achei essa conversa.', 'conversa')
+  const barrado = bloqueio(conversa, p.acao === 'enviar_modelo')
+  if (barrado) return barrado
+
+  // modelo: confere na lista aprovada ANTES de pausar a IA; o texto preenchido vai pro histórico
+  let modelo: { content: string; template_params: unknown; carimbo: Record<string, string> } | null = null
+  if (p.acao === 'enviar_modelo') {
+    const lista = await modelosDaCaixa(d, conversa.inbox)
+    if (!lista) return falha(502, 'Não consegui conferir o modelo agora. Tente de novo.', 'meta')
+    const m = modeloParaEnviar(lista, p.nome, p.idioma)
+    if (typeof m === 'string') return falha(409, m, 'modelo')
+    const valores = validarParametros(m, p.parametros)
+    if (typeof valores === 'string') return falha(400, valores, 'modelo')
+    modelo = { content: preencher(m, valores), template_params: parametrosDoModelo(m, valores), carimbo: carimboDoModelo(m) }
+  }
 
   // 1) pausar a IA
   const etiquetas = await mudarIA(d, conversa.id, false)
@@ -84,10 +135,11 @@ export async function enviar(d: Deps, quem: Quem, p: Extract<Pedido, { acao: 'en
   await estado(d, { conversa_id: conversa.id, status: 'open', etiquetas })
 
   // 3) enviar pela conversa, carimbada com quem mandou (o mapear.ts lê este carimbo)
-  const carimbo = { autor: 'equipe', autor_nome: quem.nome, user_id: quem.id, origem: 'dash' }
+  const carimbo: Record<string, string> = { autor: 'equipe', autor_nome: quem.nome, user_id: quem.id, origem: 'dash', ...(modelo?.carimbo ?? {}) }
+  const texto = modelo ? modelo.content : p.acao === 'enviar' ? p.texto : null
   let r: any
   try {
-    if (arquivo) {
+    if (arquivo && p.acao === 'enviar') {
       const form = new FormData()
       form.append('message_type', 'outgoing')
       form.append('private', 'false')
@@ -97,7 +149,8 @@ export async function enviar(d: Deps, quem: Quem, p: Extract<Pedido, { acao: 'en
       r = await d.enviarFormulario(`/conversations/${conversa.id}/messages`, form)
     } else {
       r = await d.pedir('POST', `/conversations/${conversa.id}/messages`, {
-        content: p.texto, message_type: 'outgoing', private: false, content_attributes: carimbo,
+        content: texto, message_type: 'outgoing', private: false, content_attributes: carimbo,
+        ...(modelo ? { template_params: modelo.template_params } : {}),
       })
     }
   } catch (e) {
@@ -111,7 +164,7 @@ export async function enviar(d: Deps, quem: Quem, p: Extract<Pedido, { acao: 'en
 
   // 4) o espelho, já com quem mandou; o webhook regrava depois com o status de entrega
   const linha = mapearMensagem({
-    ...(r as MensagemChatwoot), conversation_id: conversa.id, inbox_id: INBOX_WHATSAPP,
+    ...(r as MensagemChatwoot), conversation_id: conversa.id, inbox_id: conversa.inbox,
     content_attributes: { ...((r as MensagemChatwoot).content_attributes ?? {}), ...carimbo },
   }, conversa.telefone)
   if (linha) {
@@ -119,6 +172,16 @@ export async function enviar(d: Deps, quem: Quem, p: Extract<Pedido, { acao: 'en
   }
   console.log(`[conversas] conversa ${conversa.id}: mensagem ${id} por ${quem.id}`)
   return certo({ mensagem_id: id, etiquetas })
+}
+
+/** os modelos que a tela oferece; fora da Meta a lista é vazia (a Uazapi não usa modelo) */
+export async function modelos(d: Deps, p: Extract<Pedido, { acao: 'modelos' }>): Promise<Resultado> {
+  const conversa = await conversaDaLoja(d, p.conversa_id)
+  if (!conversa) return falha(404, 'Não achei essa conversa.', 'conversa')
+  if (conversa.caixa.canal !== 'meta') return certo({ modelos: [], janela_fechada: false })
+  const lista = await modelosDaCaixa(d, conversa.inbox)
+  if (!lista) return falha(502, 'Não consegui ler os modelos agora. Tente de novo.', 'meta')
+  return certo({ modelos: lista, janela_fechada: conversa.janelaFechada })
 }
 
 export async function ia(d: Deps, p: Extract<Pedido, { acao: 'ia' }>): Promise<Resultado> {

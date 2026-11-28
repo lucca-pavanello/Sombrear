@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { lerTudo } from '@/lib/lerTudo'
 import { conversasDasMensagens, type Conversa, type Mensagem } from '@/lib/conversas/lista'
+import type { ModeloConversa } from '@/lib/conversas/modelos'
 import { destravarSom, minhaVez, somLigado, tocarAviso } from '@/lib/conversas/som'
 
 /**
@@ -60,7 +61,11 @@ export function useConversas({ enabled = true }: { enabled?: boolean } = {}) {
           .order('ultima_mensagem_em', { ascending: false })
           .order('conversa_id')
           .range(de, ate))
-        return { conversas, provisoria: false }
+        // view de antes da API Oficial não traz estas colunas: caixa da Uazapi, que envia e nunca fecha
+        return {
+          conversas: conversas.map(c => ({ ...c, canal: c.canal ?? null, janela_meta: c.janela_meta ?? false, pode_enviar: c.pode_enviar ?? true })),
+          provisoria: false,
+        }
       } catch (e) {
         if (!viewAusente(e)) throw e
         const conversas = await lerSemView()
@@ -168,6 +173,31 @@ export function useEnviarMensagem() {
       form.append('arquivo', arquivo, arquivo.name)
       return chamar(form)
     },
+    onSuccess: (_d, { conversaId }) => {
+      qc.invalidateQueries({ queryKey: chaveMensagens(conversaId) })
+      qc.invalidateQueries({ queryKey: CHAVE_LISTA })
+    },
+  })
+}
+
+/** modelos aprovados da Meta; a function devolve lista vazia fora de caixa da Meta */
+export function useModelos(conversaId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['conversas-modelos', conversaId] as const,
+    enabled,
+    queryFn: () => chamar<{ modelos: ModeloConversa[]; janela_fechada: boolean }>({ acao: 'modelos', conversa_id: conversaId }),
+    retry: 1,
+    refetchOnWindowFocus: false,
+    staleTime: 60_000,
+  })
+}
+
+/** manda um modelo aprovado: único jeito de falar fora das 24 h */
+export function useEnviarModelo() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ conversaId, nome, idioma, parametros }: { conversaId: number; nome: string; idioma: string; parametros: string[] }) =>
+      chamar({ acao: 'enviar_modelo', conversa_id: conversaId, nome, idioma, parametros }),
     onSuccess: (_d, { conversaId }) => {
       qc.invalidateQueries({ queryKey: chaveMensagens(conversaId) })
       qc.invalidateQueries({ queryKey: CHAVE_LISTA })

@@ -79,7 +79,9 @@ async function gravar(linhas: LinhaMensagem[]): Promise<number> {
 async function gravarEstado(body: Record<string, unknown>) {
   const estado = estadoDaConversa(body)
   if (!estado) return
-  const { error } = await db.from('conversas_estado').upsert({ ...estado, atualizada_em: new Date().toISOString() }, { onConflict: 'conversa_id' })
+  const { etiquetas, ...resto } = estado
+  const linha = etiquetas === null ? resto : estado  // sem etiquetas no corpo, não apaga as gravadas
+  const { error } = await db.from('conversas_estado').upsert({ ...linha, atualizada_em: new Date().toISOString() }, { onConflict: 'conversa_id' })
   if (error) console.error('[mensagens-chatwoot] estado da conversa:', error.message)
 }
 

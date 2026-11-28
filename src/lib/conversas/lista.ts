@@ -44,6 +44,12 @@ export type Conversa = {
   status: string
   ia_pausada: boolean
   nao_lida: boolean
+  /** caixa de origem; null quando o banco ainda não tem a coluna */
+  canal: 'uazapi' | 'meta' | null
+  /** true só em caixa da Meta: vale a janela de 24 h */
+  janela_meta: boolean
+  /** false = caixa só de leitura */
+  pode_enviar: boolean
 }
 
 // ── filtros ──────────────────────────────────────────────────────────────────
@@ -206,6 +212,7 @@ export function conversasDasMensagens(mensagens: Mensagem[], leads: LeadDaLista[
         ultimo_conteudo: m.excluida ? null : (m.conteudo ?? '').slice(0, 160) || null,
         ultimo_anexo_tipo: m.anexos?.[0]?.tipo ?? null,
         ultima_recebida_em: null, total_mensagens: 0, status: 'open', ia_pausada: false, nao_lida: false,
+        canal: null, janela_meta: false, pode_enviar: true,
       }
       porConversa.set(m.conversa_id, c)
     }

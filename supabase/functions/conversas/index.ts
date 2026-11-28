@@ -9,11 +9,14 @@
  *  · enviar    { conversa_id, texto } ou multipart com arquivo → { ok, mensagem_id, etiquetas }
  *  · ia        { conversa_id, ligada }                         → { ok, etiquetas }
  *  · encerrar  { conversa_id }                                 → { ok, etiquetas } | { ok, ja_encerrada }
+ *  · modelos   { conversa_id }                                 → { ok, modelos, janela_fechada } (vazio fora da Meta)
+ *  · enviar_modelo { conversa_id, nome, idioma, parametros }   → { ok, mensagem_id, etiquetas } (só caixa Meta)
  * Erro: { ok: false, erro: <frase pra tela>, codigo }.
  *
  * Segurança: o JWT é conferido no auth.getUser; quem chama tem de estar aprovado e ter
- * `pode_conversas` (ou ser admin), a mesma regra do Dashboard. Conta e caixa do Chatwoot são
- * fixas no servidor (conta 1, caixa 5) e a conversa tem de ser dessa caixa. Token só de secret.
+ * `pode_conversas` (ou ser admin), a mesma regra do Dashboard. A conta do Chatwoot é fixa no
+ * servidor (conta 1) e a conversa tem de ser de uma caixa de `caixas_whatsapp` (hoje a 5, Uazapi;
+ * a da Meta entra lá quando existir). Na caixa Meta valem a janela de 24 h e os modelos. Token só de secret.
  *
  * `voz` (áudio gravado em OGG/Opus): na caixa de hoje (Uazapi) o áudio vai como anexo pela
  * conversa do Chatwoot. No número oficial (V2) passa a sair direto pela Graph com `voice: true`.
@@ -26,7 +29,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { preflight, resposta } from '../_shared/resposta.ts'
 import { ADMIN_EMAIL } from '../../../src/lib/constants.ts'
 import type { Pedir } from '../registrar-ligacao/chatwoot.ts'
-import { encerrar, enviar, ia, type Deps, type Quem } from './acoes.ts'
+import { type Caixa, encerrar, enviar, ia, modelos, type Deps, type Quem } from './acoes.ts'
 import { lerPedido, recusaDoArquivo } from './pedido.ts'
 
 const CONTA = 1
@@ -74,6 +77,11 @@ const deps: Deps = {
     const { error } = await db.from('conversas_estado')
       .upsert({ ...estado, atualizada_em: new Date().toISOString() }, { onConflict: 'conversa_id' })
     if (error) throw new Error(error.message)
+  },
+  async caixas() {
+    const { data, error } = await db.from('caixas_whatsapp').select('inbox_id, canal, ativa')
+    if (error) throw new Error(`caixas_whatsapp: ${error.message}`)
+    return new Map((data ?? []).map(c => [Number(c.inbox_id), { canal: c.canal, ativa: c.ativa === true } as Caixa]))
   },
 }
 
@@ -124,8 +132,9 @@ Deno.serve(async (req) => {
       if (recusa) return falha(400, recusa, 'arquivo')
     }
 
-    const r = p.acao === 'enviar' ? await enviar(deps, quem, p, arquivo)
+    const r = p.acao === 'enviar' || p.acao === 'enviar_modelo' ? await enviar(deps, quem, p, arquivo)
       : p.acao === 'ia' ? await ia(deps, p)
+      : p.acao === 'modelos' ? await modelos(deps, p)
       : await encerrar(deps, quem, p)
     return resposta(r.status, r.corpo)
   } catch (e) {

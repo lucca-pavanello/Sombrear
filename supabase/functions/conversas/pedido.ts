@@ -52,6 +52,10 @@ export type Pedido =
   | { acao: 'enviar'; conversa_id: number; texto: string | null; voz: boolean }
   | { acao: 'ia'; conversa_id: number; ligada: boolean }
   | { acao: 'encerrar'; conversa_id: number }
+  /** só na caixa da Meta: modelo aprovado, com os campos do corpo ({{1}}, {{2}}…) */
+  | { acao: 'enviar_modelo'; conversa_id: number; nome: string; idioma: string | null; parametros: string[] }
+  /** a lista de modelos aprovados da caixa da conversa (vazia fora da Meta) */
+  | { acao: 'modelos'; conversa_id: number }
 
 const idDe = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null }
 const sim = (v: unknown) => v === true || v === 'true' || v === '1'
@@ -80,5 +84,14 @@ export function lerPedido(corpo: unknown, temArquivo: boolean): Pedido | string 
     return { acao: 'ia', conversa_id, ligada: sim(c.ligada) }
   }
   if (c.acao === 'encerrar') return { acao: 'encerrar', conversa_id }
+  if (c.acao === 'modelos') return { acao: 'modelos', conversa_id }
+  if (c.acao === 'enviar_modelo') {
+    const nome = typeof c.nome === 'string' ? c.nome.trim() : ''
+    if (!nome) return 'Pedido inválido: falta o modelo.'
+    const idioma = typeof c.idioma === 'string' && c.idioma.trim() ? c.idioma.trim() : null
+    const brutos = c.parametros ?? []
+    if (!Array.isArray(brutos) || brutos.some(v => typeof v !== 'string')) return 'Pedido inválido: campos do modelo.'
+    return { acao: 'enviar_modelo', conversa_id, nome, idioma, parametros: brutos as string[] }
+  }
   return 'Pedido inválido: ação desconhecida.'
 }

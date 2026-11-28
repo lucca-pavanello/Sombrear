@@ -34,7 +34,7 @@ export function BotaoIcone({ rotulo, ativo, className, children, ...rest }: Butt
   )
 }
 
-const OVERLAY = 'fixed inset-0 z-[60] bg-black/50 data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
+export const OVERLAY = 'fixed inset-0 z-[60] bg-black/50 data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
 
 /** Pergunta antes de agir (pausar a IA, encerrar): mesmo modal do "Excluir esta venda?". */
 export function Confirmar({ aberto, titulo, children, rotuloConfirmar, ocupado, erro, aoConfirmar, aoFechar }: {

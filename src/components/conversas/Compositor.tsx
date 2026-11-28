@@ -1,20 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Bot, FileText, Mic, Paperclip, Send, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Bot, Clock, FileText, Lock, MessageSquareText, Mic, Paperclip, Send, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/primitives'
 import { useEnviarMensagem } from '@/hooks/useConversas'
 import { useGravadorVoz } from '@/hooks/useGravadorVoz'
 import { ACEITA, problemaDoArquivo, tamanhoLegivel, tipoDoArquivo } from '@/lib/conversas/anexos'
 import { podeGravarAudio, tempoDeGravacao } from '@/lib/conversas/audioMp3'
 import { audioParaVoz, ehVoz } from '@/lib/conversas/audioOgg'
+import { janelaDe, seloJanela, type EstadoJanela } from '@/lib/conversas/janela'
 import type { Conversa } from '@/lib/conversas/lista'
 import { cn } from '@/lib/utils'
+import Modelos from './Modelos'
 import { BotaoIcone } from './pecas'
 
 /**
  * Onde a equipe escreve. Enter envia no computador, Shift+Enter quebra linha; no celular o Enter
  * quebra linha e o botão envia. O texto só some quando o servidor confirmou o envio. O que ficou
  * escrito e não foi enviado espera em cada conversa até voltar nela (sessionStorage).
- * Adaptado do Compositor do CRM da MIP, sem respostas rápidas e sem modelos (V2).
+ * Adaptado do Compositor do CRM da MIP, sem respostas rápidas. Caixa da Meta (`janela_meta`): selo da janela de 24 h e, com ela fechada,
+ * só modelo aprovado. Caixa só de leitura (`pode_enviar` falso): aviso no lugar do campo.
  */
 const chaveRascunho = (id: number) => `sombrear-rascunho-${id}`
 const lerRascunho = (id: number) => { try { return sessionStorage.getItem(chaveRascunho(id)) ?? '' } catch { return '' } }
@@ -22,12 +25,19 @@ const lerRascunho = (id: number) => { try { return sessionStorage.getItem(chaveR
 /** áudio que o WhatsApp aceita como arquivo quando o navegador não consegue transformar em voz */
 const AUDIO_ACEITO = ['audio/mpeg', 'audio/aac', 'audio/mp4', 'audio/amr']
 
+const COR_SELO: Record<EstadoJanela, string> = {
+  aberta: 'border-emerald-500/30 text-emerald-700 dark:text-emerald-400',
+  fechando: 'border-amber-500/40 text-amber-700 dark:text-amber-400',
+  fechada: 'border-destructive/40 text-destructive',
+}
+
 export default function Compositor({ conversa }: { conversa: Conversa }) {
   const id = conversa.conversa_id
   const [texto, setTexto] = useState(() => lerRascunho(id))
   const [arquivo, setArquivo] = useState<File | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [preparando, setPreparando] = useState(false)
+  const [modelosAberto, setModelosAberto] = useState(false)
   const campo = useRef<HTMLTextAreaElement>(null)
   const seletor = useRef<HTMLInputElement>(null)
   const enviar = useEnviarMensagem()
@@ -131,6 +141,38 @@ export default function Compositor({ conversa }: { conversa: Conversa }) {
     )
   }
 
+  const meta = conversa.janela_meta
+  const selo = seloJanela(conversa)
+  const janelaFechada = meta && !janelaDe(conversa).aberta
+
+  if (!conversa.pode_enviar) {
+    return (
+      <div className="flex shrink-0 items-center gap-2 border-t border-border bg-muted/30 px-3 py-3 text-sm text-muted-foreground sm:px-4" role="status">
+        <Lock className="h-4 w-4 shrink-0" aria-hidden="true" /> Esta caixa é só de leitura: não dá para responder por aqui.
+      </div>
+    )
+  }
+
+  const seloJsx = selo && (
+    <span className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold', COR_SELO[selo.estado])}>
+      <Clock className="h-3 w-3" aria-hidden="true" />{selo.rotulo}
+    </span>
+  )
+
+  if (janelaFechada) {
+    return (
+      <div className="shrink-0 border-t border-border px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
+            {seloJsx}<span>Passou 24 h da última mensagem do cliente: só modelo aprovado.</span>
+          </p>
+          <Button onClick={() => setModelosAberto(true)}><MessageSquareText className="h-4 w-4" aria-hidden="true" />Enviar modelo</Button>
+        </div>
+        <Modelos aberto={modelosAberto} fechar={() => setModelosAberto(false)} conversaId={id} nomeContato={conversa.nome} />
+      </div>
+    )
+  }
+
   const microfone = !texto.trim() && !arquivo && podeGravarAudio()
 
   return (
@@ -185,6 +227,15 @@ export default function Compositor({ conversa }: { conversa: Conversa }) {
         <p className="mt-1.5 flex items-center gap-1 text-[11px] text-muted-foreground">
           <Bot className="h-3 w-3" aria-hidden="true" /> Enviar por aqui pausa a IA nesta conversa.
         </p>
+      )}
+      {meta && (
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          {seloJsx}
+          <button type="button" onClick={() => setModelosAberto(true)} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+            <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />Enviar modelo
+          </button>
+          <Modelos aberto={modelosAberto} fechar={() => setModelosAberto(false)} conversaId={id} nomeContato={conversa.nome} />
+        </div>
       )}
     </form>
   )

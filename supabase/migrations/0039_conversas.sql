@@ -61,6 +61,27 @@ create policy conversas_lidas_editar on public.conversas_lidas
   using (public.eh_aprovado() and user_id = auth.uid())
   with check (public.eh_aprovado() and user_id = auth.uid());
 
+-- 3b) As caixas do WhatsApp que a aba atende e de que tipo cada uma é. Hoje só a 5 (Uazapi).
+--     Preparado para a API Oficial da Meta (coexistência, como no MIP): quando a caixa nova
+--     existir no Chatwoot, é uma linha aqui com canal 'meta'. Só nela valem a janela de 24 h e
+--     os modelos aprovados; a Uazapi continua como está. A function `conversas` lê esta tabela
+--     para saber se a conversa é da loja (nunca confia na caixa mandada pelo navegador).
+create table if not exists public.caixas_whatsapp (
+  inbox_id  integer primary key,                   -- id da caixa no Chatwoot (conta 1)
+  nome      text not null,
+  canal     text not null check (canal in ('uazapi', 'meta')),
+  ativa     boolean not null default true          -- false = só leitura (número antigo): não envia
+);
+
+alter table public.caixas_whatsapp enable row level security;
+
+drop policy if exists caixas_whatsapp_ver on public.caixas_whatsapp;
+create policy caixas_whatsapp_ver on public.caixas_whatsapp
+  for select to authenticated using (public.eh_aprovado());
+
+insert into public.caixas_whatsapp (inbox_id, nome, canal) values (5, 'WhatsApp da loja', 'uazapi')
+  on conflict (inbox_id) do nothing;
+
 -- 4) A lista da aba: uma linha por conversa. security_invoker faz valer a RLS de quem
 --    consulta, então `nao_lida` sai já para a pessoa logada (auth.uid()).
 --    Nota interna (privada) não conta como última mensagem nem como recebida.
@@ -95,6 +116,10 @@ select r.conversa_id,
        u.anexo_tipo as ultimo_anexo_tipo,
        r.ultima_recebida_em,
        r.total_mensagens,
+       cx.canal,
+       -- regra das 24 h e modelos: só na caixa da Meta (src/lib/conversas/janela.ts)
+       coalesce(cx.canal = 'meta', false) as janela_meta,
+       coalesce(cx.ativa, false) as pode_enviar,
        coalesce(e.status, 'open') as status,
        -- com o estado gravado, vale a etiqueta do Chatwoot; sem ele (conversa de antes desta
        -- migration), o que o CRM da Amanda sabe: a mesma regra do estaComEquipe() do dash
@@ -110,6 +135,7 @@ select r.conversa_id,
   join ultima u on u.conversa_id = r.conversa_id
   left join public.crm_sombrear_ia l on l.id = r.lead_id
   left join public.conversas_estado e on e.conversa_id = r.conversa_id
+  left join public.caixas_whatsapp cx on cx.inbox_id = r.inbox_id
   left join public.conversas_lidas ld on ld.conversa_id = r.conversa_id and ld.user_id = auth.uid();
 
 -- 5) Permissão da área, como as outras (admin entra sempre)

@@ -4,14 +4,21 @@
  * mensagem que não vai sair não deixa rastro errado.
  */
 import { describe, expect, it } from 'vitest'
-import { encerrar, enviar, ia, type Deps } from '../../../supabase/functions/conversas/acoes'
+import { type Caixa, encerrar, enviar, ia, modelos, type Deps } from '../../../supabase/functions/conversas/acoes'
 import { comIA, etiquetasDaResposta, lerPedido, recusaDoArquivo, TETO_ENVIO } from '../../../supabase/functions/conversas/pedido'
 import type { EstadoConversa, LinhaMensagem } from '../../../supabase/functions/mensagens-chatwoot/mapear'
 
 const QUEM = { id: 'user-1', nome: 'Thais' }
 
 /** Chatwoot em memória: uma conversa, com as etiquetas e o status que os testes mexem */
-function chatwootFalso(o: { inbox?: number; status?: string; etiquetas?: string[]; falhar?: (metodo: string, caminho: string) => boolean } = {}) {
+function chatwootFalso(o: {
+  inbox?: number; status?: string; etiquetas?: string[]; falhar?: (metodo: string, caminho: string) => boolean
+  /** caixas_whatsapp; padrão: só a 5, Uazapi */
+  caixas?: [number, Caixa][]
+  /** o `can_reply` do Chatwoot (janela de 24 h da Meta) */
+  podeResponder?: boolean
+  templates?: unknown[]
+} = {}) {
   const chamadas: string[] = []
   let etiquetas = [...(o.etiquetas ?? [])]
   let status = o.status ?? 'open'
@@ -31,13 +38,15 @@ function chatwootFalso(o: { inbox?: number; status?: string; etiquetas?: string[
       corpos.push(corpo)
       return { id: 9001, content: corpo?.content ?? null, message_type: 1, created_at: 1790000000, private: !!corpo?.private, content_attributes: corpo?.content_attributes ?? {}, sender: { type: 'user', name: 'Lucca' } }
     }
-    return { id: 356, inbox_id: o.inbox ?? 5, status, meta: { sender: { phone_number: '+5517999990000' } } }
+    if (caminho.startsWith('/inboxes/')) return { id: o.inbox ?? 5, message_templates: o.templates ?? [] }
+    return { id: 356, inbox_id: o.inbox ?? 5, status, can_reply: o.podeResponder ?? true, meta: { sender: { phone_number: '+5517999990000' } } }
   }
   const deps: Deps = {
     pedir: async (metodo, caminho, corpo) => responder(metodo, caminho, corpo),
     enviarFormulario: async (caminho, form) => { formularios.push(form); return responder('POST', caminho, { content: form.get('content') }) },
     espelharMensagem: async (l) => { mensagens.push(l) },
     espelharEstado: async (e) => { estados.push(e) },
+    caixas: async () => new Map(o.caixas ?? [[5, { canal: 'uazapi', ativa: true }]]),
   }
   return { deps, chamadas, mensagens, estados, formularios, corpos, etiquetas: () => etiquetas, status: () => status }
 }
@@ -196,5 +205,91 @@ describe('encerrar', () => {
     const r = await encerrar(c.deps, QUEM, { acao: 'encerrar', conversa_id: 356 })
     expect(r).toMatchObject({ status: 502, corpo: { codigo: 'status' } })
     expect(c.etiquetas()).toEqual([])
+  })
+})
+
+// ── API Oficial (Meta): preparado, nada disso vale na caixa da Uazapi ─────────
+
+const META: [number, Caixa][] = [[5, { canal: 'uazapi', ativa: true }], [9, { canal: 'meta', ativa: true }]]
+const MODELO_OK = {
+  name: 'retomar_orcamento', language: 'pt_BR', category: 'UTILITY', status: 'APPROVED',
+  components: [{ type: 'BODY', text: 'Oi {{1}}, seu orçamento de {{2}} continua de pé. Quer seguir?' }],
+}
+
+describe('caixas e janela da Meta', () => {
+  it('conversa de caixa fora de caixas_whatsapp não é da loja', async () => {
+    const cw = chatwootFalso({ inbox: 7 })
+    expect((await enviar(cw.deps, QUEM, pedidoEnviar, null)).status).toBe(404)
+    expect(cw.chamadas.some(c => c.includes('/labels'))).toBe(false)
+  })
+
+  it('Uazapi ignora can_reply: o texto sai mesmo com o Chatwoot dizendo que não', async () => {
+    const cw = chatwootFalso({ podeResponder: false })
+    expect((await enviar(cw.deps, QUEM, pedidoEnviar, null)).status).toBe(200)
+  })
+
+  it('Meta com janela fechada: recusa o texto ANTES de pausar a IA', async () => {
+    const cw = chatwootFalso({ inbox: 9, caixas: META, podeResponder: false })
+    const r = await enviar(cw.deps, QUEM, pedidoEnviar, null)
+    expect(r.status).toBe(409)
+    expect(r.corpo.codigo).toBe('janela_fechada')
+    expect(cw.etiquetas()).toEqual([])
+    expect(cw.corpos).toEqual([])
+  })
+
+  it('caixa desativada (número antigo) não envia', async () => {
+    const cw = chatwootFalso({ caixas: [[5, { canal: 'uazapi', ativa: false }]] })
+    const r = await enviar(cw.deps, QUEM, pedidoEnviar, null)
+    expect(r.corpo.codigo).toBe('so_leitura')
+    expect(cw.etiquetas()).toEqual([])
+  })
+})
+
+describe('modelos (só Meta)', () => {
+  const pedidoModelo = { acao: 'enviar_modelo' as const, conversa_id: 356, nome: 'retomar_orcamento', idioma: 'pt_BR', parametros: ['Ana', 'persiana rolô'] }
+
+  it('lerPedido aceita enviar_modelo e modelos', () => {
+    expect(lerPedido({ acao: 'enviar_modelo', conversa_id: 356, nome: ' retomar_orcamento ', parametros: ['a'] }, false))
+      .toEqual({ acao: 'enviar_modelo', conversa_id: 356, nome: 'retomar_orcamento', idioma: null, parametros: ['a'] })
+    expect(lerPedido({ acao: 'modelos', conversa_id: 356 }, false)).toEqual({ acao: 'modelos', conversa_id: 356 })
+    expect(typeof lerPedido({ acao: 'enviar_modelo', conversa_id: 356, nome: '' }, false)).toBe('string')
+    expect(typeof lerPedido({ acao: 'enviar_modelo', conversa_id: 356, nome: 'x', parametros: [1] }, false)).toBe('string')
+  })
+
+  it('modelo na Uazapi é recusado sem tocar nas etiquetas', async () => {
+    const cw = chatwootFalso()
+    const r = await enviar(cw.deps, QUEM, pedidoModelo, null)
+    expect(r.corpo.codigo).toBe('modelo_so_oficial')
+    expect(cw.etiquetas()).toEqual([])
+  })
+
+  it('Meta com janela fechada: o modelo sai preenchido, com template_params, e pausa a IA antes', async () => {
+    const cw = chatwootFalso({ inbox: 9, caixas: META, podeResponder: false, templates: [MODELO_OK] })
+    const r = await enviar(cw.deps, QUEM, pedidoModelo, null)
+    expect(r.status).toBe(200)
+    expect(cw.corpos[0].content).toBe('Oi Ana, seu orçamento de persiana rolô continua de pé. Quer seguir?')
+    expect(cw.corpos[0].template_params).toMatchObject({ name: 'retomar_orcamento', language: 'pt_BR', processed_params: { body: { 1: 'Ana', 2: 'persiana rolô' } } })
+    expect(cw.corpos[0].content_attributes).toMatchObject({ autor: 'equipe', autor_nome: 'Thais', modelo: 'retomar_orcamento' })
+    const pausa = cw.chamadas.indexOf('POST /conversations/356/labels')
+    const envio = cw.chamadas.indexOf('POST /conversations/356/messages')
+    expect(pausa).toBeGreaterThan(-1)
+    expect(pausa).toBeLessThan(envio)
+  })
+
+  it('campo faltando ou modelo que não existe: nada sai e a IA não pausa', async () => {
+    for (const p of [{ ...pedidoModelo, parametros: ['Ana'] }, { ...pedidoModelo, nome: 'nao_existe' }]) {
+      const cw = chatwootFalso({ inbox: 9, caixas: META, templates: [MODELO_OK] })
+      const r = await enviar(cw.deps, QUEM, p, null)
+      expect(r.status).toBeGreaterThanOrEqual(400)
+      expect(cw.etiquetas()).toEqual([])
+      expect(cw.corpos).toEqual([])
+    }
+  })
+
+  it('lista: vazia na Uazapi; na Meta vem com a janela', async () => {
+    expect((await modelos(chatwootFalso().deps, { acao: 'modelos', conversa_id: 356 })).corpo).toEqual({ ok: true, modelos: [], janela_fechada: false })
+    const r = await modelos(chatwootFalso({ inbox: 9, caixas: META, podeResponder: false, templates: [MODELO_OK] }).deps, { acao: 'modelos', conversa_id: 356 })
+    expect(r.corpo.janela_fechada).toBe(true)
+    expect((r.corpo.modelos as { nome: string }[]).map(m => m.nome)).toEqual(['retomar_orcamento'])
   })
 })
