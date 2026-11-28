@@ -56,6 +56,16 @@ describe('aba Conversas: quem mandou pelo dash, entrega e estado', () => {
     expect(amanda?.autor).toBe('equipe')
   })
 
+  it('Meta (coexistência): eco do celular vem com external_echo, sem usuário da integração', () => {
+    const l = mapearMensagem({ ...base, message_type: 1, source_id: 'wamid.Y', content_attributes: { external_echo: true }, sender: null })
+    expect(l).toMatchObject({ autor: 'equipe', autor_nome: null, canal_envio: 'celular', do_celular: true })
+  })
+
+  it('Meta: o carimbo da Amanda vale mais que o eco', () => {
+    const l = mapearMensagem({ ...base, message_type: 1, source_id: 'wamid.Z', content_attributes: { autor: 'stella_ia' }, sender: null })
+    expect(l).toMatchObject({ autor: 'ia', do_celular: false })
+  })
+
   it('do_celular acompanha o canal', () => {
     const l = mapearMensagem({ ...base, message_type: 1, source_id: 'wamid.X', sender: { type: 'user', name: 'Lucca' } })
     expect(l?.do_celular).toBe(true)
