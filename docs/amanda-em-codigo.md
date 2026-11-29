@@ -109,7 +109,7 @@ Siga o `docs/meta-virada.md` até a caixa nova existir. Depois:
    |---|---|
    | `AMANDA_CHAVE` | Chave longa e aleatória. Vai na URL do webhook (`?chave=`) |
    | `CHATWOOT_URL`, `CHATWOOT_TOKEN` | Token de **agent bot** ou do usuário da Amanda. O id dela vai em `AMANDA_USUARIO_IA` (hoje é 5) |
-   | `AMANDA_CAIXAS` | Id da caixa nova. A caixa 5 fica de fora: ela é do n8n até ele ser desligado |
+   | `AMANDA_CAIXAS` | Id da caixa nova. Só responde caixa que esteja **nas duas** variáveis, e o código recusa a caixa 5 mesmo que ela esteja no env (é do n8n) |
    | `AMANDA_CAIXAS_META` | Id da caixa nova. É onde sai a assinatura `*Amanda*` e vale a janela de 24 h |
    | `META_API_KEY_AGENTE` | Chave do Muse (a do nó "2.5Flash1") |
    | `OPENAI_API_KEY` | Só para transcrever áudio (whisper-1) |
