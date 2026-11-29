@@ -3,7 +3,7 @@
  * portas da Amanda em código. As calculadoras correm sobre as fixtures de preço de 13/08 (as do motor.test.ts).
  */
 import { describe, expect, it } from 'vitest'
-import { decidirHandoff, CHAVE_ESTADO } from '../../../../supabase/functions/_amanda/handoff'
+import { decidirHandoff, chaveEstado } from '../../../../supabase/functions/_amanda/handoff'
 import { camposDaMensagem } from '../../../../supabase/functions/_amanda/turno'
 import { calcularOrcamento, rodarCalculadora, CALCULADORAS, tabelasDaRodada } from '../../../../supabase/functions/_amanda/orcamento'
 import { corpo, portasFalsas } from './apoio'
@@ -67,7 +67,7 @@ describe('handoff (code_handoff | pedido_ou_pessoa vivo)', () => {
     expect(p.r.grupo[0]).toContain('Quer orçamento de cortina romana')
     expect(h.contexto_ia).toContain('A cortina NÃO é com você')
     // a memória do workflow ($getWorkflowStaticData) ficou gravada
-    expect(p.r.estado.get(CHAVE_ESTADO)).toBeTruthy()
+    expect(p.r.estado.get(chaveEstado(900))).toBeTruthy()
   })
   it('na sombra o aviso do pedido misto não sai', async () => {
     const { avisosEnviados, p } = await ho('quero cortina romana na sala 2x1,5 e persiana rolô no quarto 1,2x1,4', { modo: 'sombra' })

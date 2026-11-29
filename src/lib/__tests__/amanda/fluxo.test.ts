@@ -3,11 +3,17 @@
  * O que importa aqui é o modo (desligado / sombra / ativo) e o formato da Meta (assinatura, janela, celular).
  */
 import { describe, expect, it } from 'vitest'
-import { entrada, resposta } from '../../../../supabase/functions/_amanda/amanda'
+import { entrada, resposta, resgatar } from '../../../../supabase/functions/_amanda/amanda'
 import { dividirEmBolhas } from '../../../../supabase/functions/_amanda/bolhas'
 import { tratarEntrada, tratarResposta } from '../../../../supabase/functions/_amanda/borda'
-import type { EnvAmanda } from '../../../../supabase/functions/_amanda/portas'
+import { chaveEstado } from '../../../../supabase/functions/_amanda/handoff'
+import { config, criarPortas, type EnvAmanda } from '../../../../supabase/functions/_amanda/portas'
 import { CFG, corpo, modeloFalso, portasFalsas, texto } from './apoio'
+
+const env: EnvAmanda = {
+  SUPABASE_URL: 'https://projeto.exemplo', SUPABASE_SERVICE_ROLE_KEY: 'x', AMANDA_CHAVE: 'chave-certa', CHATWOOT_URL: 'https://chat.exemplo',
+  CHATWOOT_TOKEN: 'x', AMANDA_CAIXAS: '40', AMANDA_CAIXAS_META: '40', META_API_KEY_AGENTE: 'x',
+}
 
 type P = ReturnType<typeof portasFalsas>
 async function rodada(p: P, b: Record<string, any>) {
@@ -55,10 +61,24 @@ describe('modos', () => {
       expect(t.atributos).toMatchObject({ autor: 'stella_ia' })
     }
   })
-  it('ativo na caixa da Uazapi (5): sem assinatura (a integração já põe o nome)', async () => {
+  it('caixa 5 (Uazapi da loja, do n8n) nunca, mesmo que alguém a ponha nas duas variáveis', async () => {
     const p = portasFalsas({ modo: 'ativo', modelo: modeloFalso([texto('Oi!')]) })
-    await rodada(p, corpo({ content: 'oi' }))
-    expect(p.r.textos.map((t) => t.texto)).toEqual(['Oi!'])
+    const cfg = { ...CFG, caixas: [5, 40], caixasMeta: [5, 40] }
+    const e = await entrada(corpo({ content: 'oi', conversation: { inbox_id: 5 } }) as never, cfg, p)
+    expect(e).toMatchObject({ status: 'ignorada', motivo: 'caixa' })
+    expect(p.r.textos).toEqual([])
+    expect(config({ ...env, AMANDA_CAIXAS: '5,40', AMANDA_CAIXAS_META: '5,40' })).toMatchObject({ caixas: [40], caixasMeta: [40] })
+  })
+  it('caixa fora de AMANDA_CAIXAS_META é recusada mesmo estando em AMANDA_CAIXAS', async () => {
+    const p = portasFalsas({ modo: 'ativo' })
+    const e = await entrada(corpo({ conversation: { inbox_id: 41 } }) as never, { ...CFG, caixas: [40, 41] }, p)
+    expect(e).toMatchObject({ status: 'ignorada', motivo: 'caixa' })
+  })
+  it('mensagem sem id do Chatwoot não vira "undefined" (duas sem id não se confundem)', async () => {
+    const p = portasFalsas({ modo: 'sombra' })
+    const r1 = await entrada(corpo({ id: undefined, content: 'oi' }) as never, CFG, p)
+    const r2 = await entrada(corpo({ id: undefined, content: 'tudo bem?' }) as never, CFG, p)
+    expect([r1.status, r2.status]).toEqual(['empilhada', 'empilhada'])
   })
   it('caixa fora da lista é ignorada', async () => {
     const p = portasFalsas({ modo: 'ativo' })
@@ -126,6 +146,16 @@ describe('Meta: janela de 24 h e celular da loja', () => {
     expect(r?.status).toBe('erro')
     expect(p.r.textos).toEqual([])
     expect(p.r.alertas.join()).toContain('janela de 24 h')
+    // resposta que não sai não entra na memória
+    expect(p.r.memoria).toEqual([])
+  })
+  it('sem conseguir ler a conversa no Chatwoot: na Meta conta como janela fechada, com alerta que diz isso', async () => {
+    const p = portasFalsas({ modo: 'ativo', modelo: modeloFalso([texto('Oi!')]), conversa: null })
+    const { r } = await rodada(p, corpo({ content: 'oi' }))
+    expect(r?.status).toBe('erro')
+    expect(p.r.textos).toEqual([])
+    expect(p.r.memoria).toEqual([])
+    expect(p.r.alertas.join()).toContain('não consegui conferir a janela')
   })
   it('a equipe respondeu pelo app do celular (external_echo): etiqueta humano e tira as de espera', async () => {
     const p = portasFalsas({ modo: 'ativo' })
@@ -173,11 +203,58 @@ describe('marcadores de mídia', () => {
   })
 })
 
+describe('resgate (mensagem da IA que não saiu)', () => {
+  const agoraS = Math.floor(new Date('2026-11-28T15:00:00Z').getTime() / 1000)
+  const falhou = (id: number, extra: Record<string, unknown> = {}) => ({ id, message_type: 1, status: 'failed', content: 'Oi! Me passa a medida?', created_at: agoraS - 30, ...extra })
+  const aviso = corpo({ message_type: 'outgoing', content: 'Message could not be sent' })
+  it('reenvia a que falhou, uma vez, marcada como resgate', async () => {
+    const p = portasFalsas({ modo: 'ativo' })
+    p.chatwoot.mensagens = async () => [falhou(1)]
+    expect(await resgatar(aviso as never, CFG, p)).toBe(1)
+    expect(p.r.textos[0].atributos).toMatchObject({ resgate: true })
+    expect(await resgatar(aviso as never, CFG, p)).toBe(0)
+  })
+  it('na Meta com a janela fechada não reenvia (senão falharia de novo e entraria em ciclo a cada 12 s)', async () => {
+    const p = portasFalsas({ modo: 'ativo', conversa: { can_reply: false } })
+    p.chatwoot.mensagens = async () => [falhou(1)]
+    expect(await resgatar(aviso as never, CFG, p)).toBe(0)
+    expect(p.r.textos).toEqual([])
+  })
+  it('um reenvio que também falhou (content_attributes.resgate) não é reenviado de novo', async () => {
+    const p = portasFalsas({ modo: 'ativo' })
+    p.chatwoot.mensagens = async () => [falhou(2, { content_attributes: { resgate: true, autor: 'stella_ia' } })]
+    expect(await resgatar(aviso as never, CFG, p)).toBe(0)
+    expect(p.r.textos).toEqual([])
+  })
+})
+
+describe('ia_responde (config_automacoes) pelas portas de verdade', () => {
+  const comResposta = (r: () => Response | Promise<Response>) => criarPortas(env, (async () => r()) as unknown as typeof fetch)
+  it('erro de leitura = IA desligada ("0"), nunca ligada', async () => {
+    expect(await comResposta(() => new Response('erro', { status: 500 })).banco.iaResponde()).toBe('0')
+    expect(await comResposta(() => { throw new Error('rede') }).banco.iaResponde()).toBe('0')
+  })
+  it('sem linha = ligada ("1"), igual ao coalesce(max(valor), \'1\') do n8n', async () => {
+    expect(await comResposta(() => new Response('[]')).banco.iaResponde()).toBe('1')
+  })
+  it('com várias linhas vale o maior, como o max() do n8n', async () => {
+    expect(await comResposta(() => new Response(JSON.stringify([{ valor: '0' }, { valor: '1' }]))).banco.iaResponde()).toBe('1')
+    expect(await comResposta(() => new Response(JSON.stringify([{ valor: '0' }]))).banco.iaResponde()).toBe('0')
+  })
+})
+
+describe('estado do handoff por conversa', () => {
+  it('cada conversa grava a própria linha (n8n_global:<conversa>), sem disputar uma linha global', async () => {
+    const p = portasFalsas({ modo: 'sombra' })
+    const msg = 'quero cortina romana na sala 2x1,5 e persiana rolô no quarto 1,2x1,4'
+    await rodada(p, corpo({ content: msg, conversation: { id: 900 } }))
+    await rodada(p, corpo({ content: msg, sender: { id: 78, name: 'Ana Teste', phone_number: '+5511900000001' }, conversation: { id: 901 } }))
+    expect([...p.r.estado.keys()].filter((k) => k.startsWith('n8n_global')).sort()).toEqual([chaveEstado(900), chaveEstado(901)])
+    expect(Object.keys(p.r.estado.get(chaveEstado(900))!.valor as object).every((k) => k.endsWith('_900'))).toBe(true)
+  })
+})
+
 describe('borda (edge functions)', () => {
-  const env: EnvAmanda = {
-    SUPABASE_URL: 'https://projeto.exemplo', SUPABASE_SERVICE_ROLE_KEY: 'x', AMANDA_CHAVE: 'chave-certa', CHATWOOT_URL: 'https://chat.exemplo',
-    CHATWOOT_TOKEN: 'x', AMANDA_CAIXAS: '5,40', AMANDA_CAIXAS_META: '40',
-  } as EnvAmanda
   it('chave errada na entrada: 401 e nada roda', async () => {
     const tarefas: Promise<unknown>[] = []
     const res = await tratarEntrada(new Request('https://f/amanda-entrada?chave=errada', { method: 'POST', body: '{}' }), env, (t) => tarefas.push(t), fetch, portasFalsas())
@@ -195,6 +272,24 @@ describe('borda (edge functions)', () => {
     expect(chamadas.length).toBe(1)
     expect(chamadas[0].url).toBe('https://projeto.exemplo/functions/v1/amanda-resposta')
     expect((chamadas[0].init.headers as Record<string, string>)['x-amanda-chave']).toBe('chave-certa')
+  })
+  it('a amanda-resposta respondeu erro (ou a rede caiu): vira alerta, registrado em amanda_avisos e no log', async () => {
+    for (const f of [
+      (async () => new Response('boom', { status: 503 })) as unknown as typeof fetch,
+      (async () => { throw new Error('rede caiu') }) as unknown as typeof fetch,
+    ]) {
+      const tarefas: Promise<unknown>[] = []
+      const p = portasFalsas({ modo: 'sombra' })
+      const erro = console.error
+      const logado: unknown[] = []
+      console.error = (...a: unknown[]) => { logado.push(a.join(' ')) }
+      try {
+        await tratarEntrada(new Request('https://f/amanda-entrada?chave=chave-certa', { method: 'POST', body: JSON.stringify(corpo({ content: 'oi' })) }), env, (t) => tarefas.push(t), f, p)
+        await Promise.all(tarefas)
+      } finally { console.error = erro }
+      expect(p.r.alertas.join()).toMatch(/amanda-resposta não foi chamada \((HTTP 503|rede caiu)\)/)
+      expect(logado.join()).toContain('amanda-resposta não foi chamada')
+    }
   })
   it('resposta sem a chave no cabeçalho: 401', async () => {
     const res = await tratarResposta(new Request('https://f/amanda-resposta', { method: 'POST', body: '{}' }), env, () => {}, fetch, portasFalsas())

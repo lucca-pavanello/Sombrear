@@ -24,7 +24,8 @@ export type EnvAmanda = {
 export function config(env: EnvAmanda): Config {
   const lista = (s?: string) => String(s ?? '').split(',').map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n > 0)
   return {
-    caixas: lista(env.AMANDA_CAIXAS), caixasMeta: lista(env.AMANDA_CAIXAS_META), autor: 'stella_ia',
+    // a caixa 5 (Uazapi da loja, do n8n) sai da lista aqui e de novo no amanda.ts (caixaAtendida)
+    caixas: lista(env.AMANDA_CAIXAS).filter((n) => n !== 5), caixasMeta: lista(env.AMANDA_CAIXAS_META).filter((n) => n !== 5), autor: 'stella_ia',
     usuarioIa: Number(env.AMANDA_USUARIO_IA ?? 5), assinatura: '*Amanda*', pausaNoCelular: true,
     esperas: { juncao: Number(TEXTOS.esperas.juncao), entreBolhas: Number(TEXTOS.esperas.entre_bolhas), antiCorrida: Number(TEXTOS.esperas.anti_corrida) },
     chatwootPainel: env.CHATWOOT_URL.replace(/\/+$/, ''),
@@ -118,8 +119,11 @@ export function criarPortas(env: EnvAmanda, f: typeof fetch = fetch): Portas {
         return r?.[0]?.modo ?? 'desligado'
       },
       async iaResponde() {
+        // erro de leitura = IA desligada: no n8n o "Postgres | modo da IA" que falha derruba a execução (ninguém responde)
         const r = await rest<{ valor: string }[]>('config_automacoes?select=valor&chave=eq.ia_responde').catch(() => null)
-        const v = (r ?? []).map((x) => x.valor).filter((x) => x != null).sort().pop()
+        if (!Array.isArray(r)) return '0'
+        // paridade com `select coalesce(max(valor), '1')`: sem linha = ligada; com várias, o maior (sort().pop() = max)
+        const v = r.map((x) => x.valor).filter((x) => x != null).map(String).sort().pop()
         return v ?? '1'
       },
       async lead(whatsapp) {

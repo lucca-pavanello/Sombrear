@@ -200,7 +200,7 @@ describe('Meta e coexistência', () => {
   it('janela de 24 h: can_reply falso fecha só na Meta', () => {
     expect(janelaAberta(CFG, 40, { can_reply: false })).toBe(false)
     expect(janelaAberta(CFG, 40, { can_reply: true })).toBe(true)
-    expect(janelaAberta(CFG, 40, null)).toBe(true)
+    expect(janelaAberta(CFG, 40, null)).toBe(false) // sem conseguir ler o can_reply na Meta, não arrisca
     expect(janelaAberta(CFG, 5, { can_reply: false })).toBe(true)
   })
 })

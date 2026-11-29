@@ -33,7 +33,7 @@ export function avaliar(expr: string, o: { json?: any; dados?: Record<string, an
 }
 
 export const CFG: Config = {
-  caixas: [5, 40], caixasMeta: [40], autor: 'stella_ia', usuarioIa: 5, assinatura: '*Amanda*', pausaNoCelular: true,
+  caixas: [40], caixasMeta: [40], autor: 'stella_ia', usuarioIa: 5, assinatura: '*Amanda*', pausaNoCelular: true,
   esperas: { juncao: 25, entreBolhas: 4, antiCorrida: 4 }, chatwootPainel: 'https://chat.exemplo',
 }
 
@@ -43,7 +43,7 @@ export function corpo(extra: Record<string, any> = {}): Record<string, any> {
   return {
     event: 'message_created', id: Math.floor(Math.random() * 1e9), message_type: 'incoming', content: 'oi', private: false,
     account: { id: 1 }, sender: { id: 77, name: 'Maria Teste', phone_number: '+5511900000000' },
-    conversation: { id: 900, inbox_id: 5, labels: [], messages: [{}], timestamp: 1, ...(conversation ?? {}) },
+    conversation: { id: 900, inbox_id: 40, labels: [], messages: [{}], timestamp: 1, ...(conversation ?? {}) },
     attachments: [], content_attributes: {}, ...resto,
   }
 }

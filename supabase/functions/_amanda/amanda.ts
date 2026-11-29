@@ -30,6 +30,11 @@ export const TENTATIVAS = 3
 export const VALIDADE_INTERRUPCAO_MS = 900 * 1000
 export const JANELA_MEMORIA: number = TEXTOS.secretaria.memoria_janela
 /** as fotos e o áudio fixos do bucket stella-midia ("http_baixar | *") */
+/** a caixa da Uazapi da loja: é do n8n enquanto ele atender, e a Amanda em código nunca responde nela */
+export const CAIXA_DO_N8N = 5
+/** só responde caixa da Meta listada nas duas variáveis, e nunca a do n8n (mesmo que alguém a ponha no env) */
+export const caixaAtendida = (cfg: Config, inbox: number) =>
+  inbox !== CAIXA_DO_N8N && cfg.caixas.includes(inbox) && cfg.caixasMeta.includes(inbox)
 export const MIDIA_FIXA = { bando: ['bando1.jpg', 'bando2.jpg', 'bando_audio.ogg'], instalacao: ['instalacao_audio.ogg'] }
 
 const temEtiqueta = (b: CorpoWebhook, e: string) => ((b.conversation?.labels || []) as unknown[]).map(String).some((l) => l.toLowerCase() === e)
@@ -52,9 +57,13 @@ export async function resgatar(body: CorpoWebhook, cfg: Config, p: Portas): Prom
   const conta = Number(body.account?.id), conversa = Number(body.conversation?.id)
   const chave = `resgate:${conversa}`
   const ja = ((await p.banco.estado.ler(chave))?.valor ?? []) as string[]
-  const msgs = await p.chatwoot.mensagens(conta, conversa)
+  // na Meta com a janela fechada o reenvio falharia de novo, ganharia outro id e voltaria aqui a cada ~12 s
+  const conv = await p.chatwoot.conversa(conta, conversa).catch(() => null)
+  if (!janelaAberta(cfg, Number(body.conversation?.inbox_id ?? body.inbox?.id), conv)) return 0
+  // o que já é reenvio (content_attributes.resgate) não se reenvia de novo: um resgate só, nunca em cadeia
+  const msgs = ((await p.chatwoot.mensagens(conta, conversa)) ?? []).filter((m) => !((m as Json)?.content_attributes as Json | undefined)?.resgate)
   const falhadas = await rodarNo('agente::code_achar_falhadas', {
-    entrada: [{ payload: msgs ?? [] }], dados: { redis_resgatadas_ler: { resgatadas: ja }, Webhook3: { body } }, agora: p.agora(),
+    entrada: [{ payload: msgs }], dados: { redis_resgatadas_ler: { resgatadas: ja }, Webhook3: { body } }, agora: p.agora(),
   })
   for (const f of falhadas) {
     await p.chatwoot.enviarTexto(conta, conversa, String(f.content), { autor: cfg.autor, resgate: true })
@@ -64,13 +73,16 @@ export async function resgatar(body: CorpoWebhook, cfg: Config, p: Portas): Prom
   return falhadas.length
 }
 
+const semJanela = (conv: Json | null, o: string) =>
+  conv ? `fora da janela de 24 h da Meta: ${o} não saiu` : `não consegui conferir a janela de 24 h no Chatwoot: ${o} não saiu`
+
 export async function entrada(body: CorpoWebhook, cfg: Config, p: Portas): Promise<Resultado> {
   const modo = await p.banco.modo()
   if (modo === 'desligado') return { status: 'desligado' }
   const ativo = modo === 'ativo'
   if (body.event && body.event !== 'message_created') return { status: 'ignorada', motivo: 'evento' }
   const inbox = Number(body.conversation?.inbox_id ?? body.inbox?.id)
-  if (!cfg.caixas.includes(inbox)) return { status: 'ignorada', motivo: 'caixa' }
+  if (!caixaAtendida(cfg, inbox)) return { status: 'ignorada', motivo: 'caixa' }
 
   if (String(body.content ?? '').toLowerCase().includes('could not be sent') && ativo) {
     await resgatar(body, cfg, p).catch((e) => p.avisos.alerta(textoDoAlerta('resgate', (e as Error).message, '-')).catch(() => false))
@@ -103,7 +115,9 @@ export async function entrada(body: CorpoWebhook, cfg: Config, p: Portas): Promi
     else await p.banco.criarLead(camposDoLeadNovo(si4, p.agora())).catch(() => {})
   }
   const texto = await textoDaMensagem(si4, body, p)
-  const id = await p.banco.entrada.empilhar({ mensagemId: String(body.id), conversa, telefone: whatsapp, conteudo: texto })
+  // sem id do Chatwoot, um id próprio: 'undefined' faria toda mensagem sem id parecer repetida
+  const mensagemId = body.id === undefined || body.id === null || body.id === '' ? 'sem-id:' + p.novoId() : String(body.id)
+  const id = await p.banco.entrada.empilhar({ mensagemId, conversa, telefone: whatsapp, conteudo: texto })
   if (id === null) return { status: 'repetida' }
   return { status: 'empilhada', continuar: { id, leadAntes: lead } }
 }
@@ -153,7 +167,7 @@ export async function resposta(corpo: CorpoWebhook, c: Continuacao, cfg: Config,
         etapa = 'http_chatwoot | resposta_handoff'
         if (h.handoff && h.resposta) {
           const conv = await p.chatwoot.conversa(conta, conversa).catch(() => null)
-          if (!janelaAberta(cfg, inbox, conv)) throw new Error('fora da janela de 24 h da Meta: a frase do handoff não saiu')
+          if (!janelaAberta(cfg, inbox, conv)) throw new Error(semJanela(conv, 'a frase do handoff'))
           await p.chatwoot.enviarTexto(conta, conversa, assinar(cfg, inbox, h.resposta), { autor: cfg.autor })
         }
         await p.chatwoot.etiquetar(conta, conversa, h.labels_novas)
@@ -175,14 +189,15 @@ export async function resposta(corpo: CorpoWebhook, c: Continuacao, cfg: Config,
       // divergência de propósito: no n8n o "Agent stopped due to max iterations." iria pro cliente
       saida = r.saida === PAROU_NAS_VOLTAS ? '' : String(r.saida ?? '')
     }
+    // a janela antes da memória: resposta que não sai não entra no histórico
+    const conv = ativo ? await p.chatwoot.conversa(conta, conversa).catch(() => null) : null
+    if (ativo && !janelaAberta(cfg, inbox, conv)) throw new Error(semJanela(conv, 'a resposta'))
     if (ativo) await p.banco.memoria.gravar(si4.identicacaoLead, linhasDaRodada(texto, saida))
 
     etapa = 'Code'
     const bolhas = await dividirEmBolhas(saida)
     const enviadas: string[] = []
     let interrompidaAgora = false, saiu = 0
-    const conv = ativo ? await p.chatwoot.conversa(conta, conversa).catch(() => null) : null
-    if (ativo && !janelaAberta(cfg, inbox, conv)) throw new Error('fora da janela de 24 h da Meta: a resposta não saiu')
     for (let i = 0; i < bolhas.length; i++) {
       // "redis_checar | buffer" → "if_interrompido": o cliente escreveu de novo, o resto fica pra próxima rodada
       if (await p.banco.entrada.temPendente(whatsapp)) {

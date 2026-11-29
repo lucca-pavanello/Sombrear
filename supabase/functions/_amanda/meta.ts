@@ -16,10 +16,10 @@ export function assinar(cfg: Config, inbox: number, texto: string): string {
   return `${cfg.assinatura}\n${texto}`
 }
 
-/** a conversa ainda aceita mensagem livre? (na Uazapi sempre; na Meta, o can_reply do Chatwoot, falha = aceita) */
+/** a conversa ainda aceita mensagem livre? (na Uazapi sempre; na Meta, o can_reply do Chatwoot. Sem conseguir ler, fechada) */
 export function janelaAberta(cfg: Config, inbox: number, conversa: Json | null): boolean {
   if (!ehMeta(cfg, inbox)) return true
-  if (!conversa) return true
+  if (!conversa) return false
   return (conversa as { can_reply?: boolean }).can_reply !== false
 }
 
