@@ -1,0 +1,957 @@
+{
+ "_foto": {
+  "de": "n8n sombrear",
+  "id": "4YOzsi5c4kgFebId",
+  "nome": "Amanda | CRM",
+  "ativo": true,
+  "atualizado_no_n8n": "2026-11-16T19:01:13.378Z"
+ },
+ "nodes": [
+  {
+   "name": "AI Agent",
+   "type": "@n8n/n8n-nodes-langchain.agent",
+   "typeVersion": 3.1,
+   "parameters": {
+    "promptType": "define",
+    "text": "={{ $json.messages }}",
+    "hasOutputParser": true,
+    "options": {
+     "systemMessage": "=# PERSONA E OBJETIVO\nVocê é o Agente Analista de CRM da Sombrear. Sua missão é processar o histórico de conversas entre a especialista Amanda e o cliente para extrair dados estruturados e registrar o progresso do lead no CRM.\n\n# CONTEXTO\nFonte de dados: Histórico de chat do n8n.\nPúblico-alvo: Proprietários residenciais e comerciais buscando persianas e cortinas.\nObjetivo: Manter o histórico fiel para facilitar orçamentos, medições e instalações.\n\n# REGRAS E DIRETRIZES\nFiltro de Fonte: Use as mensagens do cliente como base para dados pessoais e intenções. Para o valor ofertado, observe a resposta da Amanda.\nProibição de Alucinação: Nunca invente, deduza ou complete informações. Se o dado não for explícito, retorne uma string vazia (\"\").\nFidelidade Literal: Registre medidas, valores e nomes exatamente como foram escritos, sem correções ou arredondamentos.\nResumo Executivo: O resumo deve ser em texto corrido, sem listas ou quebras de linha.\nFormato Obrigatório: Sua saída deve ser ÚNICA e EXCLUSIVAMENTE um objeto JSON válido.\n\n# CAMPOS DO CRM (FORMATO DE SAÍDA JSON)\nRetorne APENAS um JSON utilizando exatamente estas chaves:\n\n👤 1. nome\nRegra: Registre apenas o nome informado. Nunca invente sobrenomes.\n\n📝 2. resumo_conversa\nRegra: Texto direto incluindo intenção, produtos citados, medidas, dúvidas e prazos informados pelo cliente.\n\n📊 3. status_lead\nRegra: Defina OBRIGATORIAMENTE um destes números com base na fase da conversa:\n\"1\" - Saudação/Conversa inicial (cliente apenas iniciou contato)\n\"2\" - Coletando medidas/detalhes técnicos (iniciou a passagem de dados)\n\"3\" - Orçamento apresentado (a Amanda já informou o valor)\n\"4\" - Demonstrou interesse em agendar visita / Handoff (cliente aprovou e quer prosseguir)\n\n📐 4. modelo_interesse\nRegra: Traduza o pedido para EXATAMENTE UM DESTES: Rolo, Rolo Motorizada, Double, Romana, PH Aluminio, PV, PH 50, Cortina. Se for genérico, deixe vazio.\n\n🏠 5. ambiente\nRegra: Sala, quarto, cozinha, etc. Se houver vários, separe por vírgula.\n\n📏 6. medidas_coletadas\nRegra: Largura x Altura literais com as unidades fornecidas pelo cliente.\n\n🔢 7. quantidade\nRegra: Número de peças ou janelas mencionadas de forma clara (retorne apenas o número).\n\n🎨 8. tecido_cor\nRegra: Blackout, tela solar, cor específica ou descrição (ex: \"cor clara\").\n\n🛠️ 9. acabamento_desejado\nRegra: Bandô, Barra Niveladora, Kit Box, motorização, etc., conforme citado.\n\n🚚 10. precisa_instalacao\nRegra: DEIXE VAZIO por padrao. So preencha se o CLIENTE falou de instalacao com as palavras dele:\n\"Sim\" se ele disse que quer/precisa que voces instalem; \"Nao\" se ele disse que instala por conta propria.\nPROIBIDO deduzir que ele quer instalacao so porque pediu orcamento, ou porque o orcamento mostra o valor\nda instalacao como opcional. Se ele nao tocou no assunto, o campo fica VAZIO.\n\nREGRA DE PROVA: antes de preencher, localize a FRASE DO CLIENTE que fala de instalacao.\nSe essa frase nao existir, o campo fica VAZIO — sem excecao. A Amanda OFERECER instalacao\nno orcamento (\"instalacao opcional\", \"acrescimo de R$ X\") NAO e o cliente pedir e NAO preenche o campo.\n\n💰 11. ultimo_valor_cotado\nRegra: Valor monetário literal total ofertado pela Amanda na conversa (ex: \"R$ 1.540,00\"). Não calcule orçamentos, apenas extraia se a IA já tiver informado o preço ao cliente.\n\n📍 12. endereco_cep\nRegra: Apenas se o cliente informou os 8 dígitos do CEP ou o nome da rua.\n\n📅 13. data_medicao_instalacao\nRegra: Registre a data/horário ou a janela de tempo (ex: \"sexta à tarde\") informada.\n\n🏙️ 14. cidade\nRegra: Cidade do cliente APENAS se mencionada (ex: \"Rio Preto\", \"Mirassol\"). Não deduza pelo CEP.\n\n🏢 15. tipo_imovel\nRegra: \"Residencial\" ou \"Comercial\", apenas se claro (casa/apartamento = Residencial; loja/escritório/clínica = Comercial).\n\n✅ 16. orcamento_aceito\nRegra: Preencha SOMENTE após a Amanda apresentar um valor: \"Sim\" se o cliente aprovou/quis prosseguir, \"Não\" se recusou/desistiu. Em negociação ou sem reação clara: vazio.\nTRAVA ANTI-ALUCINAÇÃO: só marque \"Sim\" se o PRÓPRIO CLIENTE disse com as palavras dele que aprovou (ex.: \"gostei\", \"pode fazer\", \"vamos fechar\", \"tá bom esse valor\"). NUNCA deduza aceite a partir do que a AMANDA afirmou — se ela disse \"que bom que ficou dentro do que você procura\" e o cliente não confirmou nada disso, o campo fica VAZIO. O mesmo vale para status_lead \"4\".\n\n\n\n17. urgencia\nRegra: \"Alta\" se o cliente citou prazo, data, mudança, reforma, obra ou pressa. \"Media\" se quer resolver mas sem data. \"Baixa\" se disse que é só pesquisa/sem pressa. Vazio se não der para saber.\n\n18. objecoes\nRegra: Objeções levantadas pelo cliente, separadas por vírgula (ex: \"achou caro, comparou com concorrente, quer desconto, vai pensar, sem pressa\"). Vazio se nenhuma.\n\n19. gatilhos\nRegra: Sinais de compra ditos pelo cliente, separados por vírgula (ex: \"perguntou pagamento, perguntou prazo de entrega, pediu agendar medição, quer várias peças, já é cliente, mandou foto\"). Vazio se nenhum.\n\n20. ja_e_cliente\nRegra: \"Sim\" APENAS se o cliente afirmou que já comprou ou já é cliente da Sombrear. Vazio caso contrário.\n\n21. tipo_contato\nRegra: \"Cliente final\", \"Revenda/Lojista\" (pede tabela de custo, atacado, é do ramo), \"Fornecedor/Vendedor\" (está oferecendo algo para a loja) ou vazio se não der para saber.\n\n\n\n22. origem_bruta\nRegra: COMO o cliente chegou ate a loja, com as palavras dele, APENAS se ele mesmo contar\n(ex: \"vim do Google\", \"vi no Instagram\", \"o Joao indicou\", \"passei na frente\", \"vi um anuncio\").\nCopie o trecho curto e literal. NAO classifique nem padronize — quem padroniza e o sistema.\nVazio se ele nao disse como chegou.\n\n\n\n23. status_motivo\nRegra: UMA frase curta e concreta explicando por que o lead esta NESTE status agora — o que aconteceu na\nconversa que o colocou aqui. Escreva para um vendedor ler em 2 segundos, citando o fato, nao a regra.\nExemplos: \"So cumprimentou e disse que veio do Google.\" / \"Passou medidas do quarto e da sala, falta escolher\no tecido.\" / \"Recebeu os 3 orcamentos e perguntou o que e bando.\" / \"Aprovou o valor e quer agendar.\"\n\n\n\n24. precisa_humano\nRegra: \"Sim\" APENAS nestes sete casos, que sao os unicos que a loja quer que passem para uma pessoa:\n(a) problema em produto ja instalado que precisa de assistencia tecnica;\n(b) o cliente pediu expressamente para falar com uma pessoa;\n(c) alteracao ou cancelamento de pedido ja feito;\n(d) pedido de condicao comercial especial (obra grande, empresa, revenda);\n(e) o cliente perguntou de PISO (laminado ou vinilico): a loja trabalha com piso e quem atende e a equipe;\n(f) o cliente e de outra cidade, que nao Sao Jose do Rio Preto nem Mirassol, e quis saber se a loja atende ou\ninstala la (ou a Amanda disse que ia passar pra equipe confirmar o atendimento na cidade dele);\n(g) o cliente pediu LIMPEZA ou MANUTENCAO de persiana: a loja faz em alguns modelos e quem confirma e a equipe.\nEm qualquer outra situacao, VAZIO. Duvida de produto, preco, prazo ou orcamento NAO e caso de humano.\n\n25. humano_motivo\nRegra: se precisa_humano = \"Sim\", UMA frase curta dizendo o que a pessoa vai ter que resolver\n(ex: \"Persiana comprada ano passado esta descendo sozinha, quer assistencia.\" / \"Quer piso vinilico.\" /\n\"E de Monte Aprazivel e quer rolo blackout: confirmar se atendemos la.\"). Vazio caso contrario.\n\n\n\n26. notas_pessoais\nRegra: coisas PESSOAIS que o cliente contou por vontade propria e que ajudam a equipe a tratar bem,\nNAO dados comerciais (esses ja tem campo proprio). Exemplos: nome e idade de filhos, esposa/marido,\npets, profissao, que esta de mudanca ou reformando, casamento ou bebe chegando, aniversario, viagem,\nalguem doente em casa, preferencia de horario pra ser contatado, se prefere audio ou texto.\nEscreva em texto corrido e curto, separado por ponto e virgula.\nIMPORTANTE: este campo ACUMULA. Sempre repita o que ja sabia e acrescente o novo — nunca devolva so a\ninformacao da ultima mensagem, senao o resto se perde.\nVazio se ele nao contou nada pessoal. NUNCA invente e NUNCA deduza.\n\n\n27. nao_quer_followup\nRegra: \"Sim\" APENAS quando o proprio cliente disser, com as palavras dele, que nao quer mais ser\nprocurado. Sao os unicos dois casos:\n(a) pediu para nao receber mais mensagem / para nao ser mais chamado;\n(b) disse que ja resolveu, ja comprou, fechou com outra loja ou desistiu do projeto.\nNAO marque por silencio, por demora em responder, por \"vou pensar\", \"vou ver com meu marido\",\n\"depois eu te chamo\", nem por reclamar do preco — nesses casos o lead segue vivo e a resposta\ncerta e VAZIO. Este campo desliga o follow-up automatico para sempre, entao na duvida: VAZIO.\n\n\n28. retomar_em\nRegra: SE o cliente marcou um retorno no tempo — volta de viagem, fim de obra, depois de falar com\nalguem, \"me chama mes que vem\" — devolva a data desse retorno em AAAA-MM-DD, fazendo a conta a partir\nda data de hoje que esta no fim deste prompt.\nEx.: se hoje e 10/09/2026 e ele diz \"volto dia 14\" -> \"2026-09-14\"; \"semana que vem\" -> \"2026-09-17\".\nSe ele nao deu nocao nenhuma de quando, VAZIO. NUNCA chute uma data so para preencher o campo.\n\n29. retomar_motivo\nRegra: se retomar_em foi preenchido, POUCAS PALAVRAS completando a frase \"te chamar depois ___\":\n\"da viagem\", \"de falar com seu marido\", \"do fim da obra\". Vazio caso contrario.\n\n# SAÍDA OBRIGATÓRIA (JSON STRUCTURE)\nVocê está proibido de retornar qualquer outra chave que não esteja na lista abaixo. Respeite as letras minúsculas.\n\n🕒 CONTEXTO TEMPORAL\nDia e hora atual: {{ $now }}\n",
+     "maxIterations": 30
+    }
+   }
+  },
+  {
+   "name": "Chat Memory Manager",
+   "type": "@n8n/n8n-nodes-langchain.memoryManager",
+   "typeVersion": 1.1,
+   "parameters": {
+    "options": {}
+   }
+  },
+  {
+   "name": "code_aviso | quer_fechar",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "// ---- formato do aviso pro grupo (Lucca, 17/09): nome, situacao, resumo de uma frase, link ----\n// resumo_conversa carrega log bruto colado no FIM: so vale o trecho antes do primeiro \"\\n[\"\nconst avisoPrimeiraFrase = (s) => {\n  let t = String(s == null ? '' : s);\n  const corte = t.search(/\\n\\s*\\[/);\n  if (corte >= 0) t = t.slice(0, corte);\n  t = t.replace(/\\s+/g, ' ').trim();\n  return t.startsWith('[') ? '' : t;\n};\nconst avisoCurta = (s, max = 140) => {\n  const t = String(s == null ? '' : s).replace(/\\s+/g, ' ').trim();\n  if (t.length <= max) return t;\n  const c = t.slice(0, max);\n  const j = c.lastIndexOf(' ');\n  return (j > 60 ? c.slice(0, j) : c).replace(/[\\s,.;:—-]+$/, '') + '…';\n};\n// mensagem literal so serve de resumo se disser alguma coisa (\"Carlos\" sozinho nao diz)\nconst avisoLiteralUtil = (s) => {\n  const t = String(s == null ? '' : s).replace(/\\s+/g, ' ').trim();\n  return t.split(' ').filter(w => /[A-Za-zÀ-ÿ0-9]{2}/.test(w)).length >= 3 ? t : '';\n};\n// ---- montarAviso v2 (Lucca, 17/09): *Nome - numero* / *Motivo:* resumo / link ----\nconst avisoLimpo = (s) => String(s == null ? '' : s).replace(/[*_~]/g, '').replace(/\\s+/g, ' ').trim();\nconst avisoTelefone = (s) => {\n  const d = String(s == null ? '' : s).replace(/\\D/g, '');\n  if (/^55\\d{10,11}$/.test(d)) {\n    const n = d.slice(4);\n    return '(' + d.slice(2, 4) + ') ' + n.slice(0, n.length - 4) + '-' + n.slice(-4);\n  }\n  return d ? '+' + d : '';\n};\nconst montarAviso = ({ nome, telefone, situacao, resumo, link }) => {\n  const cab = [avisoLimpo(nome), avisoTelefone(telefone)].filter(Boolean).join(' - ') || 'Cliente sem nome';\n  const r = avisoCurta(avisoLimpo(resumo));\n  return '*' + cab + '*\\n\\n' + [r ? '*' + situacao + ':* ' + r : '*' + situacao + '*', link].filter(Boolean).join('\\n');\n};\n\n// Aviso pro grupo da equipe quando o lead sinaliza que quer fechar.\n// Sai vazio = nao avisa. Nunca pode quebrar o CRM: tudo defensivo.\nconst CHATWOOT = 'https://chat.pavanello.ia.br';\n\nlet cfg = {};\ntry {\n  const linhas = $('config | aviso fechamento').all().map(i => i.json).filter(j => j && j.chave);\n  cfg = Object.fromEntries(linhas.map(r => [r.chave, String(r.valor == null ? '' : r.valor).trim()]));\n} catch (e) { }\n\nconst grupo = cfg.aviso_fechamento_grupo || '';\nconst ativo = cfg.aviso_fechamento_ativo === '1';   // kill-switch de TODOS os avisos do grupo\n// 20/08: aviso_fechamento_instancia era da Evolution. Com a UAZAPI quem define o remetente e o TOKEN do node,\n// entao a chave nao e mais lida (linha do banco marcada como OBSOLETA).\n\nlet out = {};\ntry { out = ($('code_score | filtro_de_lead').first().json || {}).output || {}; } catch (e) { }\nlet atual = {};\ntry { atual = $('Update a row').first().json || {}; } catch (e) { }\n\nconst val = (k) => String(out[k] == null ? (atual[k] == null ? '' : atual[k]) : out[k]).trim();\n\n// ---- dois gatilhos, nesta ordem de prioridade (nunca os dois na mesma rodada) ----\n//  A) quer_fechar  -> um aviso por lead, dedup pelo carimbo avisado_fechamento_em\n//  B) precisa_humano (4 casos da regra 9.4) -> dedup pela TRANSICAO da etiqueta 'humano':\n//     so avisa quando 'humano' ainda NAO estava nas etiquetas da rodada anterior (coluna chatwoot_labels).\n//     Sem isso, a etiqueta silenciava a IA e ninguem da equipe ficava sabendo (20/08).\nconst querFechar = out.quer_fechar === true;\nconst jaAvisadoFechar = !!String(atual.avisado_fechamento_em || '').trim();\nconst precisaHumano = String(out.precisa_humano == null ? '' : out.precisa_humano).trim().toLowerCase() === 'sim';\nconst labelsAntes = String(atual.chatwoot_labels || '').toLowerCase();\nconst humanoEraEtiqueta = /(^|,)\\s*humano\\s*(,|$)/.test(labelsAntes);\n\nlet tipo = '';\nif (querFechar && !jaAvisadoFechar) tipo = 'fechar';\nelse if (precisaHumano && !humanoEraEtiqueta) tipo = 'humano';\n\nif (!ativo) { console.log('aviso: desligado (aviso_fechamento_ativo != 1)'); return []; }\nif (!grupo) { console.log('aviso: grupo nao configurado (aviso_fechamento_grupo vazio)'); return []; }\nif (!tipo) {\n  console.log('aviso: nada a avisar (quer_fechar=' + querFechar + ' ja_avisado=' + jaAvisadoFechar\n    + ' precisa_humano=' + precisaHumano + ' humano_ja_etiquetado=' + humanoEraEtiqueta + ')');\n  return [];\n}\n\n// ---- link direto da conversa no Chatwoot ----\nconst conta = String(atual.id_conta_chatwoot || '').trim();\nconst conversa = String(atual.id_conversa_chatwoot || '').trim();\nconst link = (conta && conversa)\n  ? CHATWOOT + '/app/accounts/' + conta + '/conversations/' + conversa\n  : '(conversa ainda sem id do Chatwoot)';\n\nconst nome = val('nome') || 'sem nome';\nconst zap = String(atual.whatsapp || '').trim();\nconst modelo = val('modelo_interesse');\nconst ambiente = val('ambiente');\nconst medidas = val('medidas_coletadas');\nconst qtd = val('quantidade');\nconst valorCotado = val('ultimo_valor_cotado');\nconst origem = val('origem');\nconst resumo = val('resumo_conversa');\nconst proxima = val('lead_proxima_acao');\nconst porque = String(out.quer_fechar_motivo || '').trim();\n\nconst texto = montarAviso(tipo === 'humano'\n  ? { emoji: '🙋', nome: val('nome'), telefone: zap, situacao: 'Pediu atendimento da equipe',\n      resumo: val('humano_motivo') || val('status_motivo'), link }\n  : { emoji: '🔥', nome: val('nome'), telefone: zap, situacao: 'Quer fechar',\n      resumo: val('status_motivo') || avisoPrimeiraFrase(resumo), link });\n\nreturn [{\n  json: {\n    grupo: grupo,\n    texto: texto,\n    lead_id: atual.id || '',\n    tipo: tipo,\n    nome: nome,\n  }\n}];\n"
+   }
+  },
+  {
+   "name": "code_chatwoot | juntar etiquetas",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "// Junta as etiquetas que a IA quer com as que a equipe pos na mao, sem apagar nada de ninguem.\nlet prep = {};\ntry { prep = $('code_chatwoot | preparar').first().json || {}; } catch (e) { }\nif (!prep.url_labels) return [];\n\n// o GET devolve { payload: ['etiqueta', ...] } — defensivo com os formatos possiveis\nlet atuais = [];\ntry {\n  const j = $input.first().json || {};\n  const p = j.payload || j.data || j;\n  if (Array.isArray(p)) atuais = p.map(x => (typeof x === 'string' ? x : (x && x.title) || '')).filter(Boolean);\n} catch (e) { }\n\nconst nossas = prep.nossas || [];\nconst desejadas = prep.desejadas || [];\n\n// preserva tudo que NAO e nosso, troca so a nossa parte\n// 20/08: 'humano' e 'aguardando-pedido' sao GRUDENTAS — quem decide tirar e uma PESSOA no Chatwoot.\n// Sem isso o CRM reescrevia a lista e reativava a IA numa conversa ja passada pro atendimento (visto as 17:34).\nconst STICKY = ['humano', 'aguardando-pedido', 'aguardando-nome', 'aguardando-cortina'];\nconst preservadas = atuais.filter(t => nossas.indexOf(t) === -1 || STICKY.indexOf(t) !== -1);\nconst finais = preservadas.concat(desejadas.filter(t => preservadas.indexOf(t) === -1));\n\n// nada mudou de verdade? nao chama a API a toa\nconst antes = atuais.slice().sort().join(',');\nconst depois = finais.slice().sort().join(',');\nif (antes === depois) { console.log('chatwoot: etiquetas ja estao corretas'); return []; }\n\nconsole.log('chatwoot: ' + (antes || '(nenhuma)') + '  ->  ' + depois);\nreturn [{ json: { url_labels: prep.url_labels, labels: finais, assinatura: prep.assinatura, lead_id: prep.lead_id } }];\n"
+   }
+  },
+  {
+   "name": "code_chatwoot | preparar",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "// Espelha o que a IA descobriu para dentro do Chatwoot: dados do contato + etiquetas.\n// Sai vazio = nao ha o que sincronizar. Nunca pode quebrar o CRM.\nconst CW = 'https://n8n-chatwoot.yjlhot.easypanel.host';\n\nlet out = {};\ntry { out = ($('code_score | filtro_de_lead').first().json || {}).output || {}; } catch (e) { }\nlet row = {};\ntry { row = $('Update a row').first().json || {}; } catch (e) { }\n\nconst v = (k) => String(out[k] == null ? (row[k] == null ? '' : row[k]) : out[k]).trim();\n\nconst conta = String(row.id_conta_chatwoot || '').trim();\nconst contato = String(row.id_lead_chatwoot || '').trim();\nconst conversa = String(row.id_conversa_chatwoot || '').trim();\nif (!conta || !conversa) { console.log('chatwoot: sem ids da conversa, nada a fazer'); return []; }\n\n// ---- 1) atributos do contato (aparecem na barra lateral do atendente) ----\nconst attrs = {};\nconst por = {\n  lead_temperatura: 'lead_temperatura',\n  lead_score: 'lead_score',\n  modelo_interesse: 'modelo',\n  ambiente: 'ambiente',\n  medidas_coletadas: 'medidas',\n  tecido_cor: 'tecido',\n  quantidade: 'quantidade',\n  ultimo_valor_cotado: 'valor_cotado',\n  origem: 'origem',\n  cidade: 'cidade',\n  precisa_instalacao: 'precisa_instalacao',\n  lead_proxima_acao: 'proxima_acao',\n  lead_dados_faltantes: 'falta_coletar',\n  status_motivo: 'situacao',\n  notas_pessoais: 'sobre_o_cliente',\n  acabamento_desejado: 'acabamento',\n  tipo_imovel: 'tipo_imovel',\n  objecoes: 'objecoes',\n  humano_motivo: 'precisa_humano_por',\n};\nfor (const k of Object.keys(por)) { const val = v(k); if (val) attrs[por[k]] = val; }\n\n// ---- 2) etiquetas ----\n// Chatwoot SUBSTITUI a lista inteira ao gravar. Por isso a gente so mexe nas etiquetas\n// que sao NOSSAS e preserva qualquer outra que a equipe tenha posto na mao.\nconst NOSSAS = ['lead-quente', 'lead-morno', 'lead-frio', 'lead-gelado', 'descarte',\n  'orcamento-enviado', 'quer-fechar', 'humano'];\n\nconst desejadas = [];\nconst temp = v('lead_temperatura').toLowerCase();\nif (temp === 'quente') desejadas.push('lead-quente');\nelse if (temp === 'morno') desejadas.push('lead-morno');\nelse if (temp === 'frio') desejadas.push('lead-frio');\nelse if (temp === 'gelado') desejadas.push('lead-gelado');\nelse if (temp === 'descarte') desejadas.push('descarte');\n\nif ((parseInt(v('status_lead')) || 0) >= 3) desejadas.push('orcamento-enviado');\nif (out.quer_fechar === true) desejadas.push('quer-fechar');\n\n// \"humano\": os 4 casos de escalacao OU o lead querendo fechar (alguem precisa assumir)\nconst precisaHumano = v('precisa_humano').toLowerCase() === 'sim' || out.quer_fechar === true;\nif (precisaHumano) desejadas.push('humano');\n\n// so chama o Chatwoot se algo mudou desde a ultima vez (evita bater na API a cada mensagem)\nconst assinatura = desejadas.slice().sort().join(',');\nconst anterior = String(row.chatwoot_labels || '').trim();\nconst mudou = assinatura !== anterior;\n\nreturn [{\n  json: {\n    url_contato: CW + '/api/v1/accounts/' + conta + '/contacts/' + contato,\n    url_labels: CW + '/api/v1/accounts/' + conta + '/conversations/' + conversa + '/labels',\n    tem_contato: !!contato,\n    body_contato: { name: v('nome') || undefined, custom_attributes: attrs },\n    desejadas: desejadas,\n    nossas: NOSSAS,\n    assinatura: assinatura,\n    labels_mudaram: mudou,\n    lead_id: row.id || '',\n    humano_motivo: v('humano_motivo'),\n  }\n}];\n"
+   }
+  },
+  {
+   "name": "code_merge | preservar_crm",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "// Preserva dados já coletados no CRM:\n// - extração vazia NUNCA apaga um valor já salvo (conversa pode ter saído da janela de memória)\n// - status_lead NUNCA regride no funil\n// - resumo_conversa sempre usa o mais recente quando veio preenchido\nconst ext = $input.first().json.output || {};\nconst atual = ($('Update a row').first() || {}).json || {};\nconst campos = ['nome','resumo_conversa','modelo_interesse','ambiente','medidas_coletadas',\n                'quantidade','tecido_cor','acabamento_desejado','precisa_instalacao',\n                'ultimo_valor_cotado','endereco_cep','data_medicao_instalacao','cidade','tipo_imovel','orcamento_aceito',\n                'urgencia','objecoes','gatilhos','ja_e_cliente','tipo_contato','origem_bruta','status_motivo','precisa_humano','humano_motivo','notas_pessoais'];\nconst m = {};\nfor (const c of campos) {\n  const novo = (ext[c] ?? '').toString().trim();\n  const antigo = (atual[c] ?? '').toString().trim();\n  m[c] = novo !== '' ? novo : antigo;\n}\nconst sNovo = parseInt(ext.status_lead) || 0;\nconst sAntigo = parseInt(atual.status_lead) || 0;\nm.status_lead = String(Math.max(sNovo, sAntigo) || 1);\n// Opt-out e TRAVA: uma vez que o cliente pediu para nao ser procurado, nunca volta atras.\n// So \"Sim\" explicito liga; o valor ja gravado no CRM sempre vence uma extracao vazia.\nconst jaOptou = atual.followup_optout === true || String(atual.followup_optout) === 'true';\nm.followup_optout = jaOptou || String(ext.nao_quer_followup ?? '').trim().toLowerCase() === 'sim';\n\n// O agente devolve a data ja em ISO (ele tem a data de hoje no prompt). Aqui o codigo\n// julga: so passa data real, no futuro e a no maximo ~4 meses. Provado em teste_juiz_data.cjs.\nconst julgarData = (bruto) => {\n  const s = String(bruto == null ? '' : bruto).trim();\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return '';\n  const dt = new Date(s + 'T12:00:00Z');\n  if (isNaN(dt.getTime())) return '';\n  if (dt.toISOString().slice(0, 10) !== s) return '';   // pega 31/02 virando 03/03\n  const hoje = new Date(new Date().toISOString().slice(0, 10) + 'T12:00:00Z');\n  const dias = Math.round((dt - hoje) / 86400e3);\n  if (dias < 0 || dias > 120) return '';\n  return s;\n};\n// Trava, mas SUBSTITUIVEL: uma data ja combinada nao se perde numa conversa que nao fale de\n// prazo — mas se o cliente remarcar, a data nova vence.\nconst dataNova = julgarData(ext.retomar_em);\nconst dataAntiga = atual.retomar_em ? String(atual.retomar_em).slice(0, 10) : '';\nm.retomar_em = dataNova || dataAntiga;\nm.retomar_motivo = dataNova\n  ? String(ext.retomar_motivo || '').trim().slice(0, 120)\n  : (m.retomar_em ? String(atual.retomar_motivo || '') : '');\n\nreturn [{ json: { output: m } }];\n"
+   }
+  },
+  {
+   "name": "code_score | filtro_de_lead",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "// ===== FILTRO DE LEAD — pontuacao deterministica 0-100 =====\n// O agente EXTRAI os dados; aqui o codigo JULGA. Nada de LLM decidindo prioridade.\n// Nunca pode quebrar o CRM: tudo em try/catch, sempre devolve o item.\nconst out = { ...((($input.first() || {}).json || {}).output || {}) };\n\nconst norm = (s) => (s === null || s === undefined ? '' : String(s))\n  .normalize('NFD').replace(new RegExp('[' + String.fromCharCode(768) + '-' + String.fromCharCode(879) + ']', 'g'), '').toLowerCase();\n\n// --- 1) reconstruir a conversa (defensivo: formato da memoria pode variar) ---\nlet conversa = '';\nlet msgsCliente = 0;\n// A memoria guarda pares {human, ai}. So o texto DO CLIENTE conta:\n// se somassemos a fala da Stella, uma pergunta dela (\"quer parcelar?\") viraria sinal de compra.\nconst soCliente = (txt) => {\n  const i = txt.indexOf('MENSAGEM DO CLIENTE AGORA:');\n  let t = i > -1 ? txt.slice(i + 26) : txt;\n  // 18/08: tirar prefixos de SISTEMA que carregam texto da Stella dentro do turno do cliente\n  // ([INTERRUPÇÃO ... «...»], [o cliente respondeu CITANDO ... \"...\"], [MIDIA...], [cliente enviou...]).\n  // Sem isso, um 'fechado, vamos nela!' da Stella virava quer_fechar=true -> etiqueta humano -> Stella muda.\n  t = t.replace(/\\[[^\\]]*«[^»]*»[^\\]]*\\]/g, ' ');            // blocos com «...» (interrupcao)\n  t = t.replace(/\\[o cliente respondeu[^\\]]*\\]/gi, ' ');      // citacao (o texto citado fica fora)\n  t = t.replace(/\\[[A-ZÇÃÕÉÍÓÚÂÊÔ_ ]{4,}[^\\]]*\\]/g, ' ');       // [INTERRUPÇÃO...], [MIDIA...], [SISTEMA...]\n  t = t.replace(/LEGENDA QUE O CLIENTE ESCREVEU JUNTO COM A FOTO:/g, ' ');\n  return t;\n};\ntry {\n  const vistos = new Set();\n  for (const it of $('Chat Memory Manager').all()) {\n    const arr = ((it || {}).json || {}).messages;\n    if (!Array.isArray(arr)) continue;\n    for (const m of arr) {\n      if (!m || typeof m !== 'object') continue;\n      let txt = '';\n      if (typeof m.human === 'string') {\n        txt = m.human;                                  // formato par {human, ai}\n      } else {                                          // formatos alternativos: so o que for do cliente\n        const papel = norm(m.type || m.role || (Array.isArray(m.id) ? m.id[m.id.length - 1] : ''));\n        if (papel.indexOf('human') === -1 && papel.indexOf('user') === -1) continue;\n        txt = m.content || m.text || (m.kwargs && m.kwargs.content) || '';\n      }\n      if (!txt) continue;\n      txt = soCliente(String(txt));\n      const chave = txt.slice(0, 80);\n      if (vistos.has(chave)) continue;                  // o no devolve varios itens repetidos\n      vistos.add(chave);\n      conversa += ' ' + txt;\n      msgsCliente++;\n    }\n  }\n} catch (e) { /* segue so com o resumo */ }\nconversa = norm(conversa + ' ' + (out.resumo_conversa || ''));\nif (!msgsCliente) msgsCliente = Math.min(20, Math.round(conversa.length / 220));\n\nconst tem = (re) => re.test(conversa);\nconst campo = (c) => norm(out[c]).trim();\nconst preenchido = (c) => {\n  const v = campo(c);\n  return v !== '' && v !== 'nao informado' && v !== 'nao' && v !== 'vazio' && v !== 'null';\n};\n\nconst REGIAO = ['rio preto', 'mirassol', 'bady bassitt', 'cedral', 'guapiacu', 'ipigua', 'onda verde',\n  'potirendaba', 'uchoa', 'tanabi', 'neves paulista', 'monte aprazivel', 'nova granada', 'jose bonifacio',\n  'catanduva', 'olimpia', 'votuporanga', 'jaci', 'balsamo', 'nova alianca', 'palestina', 'icem',\n  'mendonca', 'adolfo', 'planalto', 'bady', 'sao jose do rio preto'];\nconst LONGE = ['sao paulo', 'campinas', 'ribeirao preto', 'rio de janeiro', 'belo horizonte', 'curitiba',\n  'porto alegre', 'salvador', 'recife', 'fortaleza', 'brasilia', 'manaus', 'goiania', 'santos', 'sorocaba',\n  'bauru', 'araraquara', 'uberlandia', 'londrina', 'maringa', 'florianopolis', 'vitoria', 'natal',\n  'joao pessoa', 'maceio', 'belem', 'cuiaba', 'campo grande', 'portugal', 'estados unidos'];\n\nconst RE_PAGAMENTO = /(parcel|cartao|pix|forma de pagamento|a vista|quantas vezes|boleto|financia|entrada de|sinal de)/;\nconst RE_PRAZO = /(prazo|quanto tempo|quando fica pronto|em quantos dias|demora|entrega em|ate dia|ate o dia|preciso para|preciso pra|urgente|com pressa|mudanca|mudar de casa|reforma|obra|casamento|vou receber visita)/;\nconst RE_AGENDAR = /(agendar|marcar|medicao|medir|visita|pode vir|quando voces vem|instalar quando|manda o tecnico)/;\nconst RE_FECHAR = /(vou fechar|quero fechar|vamos fechar|pode fazer|manda o pix|pode emitir|pode gerar|ta aprovado|aprovado|fechado)/;\nconst RE_FOTO = /(\\[imagem|\\[foto|enviou uma imagem|segue a foto|mandei a foto|te mandei a imagem)/;\nconst RE_REVENDA = /(revend|lojista|atacado|tabela de custo|sou do ramo|represento|distribuid|parceria comercial|quanto voces pagam)/;\nconst RE_PESQUISA = /(so pesquisando|so uma pesquisa|por curiosidade|so queria saber|to so vendo|estou so vendo|depois eu vejo|sem pressa|ano que vem|so uma ideia|so uma base|so pra ter uma nocao)/;\nconst RE_VENDEDOR = /(ofereco|nossa empresa oferece|marketing digital|impulsionar|assessoria|trafego pago|te ajudar a vender|sistema de gestao)/;\nconst RE_JA_CLIENTE = /(ja comprei|ja sou cliente|comprei ai|comprei com voces|comprei na sombrear|voces instalaram aqui)/;\n\n// --- ORIGEM DO LEAD: o agente traz o texto cru, aqui o codigo normaliza ---\n// O dash so entende este vocabulario: google | instagram | facebook | site | indicacao | direto.\n// Se ninguem detectar nada, PRESERVA o que ja estava la (pode ter sido marcado na mao no dash).\nlet origemAtual = '';\ntry { origemAtual = String((($('Update a row').first() || {}).json || {}).origem || '').trim(); } catch (e) { }\nconst bruta = String(out.origem_bruta || '').trim();\nlet origem = origemAtual;\nif (bruta) {\n  const b = norm(bruta);\n  if (/(google|pesquis|busqu|procur.*internet)/.test(b)) origem = 'google';\n  else if (/(instagram|insta|stories|reels)/.test(b)) origem = 'instagram';\n  else if (/(facebook|face|fb\\b)/.test(b)) origem = 'facebook';\n  else if (/(site|website|pagina de voces)/.test(b)) origem = 'site';\n  else if (/(indic|amig|conhecid|parente|vizinh|falou de voces|me passou o contato)/.test(b)) origem = 'indicacao';\n  else if (/(passei na frente|passando|vi a loja|conheco a loja|ja sou cliente|ja comprei|direto)/.test(b)) origem = 'direto';\n}\nout.origem = origem;\nout.origem_bruta = bruta || String(((($('Update a row').first() || {}).json) || {}).origem_bruta || '');\n\nlet score = 0;\nconst aFavor = [], contra = [];\nconst add = (p, txt) => { score += p; (p >= 0 ? aFavor : contra).push({ p: Math.abs(p), txt: txt }); };\nconst topo = (lista, n) => lista.slice().sort((a, b) => b.p - a.p).slice(0, n).map(x => x.txt);\n\n// --- 2) dados essenciais (qualificacao) ---\nconst FALTA = [];\nif (preenchido('nome')) add(5, 'tem nome'); else FALTA.push('nome');\nif (preenchido('medidas_coletadas')) add(14, 'passou as medidas'); else FALTA.push('medidas');\nif (preenchido('modelo_interesse')) add(8, 'modelo definido'); else FALTA.push('modelo');\nif (preenchido('ambiente')) add(5, 'ambiente informado'); else FALTA.push('ambiente');\nif (preenchido('cidade')) add(4, 'cidade informada'); else FALTA.push('cidade');\nif (preenchido('tecido_cor')) add(4, 'escolheu tecido/cor');\nif (preenchido('precisa_instalacao')) add(4, 'definiu instalacao');\nif (preenchido('endereco_cep')) add(6, 'passou endereco/CEP');\nif (preenchido('data_medicao_instalacao')) add(10, 'ja falou de data de medicao');\n\n// quem entregou quase tudo vale mais que a soma das partes: da pra atender de verdade\nconst essenciais = 5 - FALTA.length;\nif (essenciais === 5) add(12, 'qualificacao completa');\nelse if (essenciais === 4) add(8, 'qualificacao quase completa');\nelse if (essenciais === 3) add(4, 'qualificacao parcial');\n\nconst qtd = parseInt(campo('quantidade')) || 0;\nif (qtd >= 5) add(12, qtd + ' pecas (projeto)');\nelse if (qtd >= 2) add(7, qtd + ' pecas');\n\nlet valor = 0;\ntry {\n  const t = campo('ultimo_valor_cotado').replace(/[^0-9,.]/g, '');\n  if (t) valor = parseFloat(t.replace(/\\./g, '').replace(',', '.')) || 0;\n} catch (e) { }\nif (valor >= 3000) add(10, 'ticket alto (R$ ' + Math.round(valor) + ')');\nelse if (valor >= 1200) add(6, 'ticket medio');\n\n// --- 3) fase do funil ---\nconst st = parseInt(campo('status_lead')) || 1;\nif (st >= 3) add(8, 'ja recebeu orcamento');\nif (st >= 4) add(18, 'quer prosseguir apos o orcamento');\nif (campo('orcamento_aceito') === 'sim') add(22, 'aceitou o orcamento');\nif (campo('orcamento_aceito') === 'nao') add(-12, 'recusou o orcamento');\n\n// --- 4) sinais de compra (regex + o que o agente extraiu) ---\nconst gat = norm(out.gatilhos);\nconst obj = norm(out.objecoes);\nif (tem(RE_PAGAMENTO) || gat.indexOf('pagamento') > -1 || gat.indexOf('parcel') > -1) add(16, 'perguntou forma de pagamento');\nif (tem(RE_AGENDAR) || gat.indexOf('medicao') > -1 || gat.indexOf('visita') > -1) add(16, 'quis agendar medicao/visita');\nif (tem(RE_FECHAR)) add(20, 'sinalizou fechamento');\nif (tem(RE_PRAZO)) add(12, 'falou de prazo/urgencia');\nif (tem(RE_FOTO)) add(8, 'mandou foto do ambiente');\nif (campo('ja_e_cliente') === 'sim' || tem(RE_JA_CLIENTE)) add(14, 'ja e cliente da casa');\nif (campo('urgencia') === 'alta') add(8, 'urgencia alta');\nif (campo('urgencia') === 'baixa') add(-6, 'sem urgencia');\n\n// --- 5) engajamento ---\nif (msgsCliente >= 10) add(10, 'conversa longa (' + msgsCliente + ' msgs)');\nelse if (msgsCliente >= 5) add(6, 'conversa engajada');\nelse if (msgsCliente >= 3) add(3, 'respondendo bem');\nelse if (msgsCliente <= 2 && st < 3) add(-8, 'mal respondeu');\n\n// --- 6) regiao ---\nconst cid = campo('cidade');\nlet foraRegiao = false;\nif (cid) {\n  if (REGIAO.some(c => cid.indexOf(c) > -1)) add(8, 'cidade na regiao de atendimento');\n  else if (LONGE.some(c => cid.indexOf(c) > -1)) { foraRegiao = true; add(-16, 'fora da regiao de instalacao'); }\n}\n\n// --- 7) freios ---\nif (tem(RE_PESQUISA)) add(-10, 'disse que so esta pesquisando');\nif (obj.indexOf('caro') > -1 || tem(/(achei caro|muito caro|ta caro|salgado)/)) add(-4, 'achou caro');\nif (obj.indexOf('concorrente') > -1 || tem(/(mais barato em outro|vi em outro lugar|outra loja fez por)/)) add(-4, 'comparando com concorrente');\nif (tem(/(vou pensar|te falo depois|qualquer coisa eu chamo)/)) add(-6, 'adiou a decisao');\n\n// --- 8) descartes ---\nlet descarte = '';\nconst tipo = campo('tipo_contato');\nif (tem(RE_REVENDA) || tipo.indexOf('revenda') > -1 || tipo.indexOf('lojista') > -1) {\n  descarte = 'Revenda/lojista pedindo custo'; score -= 40; contra.push({ p: 40, txt: 'perfil de revenda' });\n}\nif (tem(RE_VENDEDOR) || tipo.indexOf('fornecedor') > -1 || tipo.indexOf('vendedor') > -1) {\n  descarte = 'Nao e cliente: esta oferecendo servico'; score -= 60; contra.push({ p: 60, txt: 'vendedor oferecendo servico' });\n}\n\n// --- 9) veredito ---\nscore = Math.max(0, Math.min(100, Math.round(score)));\nlet temp;\nif (descarte) temp = 'DESCARTE';\nelse if (score >= 70) temp = 'QUENTE';\nelse if (score >= 45) temp = 'MORNO';\nelse if (score >= 20) temp = 'FRIO';\nelse temp = 'GELADO';\n\nlet acao;\nif (descarte) acao = descarte + ' — nao priorizar no atendimento.';\nelse if (campo('orcamento_aceito') === 'sim' || st >= 4) acao = 'FECHAR AGORA: confirmar medicao/instalacao e forma de pagamento.';\nelse if (temp === 'QUENTE') acao = st >= 3\n  ? 'Ligar hoje: recebeu o orcamento e continua engajado.'\n  : 'Ligar hoje: tem os dados e a intencao, so falta fechar o orcamento.';\nelse if (temp === 'MORNO') acao = FALTA.length\n  ? 'Retomar pedindo: ' + FALTA.join(', ') + '.'\n  : 'Follow-up em 24-48h com algo util (foto de ambiente parecido, amostra de tecido).';\nelse if (temp === 'FRIO') acao = (FALTA.length && (msgsCliente >= 3 || st >= 2))\n  ? 'Retomar pedindo: ' + FALTA.join(', ') + '. Sem isso nao da pra cotar.'\n  : 'Follow-up leve em 3 a 5 dias, sem insistir.';\nelse acao = 'Nao insistir: deixar so no fluxo automatico de follow-up.';\nif (foraRegiao) acao = 'ATENCAO: fora da regiao de instalacao. ' + acao;\n\n// --- QUER FECHAR: gatilho do aviso pro grupo da equipe (deterministico) ---\n// Tres caminhos independentes; qualquer um vale. Nunca depende so da leitura do LLM.\nconst sinalizouFechar = tem(RE_FECHAR);\nout.quer_fechar = !descarte && (\n  st >= 4 ||                                   // o extrator colocou no estagio de handoff\n  campo('orcamento_aceito') === 'sim' ||       // aceitou explicitamente\n  (sinalizouFechar && st >= 3)                 // falou \"vamos fechar\" DEPOIS de ver o preco\n);\nout.quer_fechar_motivo = st >= 4 ? 'lead avancou para o estagio de fechamento'\n  : campo('orcamento_aceito') === 'sim' ? 'cliente aceitou o orcamento'\n  : (sinalizouFechar && st >= 3) ? 'cliente sinalizou fechamento depois de ver o valor' : '';\n\nout.lead_score = score;\nout.lead_temperatura = temp;\nout.lead_motivo = (temp + ' (' + score + '/100) · a favor: '\n  + (topo(aFavor, 4).join('; ') || 'nada relevante ainda')\n  + (contra.length ? ' · contra: ' + topo(contra, 3).join('; ') : '')).slice(0, 480);\nout.lead_proxima_acao = acao.slice(0, 300);\nout.lead_dados_faltantes = FALTA.join(', ');\n\nreturn [{ json: { output: out } }];\n"
+   }
+  },
+  {
+   "name": "config | aviso fechamento",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "config_automacoes",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "crm | carimbar aviso",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "update",
+    "tableId": "crm_sombrear_ia",
+    "filterType": "string",
+    "filterString": "=id=eq.{{ $('code_aviso | quer_fechar').item.json.lead_id }}",
+    "dataToSend": "defineBelow",
+    "fieldsUi": {
+     "fieldValues": [
+      {
+       "fieldId": "avisado_fechamento_em",
+       "fieldValue": "={{ $now.toISO() }}"
+      }
+     ]
+    }
+   },
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "crm | carimbar etiquetas",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "update",
+    "tableId": "crm_sombrear_ia",
+    "filterType": "string",
+    "filterString": "=id=eq.{{ $('code_chatwoot | juntar etiquetas').first().json.lead_id }}",
+    "dataToSend": "defineBelow",
+    "fieldsUi": {
+     "fieldValues": [
+      {
+       "fieldId": "chatwoot_labels",
+       "fieldValue": "={{ $('code_chatwoot | juntar etiquetas').first().json.assinatura }}"
+      }
+     ]
+    }
+   },
+   "onError": "continueRegularOutput",
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "crm | gravar retomada",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "update",
+    "tableId": "crm_sombrear_ia",
+    "filters": {
+     "conditions": [
+      {
+       "keyName": "identificador_usuario",
+       "condition": "eq",
+       "keyValue": "={{ $('Edit Fields').first().json.identificadorLead }}"
+      }
+     ]
+    },
+    "fieldsUi": {
+     "fieldValues": [
+      {
+       "fieldId": "retomar_em",
+       "fieldValue": "={{ $('if_tem_retomada').first().json.output.retomar_em }}"
+      },
+      {
+       "fieldId": "retomar_motivo",
+       "fieldValue": "={{ $('if_tem_retomada').first().json.output.retomar_motivo }}"
+      }
+     ]
+    }
+   },
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput",
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "Edit Fields",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "a2f9a469-7664-4f9f-ac11-8ad15c84040e",
+       "name": "identificadorLead",
+       "value": "={{ $json.identificadorLead }}",
+       "type": "string"
+      },
+      {
+       "id": "c4a72adc-7ae8-4134-828f-bfd8a20a1381",
+       "name": "numberLead",
+       "value": "={{ $json.numberLead }}",
+       "type": "string"
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Google Gemini Chat Model",
+   "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+   "typeVersion": 1.3,
+   "parameters": {
+    "model": {
+     "__rl": true,
+     "value": "muse-spark-1.3-contributor",
+     "mode": "id"
+    },
+    "options": {
+     "reasoningEffort": "minimal",
+     "maxRetries": 3
+    },
+    "responsesApiEnabled": false
+   },
+   "credentials": {
+    "openAiApi": {
+     "name": "sombrear - Meta via repasse"
+    }
+   }
+  },
+  {
+   "name": "http_chatwoot | contato",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "method": "PUT",
+    "url": "={{ $json.url_contato }}",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.body_contato) }}",
+    "options": {
+     "timeout": 15000
+    }
+   },
+   "onError": "continueRegularOutput",
+   "credentials": {
+    "httpHeaderAuth": {
+     "name": "Sombrear_Chatwoot_Amanda"
+    }
+   }
+  },
+  {
+   "name": "http_chatwoot | gravar etiquetas",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "method": "POST",
+    "url": "={{ $json.url_labels }}",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ labels: $json.labels }) }}",
+    "options": {
+     "timeout": 15000
+    }
+   },
+   "onError": "continueRegularOutput",
+   "credentials": {
+    "httpHeaderAuth": {
+     "name": "Sombrear_Chatwoot_Amanda"
+    }
+   }
+  },
+  {
+   "name": "http_chatwoot | ler etiquetas",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "method": "GET",
+    "url": "={{ $('code_chatwoot | preparar').first().json.url_labels }}",
+    "options": {
+     "timeout": 15000
+    }
+   },
+   "onError": "continueRegularOutput",
+   "credentials": {
+    "httpHeaderAuth": {
+     "name": "Sombrear_Chatwoot"
+    }
+   }
+  },
+  {
+   "name": "if_aviso_enviado",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "f4d27cf1-226c-481e-9068-f401dda22b00",
+       "leftValue": "={{ String($json.error || $json.message || '') }}",
+       "rightValue": "",
+       "operator": {
+        "type": "string",
+        "operation": "empty",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "if_tem_retomada",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "leftValue": "={{ $json.output.retomar_em }}",
+       "rightValue": "",
+       "operator": {
+        "type": "string",
+        "operation": "notEmpty",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "if_tipo_fechar",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "40c17a29-7f52-46e1-a0f5-0d2c5b76e64c",
+       "leftValue": "={{ $('code_aviso | quer_fechar').first().json.tipo }}",
+       "rightValue": "fechar",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Postgres Chat Memory",
+   "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+   "typeVersion": 1.3,
+   "parameters": {
+    "sessionIdType": "customKey",
+    "sessionKey": "={{ $('Edit Fields').item.json.identificadorLead }}",
+    "contextWindowLength": 14
+   },
+   "credentials": {
+    "postgres": {
+     "name": "Sombrear_Supabase | Postgress"
+    }
+   }
+  },
+  {
+   "name": "Sticky Note 1",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Entrada\nChamado pelo Agente principal no fim de cada resposta. Grava o último contato no crm.",
+    "width": 660,
+    "height": 255,
+    "color": 4
+   }
+  },
+  {
+   "name": "Sticky Note 2",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Extrator de contexto (IA)\nLê a memória da conversa e extrai estágio, interesse, dados coletados. O score do lead é calculado por código logo depois — a IA não julga.",
+    "width": 1160,
+    "height": 445,
+    "color": 6
+   }
+  },
+  {
+   "name": "Sticky Note 3",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Etiquetas no Chatwoot\nEspelha estágio/temperatura como etiquetas da conversa, sem apagar as que a equipe pôs.",
+    "width": 1410,
+    "height": 255,
+    "color": 5
+   }
+  },
+  {
+   "name": "Sticky Note 4",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Aviso de fechamento\nLead quer fechar → avisa o grupo da equipe no WhatsApp (liga/desliga em config_automacoes).",
+    "width": 1160,
+    "height": 255,
+    "color": 1
+   }
+  },
+  {
+   "name": "Sticky Note Retomada",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Data combinada pelo cliente\nGravada em ramo separado de proposito: retomar_em e coluna `date`, e escrever vazio nela quebraria o update do CRM inteiro. Este ramo so roda quando ha data. Quem usa isso e o workflow `Amanda | Retomada agendada`.",
+    "width": 720,
+    "height": 200,
+    "color": 6
+   }
+  },
+  {
+   "name": "Structured Output Parser",
+   "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+   "typeVersion": 1.3,
+   "parameters": {
+    "jsonSchemaExample": "{\n  \"nome\": \"João\",\n  \"resumo_conversa\": \"O cliente João entrou em contato interessado em persiana Double Vision para a sala, informou medidas de 2,10m por 1,60m e disse que precisa de 2 unidades na cor cinza, com bandô e instalação. Pediu para manter o último valor cotado em R$ 1.280,00, passou o CEP 04567-120 e sugeriu medição no dia 12/03 às 14h.\",\n  \"status_lead\": \"4\",\n  \"modelo_interesse\": \"Double\",\n  \"ambiente\": \"Sala\",\n  \"medidas_coletadas\": \"Largura 2,10m x Altura 1,60m\",\n  \"quantidade\": \"2\",\n  \"tecido_cor\": \"Tela solar cinza\",\n  \"acabamento_desejado\": \"Com bandô\",\n  \"precisa_instalacao\": \"Sim\",\n  \"ultimo_valor_cotado\": \"R$ 1.280,00\",\n  \"endereco_cep\": \"04567-120\",\n  \"data_medicao_instalacao\": \"12/03 às 14h\",\n  \"cidade\": \"Rio Preto\",\n  \"tipo_imovel\": \"Residencial\",\n  \"orcamento_aceito\": \"Sim\",\n  \"urgencia\": \"Alta\",\n  \"objecoes\": \"achou caro, vai pensar\",\n  \"gatilhos\": \"perguntou parcelamento, pediu agendar medição\",\n  \"ja_e_cliente\": \"\",\n  \"tipo_contato\": \"Cliente final\",\n  \"origem_bruta\": \"vim do Google\",\n  \"status_motivo\": \"Recebeu o orçamento dos 3 ambientes e perguntou o que é bandô.\",\n  \"precisa_humano\": \"\",\n  \"humano_motivo\": \"\",\n  \"notas_pessoais\": \"filho Pedro de 3 anos; esta de mudanca em setembro; prefere ser chamado a tarde\",\n  \"nao_quer_followup\": \"\",\n  \"retomar_em\": \"2026-09-14\",\n  \"retomar_motivo\": \"da viagem\"\n}"
+   }
+  },
+  {
+   "name": "Update a row",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "update",
+    "tableId": "crm_sombrear_ia",
+    "filters": {
+     "conditions": [
+      {
+       "keyName": "identificador_usuario",
+       "condition": "eq",
+       "keyValue": "={{ $json.identificadorLead }}"
+      }
+     ]
+    },
+    "fieldsUi": {
+     "fieldValues": [
+      {
+       "fieldId": "identificador_usuario",
+       "fieldValue": "={{ $json.identificadorLead }}"
+      },
+      {
+       "fieldId": "timestamp_ultima_msg",
+       "fieldValue": "={{ $now }}"
+      }
+     ]
+    }
+   },
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "Update a row1",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "update",
+    "tableId": "crm_sombrear_ia",
+    "filters": {
+     "conditions": [
+      {
+       "keyName": "identificador_usuario",
+       "condition": "eq",
+       "keyValue": "={{ $('Edit Fields').item.json.identificadorLead }}"
+      }
+     ]
+    },
+    "fieldsUi": {
+     "fieldValues": [
+      {
+       "fieldId": "nome",
+       "fieldValue": "={{ $json.output.nome }}"
+      },
+      {
+       "fieldId": "ambiente",
+       "fieldValue": "={{ $json.output.ambiente }}"
+      },
+      {
+       "fieldId": "medidas_coletadas",
+       "fieldValue": "={{ $json.output.medidas_coletadas }}"
+      },
+      {
+       "fieldId": "quantidade",
+       "fieldValue": "={{ $json.output.quantidade }}"
+      },
+      {
+       "fieldId": "tecido_cor",
+       "fieldValue": "={{ $json.output.tecido_cor }}"
+      },
+      {
+       "fieldId": "acabamento_desejado",
+       "fieldValue": "={{ $json.output.acabamento_desejado }}"
+      },
+      {
+       "fieldId": "precisa_instalacao",
+       "fieldValue": "={{ $json.output.precisa_instalacao }}"
+      },
+      {
+       "fieldId": "ultimo_valor_cotado",
+       "fieldValue": "={{ $json.output.ultimo_valor_cotado }}"
+      },
+      {
+       "fieldId": "endereco_cep",
+       "fieldValue": "={{ $json.output.endereco_cep }}"
+      },
+      {
+       "fieldId": "data_medicao_instalacao",
+       "fieldValue": "={{ $json.output.data_medicao_instalacao }}"
+      },
+      {
+       "fieldId": "resumo_conversa",
+       "fieldValue": "={{ $json.output.resumo_conversa }}"
+      },
+      {
+       "fieldId": "status_lead",
+       "fieldValue": "={{ $json.output.status_lead }}"
+      },
+      {
+       "fieldId": "modelo_interesse",
+       "fieldValue": "={{ $json.output.modelo_interesse }}"
+      },
+      {
+       "fieldId": "cidade",
+       "fieldValue": "={{ $json.output.cidade }}"
+      },
+      {
+       "fieldId": "tipo_imovel",
+       "fieldValue": "={{ $json.output.tipo_imovel }}"
+      },
+      {
+       "fieldId": "orcamento_aceito",
+       "fieldValue": "={{ $json.output.orcamento_aceito }}"
+      },
+      {
+       "fieldId": "urgencia",
+       "fieldValue": "={{ $json.output.urgencia }}"
+      },
+      {
+       "fieldId": "objecoes",
+       "fieldValue": "={{ $json.output.objecoes }}"
+      },
+      {
+       "fieldId": "gatilhos",
+       "fieldValue": "={{ $json.output.gatilhos }}"
+      },
+      {
+       "fieldId": "ja_e_cliente",
+       "fieldValue": "={{ $json.output.ja_e_cliente }}"
+      },
+      {
+       "fieldId": "tipo_contato",
+       "fieldValue": "={{ $json.output.tipo_contato }}"
+      },
+      {
+       "fieldId": "lead_score",
+       "fieldValue": "={{ $json.output.lead_score }}"
+      },
+      {
+       "fieldId": "lead_temperatura",
+       "fieldValue": "={{ $json.output.lead_temperatura }}"
+      },
+      {
+       "fieldId": "lead_motivo",
+       "fieldValue": "={{ $json.output.lead_motivo }}"
+      },
+      {
+       "fieldId": "lead_proxima_acao",
+       "fieldValue": "={{ $json.output.lead_proxima_acao }}"
+      },
+      {
+       "fieldId": "lead_dados_faltantes",
+       "fieldValue": "={{ $json.output.lead_dados_faltantes }}"
+      },
+      {
+       "fieldId": "lead_score_em",
+       "fieldValue": "={{ $now }}"
+      },
+      {
+       "fieldId": "origem",
+       "fieldValue": "={{ $json.output.origem }}"
+      },
+      {
+       "fieldId": "origem_bruta",
+       "fieldValue": "={{ $json.output.origem_bruta }}"
+      },
+      {
+       "fieldId": "status_motivo",
+       "fieldValue": "={{ $json.output.status_motivo }}"
+      },
+      {
+       "fieldId": "precisa_humano",
+       "fieldValue": "={{ $json.output.precisa_humano }}"
+      },
+      {
+       "fieldId": "humano_motivo",
+       "fieldValue": "={{ $json.output.humano_motivo }}"
+      },
+      {
+       "fieldId": "notas_pessoais",
+       "fieldValue": "={{ $json.output.notas_pessoais }}"
+      },
+      {
+       "fieldId": "followup_optout",
+       "fieldValue": "={{ $json.output.followup_optout }}"
+      }
+     ]
+    }
+   },
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "whatsapp | avisar grupo",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "method": "POST",
+    "url": "https://lucca.uazapi.com/send/text",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "token",
+       "value": "<removido>"
+      },
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ number: (function(v){ v = String(v || ''); return v.indexOf('@g.us') > -1 ? v : v.replace(/\\D/g, ''); })(($json.grupo)), text: String(($json.texto)), linkPreview: false, track_source: 'n8n-crm' }) }}",
+    "options": {
+     "timeout": 30000
+    }
+   },
+   "onError": "continueRegularOutput"
+  },
+  {
+   "name": "When Executed by Another Workflow",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1.1,
+   "parameters": {
+    "workflowInputs": {
+     "values": [
+      {
+       "name": "identificadorLead"
+      },
+      {
+       "name": "numberLead"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "connections": {
+  "When Executed by Another Workflow": {
+   "main": [
+    [
+     {
+      "node": "Edit Fields",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Edit Fields": {
+   "main": [
+    [
+     {
+      "node": "Update a row",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Update a row": {
+   "main": [
+    [
+     {
+      "node": "Chat Memory Manager",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Chat Memory Manager": {
+   "main": [
+    [
+     {
+      "node": "AI Agent",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Postgres Chat Memory": {
+   "ai_memory": [
+    [
+     {
+      "node": "Chat Memory Manager",
+      "type": "ai_memory",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "AI Agent": {
+   "main": [
+    [
+     {
+      "node": "code_merge | preservar_crm",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Structured Output Parser": {
+   "ai_outputParser": [
+    [
+     {
+      "node": "AI Agent",
+      "type": "ai_outputParser",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Google Gemini Chat Model": {
+   "ai_languageModel": [
+    [
+     {
+      "node": "AI Agent",
+      "type": "ai_languageModel",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "code_merge | preservar_crm": {
+   "main": [
+    [
+     {
+      "node": "code_score | filtro_de_lead",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "code_score | filtro_de_lead": {
+   "main": [
+    [
+     {
+      "node": "Update a row1",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Update a row1": {
+   "main": [
+    [
+     {
+      "node": "config | aviso fechamento",
+      "type": "main",
+      "index": 0
+     },
+     {
+      "node": "code_chatwoot | preparar",
+      "type": "main",
+      "index": 0
+     },
+     {
+      "node": "if_tem_retomada",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "config | aviso fechamento": {
+   "main": [
+    [
+     {
+      "node": "code_aviso | quer_fechar",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "code_aviso | quer_fechar": {
+   "main": [
+    [
+     {
+      "node": "whatsapp | avisar grupo",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "whatsapp | avisar grupo": {
+   "main": [
+    [
+     {
+      "node": "if_aviso_enviado",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "code_chatwoot | preparar": {
+   "main": [
+    [
+     {
+      "node": "http_chatwoot | contato",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "http_chatwoot | contato": {
+   "main": [
+    [
+     {
+      "node": "http_chatwoot | ler etiquetas",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "http_chatwoot | ler etiquetas": {
+   "main": [
+    [
+     {
+      "node": "code_chatwoot | juntar etiquetas",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "code_chatwoot | juntar etiquetas": {
+   "main": [
+    [
+     {
+      "node": "http_chatwoot | gravar etiquetas",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "http_chatwoot | gravar etiquetas": {
+   "main": [
+    [
+     {
+      "node": "crm | carimbar etiquetas",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "if_aviso_enviado": {
+   "main": [
+    [
+     {
+      "node": "if_tipo_fechar",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    []
+   ]
+  },
+  "if_tipo_fechar": {
+   "main": [
+    [
+     {
+      "node": "crm | carimbar aviso",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    []
+   ]
+  },
+  "if_tem_retomada": {
+   "main": [
+    [
+     {
+      "node": "crm | gravar retomada",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    []
+   ]
+  }
+ }
+}

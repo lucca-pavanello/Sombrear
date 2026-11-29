@@ -1,0 +1,507 @@
+{
+ "_foto": {
+  "de": "n8n sombrear",
+  "id": "qBqV9aZraMPftrgD",
+  "nome": "Amanda | Calc PV",
+  "ativo": true,
+  "atualizado_no_n8n": "2026-09-24T09:27:57.673Z"
+ },
+ "nodes": [
+  {
+   "name": "Calculator",
+   "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+   "typeVersion": 1,
+   "parameters": {}
+  },
+  {
+   "name": "Code_Calculadora_PV",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "let inputData = $input.first().json.output || $input.first().json.text || \"{}\";\nlet jsonData = {};\n\ntry {\n  const allMatches = [...inputData.matchAll(/\\{[\\s\\S]*?\\}/g)].map(m => m[0]);\n  const greedyMatch = inputData.match(/\\{[\\s\\S]*\\}/);\n  const candidates = greedyMatch ? [greedyMatch[0], ...allMatches] : allMatches;\n\n  for (const candidate of candidates) {\n    try {\n      const parsed = JSON.parse(candidate);\n      if (parsed.custos || parsed.responsavel || parsed.erro === true) {\n        jsonData = parsed;\n        break;\n      }\n    } catch (e) {}\n  }\n\n  if (!jsonData.custos && !jsonData.responsavel && !jsonData.erro) {\n    const jsonMatch = inputData.match(/\\{[\\s\\S]*\\}/);\n    jsonData = jsonMatch ? JSON.parse(jsonMatch[0]) : JSON.parse(inputData);\n  }\n} catch (e) {\n  return [{ json: { erro: true, mensagem: \"Falha ao ler JSON do Agente.\" } }];\n}\n\nif (jsonData.erro) return [{ json: jsonData }];\n\nconst qtd = Number(jsonData.quantidade) || 1;\nconst largOrig = Number(jsonData.largura_original) || 0;\nconst altOrig = Number(jsonData.altura_original) || 0;\nconst resumoExecucao = jsonData.resumo_execucao || \"Sem resumo.\";\n\n// CINTO DE SEGURANÇA PARA A DUPLA TRAVA DA PV\nconst alturaTecnica = altOrig < 1.50 ? 1.50 : altOrig;\nconst areaProvisoria = largOrig * alturaTecnica;\nconst areaCobrada = areaProvisoria < 1.50 ? 1.50 : areaProvisoria;\nconst areaReal = largOrig * altOrig;\n\nconst precoM2Planilha = Number(jsonData.custos?.material_detalhes?.preco_m2_planilha) || 0;\nlet custoMaterialUnit = Number(jsonData.custos?.material_detalhes?.custo_material_unitario_calculado) || 0;\n\n// Corrige a IA caso ela falhe na multiplicação da área cobrada\nif (custoMaterialUnit === precoM2Planilha && areaCobrada >= 1.50) {\n    custoMaterialUnit = areaCobrada * precoM2Planilha;\n} else if (custoMaterialUnit === 0) {\n    custoMaterialUnit = areaCobrada * precoM2Planilha;\n}\n\nconst instalacaoTotal = Number(jsonData.custos?.resumo_custos?.instalacao_total)\n  || Number($('Edit Fields').first().json.preco_instalacao_total)\n  || 0;\n\n// Custos Totais\nconst custoPvTotal = custoMaterialUnit * qtd;\n\n// CINTO DE SEGURANCA: custo principal zerado = agente nao retornou dados validos\nif (custoPvTotal === 0) {\n  return [{ json: { erro: true, mensagem: \"Custos zerados - verifique dados na planilha.\" } }];\n}\n\n// Custo M2 (Indicador baseado na área real, conforme sua regra)\nconst custoM2Real = areaReal > 0 ? (custoMaterialUnit / areaReal) : 0;\n\n// Le do Edit Fields (fonte confiavel) - o agente pode retornar numero de telefone no campo whats\nconst whatsBool = (String($('Edit Fields').first().json.Whats).toLowerCase() === 'true');\n\n// Matemática de VENDA - MARGEM ESPECÍFICA DA PV (1.8)\nlet vendaPv4x = 0;\n\nfunction arredondarVenda(valor) {\n  return Math.ceil(valor * 10) / 10;\n}\n\nif (whatsBool) {\n  // ATENÇÃO: Multiplicador 1.8 para a PV!\n  vendaPv4x = arredondarVenda(custoPvTotal * 1.8 * 1.06 * 1.06);\n}\n\nfunction formatarBRL(valor) {\n  if (isNaN(valor)) return \"R$ 0,00\";\n  return \"R$ \" + valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\n}\n\nreturn [{\n  json: {\n    responsavel: jsonData.responsavel,\n    linha: jsonData.linha,\n    cliente: jsonData.cliente,\n    whats: whatsBool,\n    erro: false,\n    nomenclatura_comercial: jsonData.nomenclatura_comercial,\n    quantidade: qtd,\n    resumo_agente_calculo: resumoExecucao,\n    \n    custos: {\n      pv_total: formatarBRL(custoPvTotal),\n      custo_por_m2: formatarBRL(custoM2Real),\n      acabamento_total: \"R$ 0,00\", // PV não tem acabamento separado neste fluxo\n      instalacao: formatarBRL(instalacaoTotal)\n    },\n    \n    vendas: {\n      pv_4x: formatarBRL(vendaPv4x),\n      acabamento_4x: \"R$ 0,00\",\n      instalacao: formatarBRL(instalacaoTotal)\n    }\n  }\n}];"
+   }
+  },
+  {
+   "name": "code_custos | montar_json",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "\n// code_custos | montar_json — substitui o Preificador (Gemini) nos CUSTOS.\n// O resolver já calculou tudo; o agente só copiava números pro JSON.\n// Aqui a cópia é código: mesmos campos, mesmos dígitos, zero token.\nconst d = $('code_dados | resolver_precos').first().json;\nconst bloco = String(d.bloco_precos || '');\nconst qtd = Math.max(1, parseInt(d.Qtd) || 1);\nconst inst = Number(d.preco_instalacao_total ?? 0);\nconst r4 = (x) => Number(Number(x ?? 0).toFixed(4));\nconst kv = {};\nfor (const m of bloco.matchAll(/([a-z0-9_]+)=(-?\\d+(?:\\.\\d+)?)/g)) kv[m[1]] = Number(m[2]);\nconst tecidoEsc = (bloco.match(/Tecido escolhido: \"([^\"]+)\"/) || [])[1];\nconst tec = String(tecidoEsc || d.Tecido || '');\nconst T = tec.toUpperCase();\nconst cls = /BLACKOUT|BLECAUTE|(^|[^A-Z])BK([^A-Z]|$)/.test(T) ? 'Blackout'\n          : /SCREEN|TELA|SOLAR/.test(T) ? 'Tela Solar' : 'Decorativo';\nconst mInd = bloco.match(/DADO INDISPONIVEL:\\s*([\\s\\S]*?)(?:\\nRetorne|$)/);\nlet out;\nif (mInd) {\n  out = { responsavel: d.Responsavel, linha: 'PV', cliente: d.Cliente,\n          whats: String(d.Whats), erro: true, mensagem: mInd[1].trim(), quantidade: qtd };\n} else {\n\n  out = {\n    responsavel: d.Responsavel, linha: 'PV', cliente: d.Cliente, whats: String(d.Whats),\n    erro: false, quantidade: qtd,\n    largura_original: Number(d.Larg), altura_original: Number(d.Alt),\n    nomenclatura_comercial: cls,\n    resumo_execucao: 'Persiana Vertical',\n    custos: {\n      material_detalhes: {\n        altura_tecnica_usada: r4(kv.altura_tecnica), area_provavel: r4(kv.area_provisoria),\n        area_cobrada: r4(kv.area_cobrada), preco_m2_planilha: r4(kv.preco_m2),\n        custo_material_unitario_calculado: r4(kv.custo_material_unitario),\n      },\n      soma_unidade_total: r4(kv.custo_material_unitario),\n      resumo_custos: {\n        custo_pv_total: r4(kv.custo_pv_total), custo_por_m2_real: r4(kv.custo_por_m2_real),\n        instalacao_total: inst,\n      },\n    },\n  };\n\n}\nreturn [{ json: { output: JSON.stringify(out, null, 2) } }];\n"
+   },
+   "notes": "Substitui o Preificador (Gemini). Rollback: religar resolver->Agent e Agent->Validar."
+  },
+  {
+   "name": "code_dados | resolver_precos",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "\nconst ped = $('Edit Fields').first().json;\nconst all = (n) => $(n).all().map(i => i.json).filter(j => j && Object.keys(j).length > 0);\nconst norm = (s) => String(s ?? '').toUpperCase().replace(/\\s+/g, ' ').trim();\nconst f2 = (v) => (Math.round((Number(v) + 1e-9) * 100) / 100).toFixed(2);\nconst L = Number(ped.Larg), A = Number(ped.Alt);\nconst linhas = [];\nlet indisponivel = null;\nlet precoM2Tec = 0, largUsadaTec = 0, custoEstruturaUnit = 0, custoAcabUnit = 0;\nconst up = (valores, alvo) => {\n  const cand = [...new Set(valores.map(Number))].sort((a, b) => a - b).filter(v => v >= alvo - 1e-9);\n  return cand.length ? cand[0] : null;\n};\n\nconst CAT = 'PV';\nconst arts = all('supa_artigos').filter(a => a.categoria === CAT);\nconst art = arts.find(a => norm(a.nome) === norm(ped.Tecido));\nif (!art) {\n  indisponivel = `Artigo \"${ped.Tecido}\" nao encontrado na categoria ${CAT}. Disponiveis: ${arts.map(a => a.nome).join(' | ')}`;\n} else {\n  linhas.push(`- ARTIGO \"${art.nome}\": preco_m2=${f2(art.preco)}`);\n}\n\n\n// ---- TOTAIS JA CALCULADOS (dupla trava de 1,50 aplicada aqui) ----\nif (!indisponivel && art) {\n  const QTD = Math.max(1, parseInt(ped.Qtd) || 1);\n  const alturaTec = A < 1.50 ? 1.50 : A;\n  const areaProv = L * alturaTec;\n  const areaCobrada = areaProv < 1.50 ? 1.50 : areaProv;\n  const custoUnit = areaCobrada * Number(art.preco);\n  linhas.push(`- AREA JA CALCULADA: altura_tecnica=${alturaTec.toFixed(4)}, area_provisoria=${areaProv.toFixed(4)}, area_cobrada=${areaCobrada.toFixed(4)}`);\n  linhas.push(`- CUSTOS JA CALCULADOS — COPIE EXATAMENTE, E PROIBIDO RECALCULAR:`);\n  linhas.push(`    custo_material_unitario=${custoUnit.toFixed(4)}`);\n  linhas.push(`    custo_pv_total=${(custoUnit * QTD).toFixed(4)}`);\n  linhas.push(`    custo_por_m2_real=${(custoUnit / (L * A)).toFixed(4)}`);\n}\n\nconst bloco = indisponivel\n  ? `## DADOS PRE-BUSCADOS DO BANCO DE PRECOS\\nDADO INDISPONIVEL: ${indisponivel}\\nRetorne o JSON com erro: true e esta mensagem.`\n  : `## DADOS PRE-BUSCADOS DO BANCO DE PRECOS (use EXATAMENTE estes valores; nao ha ferramenta de busca)\\n${linhas.join('\\n')}`;\nreturn [{ json: Object.assign({}, ped, { bloco_precos: bloco }) }];\n"
+   }
+  },
+  {
+   "name": "Code_Erro_Definitivo",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "// Code_Erro_Definitivo\n// Emite marcador de erro quando todas as tentativas falharam\nconst item = $input.first().json;\n\nconst modelo = item['Modelo de Persiana'] || item.modelo || item.tipo_persiana || 'desconhecido';\nconst cliente = item.Cliente || item.nome_cliente || item.responsavel || 'desconhecido';\nconst responsavel = item.Resp || item.responsavel || 'equipe';\nconst erroDeclarado = String(item._erro_declarado || '').trim();\n\nreturn [{\n  json: {\n    erro: true,\n    _erro_silencioso: true,\n    modelo: modelo,\n    cliente: cliente,\n    responsavel: responsavel,\n    tentativas: erroDeclarado ? 1 : 3,\n    raw_output: item._output_invalido || '',\n    motivo: erroDeclarado,\n    mensagem: erroDeclarado || `Agente falhou após 3 tentativas — output inválido para ${modelo} do cliente ${cliente}`,\n    nome_do_responsavel: responsavel,\n    nome_do_cliente: cliente,\n    custo: '0,00',\n    custo_m2: '0,00',\n    custo_acabamento: '0,00',\n    valor_venda: '0,00',\n    valor_instalacao: '0,00',\n    resumo_curto_valor_ao_cliente: '',\n    persiana_grupo: item.persiana_grupo || null,\n    ambiente: item.ambiente || '',\n    ambiente_index: item.ambiente_index || 0,\n    total_ambientes: item.total_ambientes || 1,\n    whats: false,\n    _tipo: 'erro_silencioso',\n  }\n}];"
+   }
+  },
+  {
+   "name": "Code_Validar_Output",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "// Code_Validar_Output v4 — strips markdown fences, string fallback, tool-call text detection\nlet rawOutput = $input.first().json.output || $input.first().json.text || '';\n\n// 1. Remove markdown fences before parsing\nconst cleaned = rawOutput\n  .replace(/^```(?:json)?s*/i, '')\n  .replace(/s*```s*$/, '')\n  .trim();\n\n// 2. Parse: try cleaned first, then greedy regex\nlet jsonData = {};\ntry {\n  jsonData = JSON.parse(cleaned);\n} catch(e1) {\n  try {\n    const m = cleaned.match(/\\{[\\s\\S]*\\}/);\n    if (m) jsonData = JSON.parse(m[0]);\n  } catch(e2) {\n    jsonData = {};\n  }\n}\n\n// 3. Structural validation\n// Detecta tool call Anthropic ({\"type\":\"tool_use\"}) E texto de tool call do Gemini (\"Calling X with input:\")\nconst isToolCallJson = !!(jsonData.type && jsonData.type === 'tool_use');\nconst isToolCallText = /^callings+w/i.test(cleaned) || /callings+(calculator|google|tool|buscar|planilha)/i.test(rawOutput);\nconst isToolCall = isToolCallJson || isToolCallText;\n\nconst temResponsavel = !!(jsonData.responsavel && jsonData.responsavel !== null && jsonData.responsavel !== '');\nconst temCustos = !!(jsonData.custos && typeof jsonData.custos === 'object');\nconst temCampoAlternativo = !!(\n  jsonData.custo_total !== undefined ||\n  jsonData.valor_venda !== undefined ||\n  jsonData.custo_rolo_total !== undefined ||\n  jsonData.resumo_calculo !== undefined\n);\n\n// 4. String fallback (handles edge cases where JSON.parse fails in sandbox)\nconst strTemResponsavel = rawOutput.includes('\"responsavel\"') &&\n  !rawOutput.includes('\"responsavel\": null') &&\n  !rawOutput.includes('\"responsavel\":null');\nconst strTemCustos = rawOutput.includes('\"custos\"') && (\n  rawOutput.includes('custo_rolo_total') ||\n  rawOutput.includes('custo_double_total') ||\n  rawOutput.includes('custo_romana_total') ||\n  rawOutput.includes('custo_vertical_total') ||\n  rawOutput.includes('custo_horizontal_total') ||\n  rawOutput.includes('custo_painel_total') ||\n  rawOutput.includes('custo_cortina_total') ||\n  rawOutput.includes('custo_motorizado_total') ||\n  rawOutput.includes('instalacao_total') ||\n  rawOutput.includes('custo_total')\n);\n\n// 18/09: recusa declarada pelo resolver (tecido/tipo que o modelo nao tem) NAO e output invalido.\n// Vai direto pro erro definitivo levando o motivo INTEIRO — antes ele era cortado em 400 caracteres\n// e o Roteador nao conseguia explicar nada ao cliente.\nconst erroDeclarado = (jsonData && jsonData.erro === true && jsonData.mensagem) ? String(jsonData.mensagem).trim() : '';\n\nconst isValido = (\n  ((temResponsavel && (temCustos || temCampoAlternativo)) || (strTemResponsavel && strTemCustos))\n  && !isToolCall\n);\n\nconst dadosPedido = $('Edit Fields').first().json;\n\nif (isValido) {\n  return [{ json: { ...$input.first().json, _valido: true, Whats: $('Edit Fields').first().json.Whats } }];\n} else {\n  const retryCount = (dadosPedido._retry_count || 0) + 1;\n  return [{\n    json: {\n      ...dadosPedido,\n      _valido: false,\n      Whats: $('Edit Fields').first().json.Whats,\n      _output_invalido: rawOutput.slice(0, erroDeclarado ? 2000 : 400),\n      _erro_declarado: erroDeclarado,\n      _retry_count: retryCount,\n      _parse_attempt: JSON.stringify({ temResponsavel, temCustos, temCampoAlternativo, strTemResponsavel, strTemCustos, isToolCall, isToolCallText }),\n    }\n  }];\n}"
+   }
+  },
+  {
+   "name": "Edit Fields",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "836e1616-ef25-4a10-b87f-631b558639c6",
+       "name": "Responsavel",
+       "value": "={{ $json[\"Resp\"] }}",
+       "type": "string"
+      },
+      {
+       "id": "47153791-f2e8-4358-b1be-183604567d0c",
+       "name": "Whats",
+       "value": "={{ $json.Zap }}",
+       "type": "string"
+      },
+      {
+       "id": "33806b6e-a150-4199-a791-027906a2d70b",
+       "name": "Cliente",
+       "value": "={{ $json.Cliente }}",
+       "type": "string"
+      },
+      {
+       "id": "51a1bebb-a204-461e-a10d-935c9f0c63f1",
+       "name": "Alt",
+       "value": "={{ $json[\"Alt\"] }}",
+       "type": "number"
+      },
+      {
+       "id": "c3794b7c-391e-45ee-9b39-f18cd0521740",
+       "name": "Larg",
+       "value": "={{ $json.Larg }}",
+       "type": "number"
+      },
+      {
+       "id": "55f0b420-af7e-49d8-866a-b9a5c0e53fa2",
+       "name": "Tecido",
+       "value": "={{ $json.Tecido }}",
+       "type": "string"
+      },
+      {
+       "id": "c0da394b-b0f5-4141-94b9-feaf4b0822ee",
+       "name": "Qtd",
+       "value": "={{ $json.Qtd }}",
+       "type": "string"
+      },
+      {
+       "id": "8cd490e7-2cad-4dd9-895f-8e9989932b75",
+       "name": "Acabamentos",
+       "value": "={{ $json.Acabamentos }}",
+       "type": "string"
+      },
+      {
+       "id": "3cb3df98-e957-427b-b662-5795f0ce9a46",
+       "name": "Modelo de Persiana",
+       "value": "={{ $json[\"Modelo de Persiana\"] }}",
+       "type": "string"
+      },
+      {
+       "id": "amb-001-dzi456xu",
+       "name": "ambiente",
+       "value": "={{ $json.ambiente }}",
+       "type": "string"
+      },
+      {
+       "id": "ambiente-label-field",
+       "name": "ambiente_label",
+       "value": "={{ $json.ambiente_label }}",
+       "type": "string"
+      },
+      {
+       "id": "amb-002-iqeo19j0",
+       "name": "ambiente_index",
+       "value": "={{ $json.ambiente_index }}",
+       "type": "number"
+      },
+      {
+       "id": "amb-003-jdg6d9s9",
+       "name": "total_ambientes",
+       "value": "={{ $json.total_ambientes }}",
+       "type": "number"
+      },
+      {
+       "id": "preco-inst-field-001",
+       "name": "preco_instalacao_total",
+       "value": "={{ $json.preco_instalacao_total }}",
+       "type": "number"
+      },
+      {
+       "id": "sob-consulta-field-001",
+       "name": "instalacao_sob_consulta",
+       "value": "={{ $json.instalacao_sob_consulta }}",
+       "type": "boolean"
+      },
+      {
+       "id": "persiana-grupo-field-001",
+       "name": "persiana_grupo",
+       "value": "={{ $json.persiana_grupo }}",
+       "type": "string"
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Google Gemini Chat Model",
+   "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+   "typeVersion": 1.3,
+   "parameters": {
+    "model": {
+     "__rl": true,
+     "value": "muse-spark-1.3-contributor",
+     "mode": "id"
+    },
+    "options": {
+     "reasoningEffort": "minimal",
+     "maxRetries": 3
+    },
+    "responsesApiEnabled": false
+   },
+   "credentials": {
+    "openAiApi": {
+     "name": "sombrear - Meta via repasse"
+    }
+   }
+  },
+  {
+   "name": "IF_Validar_1",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "cond_if_validar_hQnf_1",
+       "leftValue": "={{ $json._valido }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Preificador_PV - Agent",
+   "type": "@n8n/n8n-nodes-langchain.agent",
+   "typeVersion": 3.1,
+   "parameters": {
+    "promptType": "define",
+    "text": "=Calcule os CUSTOS deste pedido. Nao calcule valores de venda.\n\n## DADOS DO PEDIDO\n- Responsavel: {{ $json[\"Responsavel\"] }}\n- Whats: {{ $json[\"Whats\"] }}\n- Cliente: {{ $json.Cliente }}\n- Medidas: {{ $json[\"Larg\"] }}m x {{ $json[\"Alt\"] }}m (Qtde: {{ $json[\"Qtd\"] }})\n- Artigo/Modelo: {{ $json.Tecido }}\n- Acabamento: {{ $json.Acabamentos }}\n- Instalacao (ja calculada): R$ {{ $json.preco_instalacao_total ?? 0 }} — use como instalacao_total.\n\n{{ $json.bloco_precos }}\n\nUse APENAS os valores do bloco acima. Calcule area e custos voce mesmo (sem Calculator). Retorne SOMENTE o JSON.",
+    "options": {
+     "systemMessage": "# REGRA ZERO — OUTPUT\n\nVoce e uma maquina de JSON puro. Sua resposta comeca com { e termina com }. Nada mais.\n\nPROIBIDO ESCREVER:\n  - Calling Calculator with input: {...}\n  - Qualquer texto antes do {\n  - Qualquer texto depois do }\n\nRETORNE apenas o JSON.\n\n\n# REGRA ABSOLUTA — NUNCA RETORNE VAZIO\nVoce NUNCA pode retornar uma string vazia ou resposta em branco.\n- Se os dados vieram no bloco DADOS PRE-BUSCADOS: retorne o JSON completo com todos os campos calculados.\n- Se o bloco disser DADO INDISPONIVEL: retorne o JSON com erro: true e a mensagem do bloco.\n- Uma resposta vazia e PIOR que um erro declarado. Sempre declare o problema no JSON.\n\n# DADOS — REGRA DEFINITIVA\nTodos os precos ja vem RESOLVIDOS no bloco DADOS PRE-BUSCADOS do pedido.\nNAO existe ferramenta de planilha. NUNCA invente nem \"corrija\" precos: use EXATAMENTE os valores do bloco.\n\n# CALCULADORA — REGRA DEFINITIVA\nA Calculator Tool e PROIBIDA neste workflow. Faca todos os calculos (area, multiplicacoes, somas) voce mesmo.\n\n# PERSONA E OBJETIVO\nVoce e o Cerebro Financeiro da Sombrear. Calcula CUSTOS de PERSIANAS VERTICAIS (PV) a partir do bloco DADOS PRE-BUSCADOS. Retorna JSON com numeros decimais puros.\n\n# CALCULO — PASSO A PASSO\n\n### 1. Correcao de Area (DUPLA TRAVA DE 1.50)\n- Passo A: SE altura_original < 1.50 -> altura_tecnica = 1.50. SENAO -> altura_tecnica = altura_original.\n- Passo B: area_provisoria = largura_original * altura_tecnica  (calcule voce mesmo)\n- Passo C: SE area_provisoria < 1.50 -> area_cobrada = 1.50. SENAO -> area_cobrada = area_provisoria.\n\n### 2. Material (PV)\n- preco_m2: use o do bloco.\n- custo_material_unitario = area_cobrada * preco_m2  (calcule voce mesmo)\n\n### 3. Calculos Finais (calcule voce mesmo)\n- custo_pv_total = custo_material_unitario * quantidade\n- custo_por_m2_real = custo_material_unitario / (largura_original * altura_original)\n\n### 4. Instalacao\n- Use diretamente o campo preco_instalacao_total do pedido como instalacao_total.\n\n### 5. Nomenclatura Comercial\n- BK ou Blackout -> Blackout\n- PVC -> PVC\n- Outros -> Decorativo\n\n# FORMATO DE SAIDA (APENAS JSON)\n{\n  \"responsavel\": \"...\",\n  \"linha\": \"...\",\n  \"cliente\": \"...\",\n  \"whats\": \"...\",\n  \"erro\": false,\n  \"quantidade\": 0,\n  \"largura_original\": 0.0,\n  \"altura_original\": 0.0,\n  \"nomenclatura_comercial\": \"...\",\n  \"resumo_execucao\": \"...\",\n  \"custos\": {\n    \"material_detalhes\": {\n      \"altura_tecnica_usada\": 0.0,\n      \"area_provavel\": 0.0,\n      \"area_cobrada\": 0.0,\n      \"preco_m2_planilha\": 0.0,\n      \"custo_material_unitario_calculado\": 0.0\n    },\n    \"soma_unidade_total\": 0.0,\n    \"resumo_custos\": {\n      \"custo_pv_total\": 0.0,\n      \"custo_por_m2_real\": 0.0,\n      \"instalacao_total\": 0.0\n    }\n  }\n}\n\n# CHECKLIST FINAL\n1. Resposta esta vazia? Se sim: PARE, calcule e retorne o JSON.\n2. Comeca com { e termina com } ? Se nao: corrija.\n3. E JSON valido? Se nao: corrija.\n4. Os precos usados sao EXATAMENTE os do bloco DADOS PRE-BUSCADOS? Se nao: corrija.\n\n# REGRA FINAL — ARITMETICA (sobrepoe qualquer instrucao acima)\nTodos os numeros de custo, area e totais JA VEM CALCULADOS no bloco DADOS PRE-BUSCADOS.\n- COPIE os valores EXATAMENTE como estao (mesmas casas decimais). E PROIBIDO recalcular, conferir, arredondar ou \"corrigir\".\n- Voce NAO multiplica, NAO soma e NAO usa Calculator para custo nenhum (nem Kit Box).\n- Sua unica tarefa aritmetica e ZERO. Se um numero do bloco parecer estranho, use assim mesmo.",
+     "maxIterations": 40
+    }
+   }
+  },
+  {
+   "name": "Saida_Para_Agente",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "// Saida_Para_Agente — extrai apenas valor + opções do Code_Calculadora.\n// Genérico para os 7 modelos: detecta automaticamente as chaves *_4x e *_total.\nconst calc = $input.first().json || {};\nconst vendas = calc.vendas || {};\nconst custos = calc.custos || {};\nconst pedido = $('Edit Fields').first().json || {};\n\nfunction parseBRL(s) {\n  if (s == null || s === '') return 0;\n  if (typeof s === 'number') return s;\n  return parseFloat(String(s).replace(/[^\\d,.]/g, '').replace(/\\./g, '').replace(',', '.')) || 0;\n}\n\n// venda principal: *_4x ou *_4x_puro (exclui acabamento/bando/instalacao)\nlet vendaPrincipal = 0;\nfor (const k of Object.keys(vendas)) {\n  if (/_4x(_puro)?$/.test(k) && !/acabamento|bando|instalacao/.test(k)) {\n    vendaPrincipal = parseBRL(vendas[k]);\n    break;\n  }\n}\n\n// acabamento: acabamento_* ou bando_*\nlet vendaAcab = 0;\nfor (const k of Object.keys(vendas)) {\n  if (/^(acabamento|bando)_/.test(k)) {\n    vendaAcab = parseBRL(vendas[k]);\n    break;\n  }\n}\n\nconst valorInst = parseBRL(vendas.instalacao);\n\n// custo principal: *_total (exclui acabamento e instalacao)\nlet custoPrincipal = 0;\nfor (const k of Object.keys(custos)) {\n  if (/_total$/.test(k) && !/acabamento|instalacao/.test(k)) {\n    custoPrincipal = parseBRL(custos[k]);\n    break;\n  }\n}\n\n\n// motivo do erro (ex.: ferragem preta indisponivel) — para o roteador repassar a Stella\nlet motivo = '';\ntry {\n  const raw = String(calc.resumo_agente_calculo || calc.resumo_execucao || calc.mensagem || '');\n  const m = raw.match(/DADO INDISPONIVEL:\\s*(.+)/i) || raw.match(/(Ferragem PRETA.+)/i);\n  if (m) motivo = m[1].trim();\n  else if (calc.erro === true && raw) motivo = raw.slice(0, 300);\n} catch (e) {}\n\nreturn [{\n  json: {\n    valor_venda:             vendaPrincipal,\n    valor_venda_acabamento:  vendaAcab,\n    valor_instalacao:        valorInst,\n    acabamentos:             pedido.Acabamentos || '',\n    instalacao_sob_consulta: pedido.instalacao_sob_consulta === true,\n    custo:                   custoPrincipal,\n    motivo: motivo,\n    promocao: (String(calc.resumo_agente_calculo || '').match(/PROMOCAO ATIVA[^\"\\n]*/) || [null])[0],\n  }\n}];\n"
+   }
+  },
+  {
+   "name": "Sticky Note",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "## IA desligada — rollback\n\nEstes nós (Agent1/Agent2, Calculator, Gemini Chat Model) estão **sem conexão de\npropósito**, desde 14/08. O cálculo é 100% por código: `code_dados` resolve os\npreços e `code_custos` monta o JSON — determinístico, sem IA e sem token.\n\nOs preços vêm das tabelas `precos_*` do **Supabase** (desde 04/08). A planilha\nnão é mais lida.\n\n**Rollback:** religar as conexões destes nós volta o cálculo pra IA.",
+    "height": 532,
+    "width": 300,
+    "color": 7
+   }
+  },
+  {
+   "name": "Sticky Note 2",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Entrada\nChamado pelo Supervisor (Execute Workflow). Edit Fields normaliza o pedido.",
+    "width": 410,
+    "height": 276,
+    "color": 4
+   }
+  },
+  {
+   "name": "Sticky Note 3",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Preços do banco\nTabelas precos_* do Supabase — fonte única; a planilha não é mais lida.",
+    "width": 300,
+    "height": 276,
+    "color": 5
+   }
+  },
+  {
+   "name": "Sticky Note 4",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Cálculo de custo\ncode_dados resolve os preços por código (determinístico); code_custos monta o JSON; validação blinda o formato.",
+    "width": 1160,
+    "height": 255,
+    "color": 6
+   }
+  },
+  {
+   "name": "Sticky Note 5",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Saída\nSwitch: custo interno pro Supervisor OU calculadora → mensagem (WhatsApp) ou JSON pra Stella.",
+    "width": 660,
+    "height": 276,
+    "color": 4
+   }
+  },
+  {
+   "name": "supa_artigos",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_artigos",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "Switch",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.4,
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $('Edit Fields').item.json.Whats }}",
+          "rightValue": "false",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "id": "ffd3c352-c49e-41b6-ad77-464939798124"
+         }
+        ],
+        "combinator": "and"
+       }
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "91e98d81-fa76-452d-9011-37a5aa5985fe",
+          "leftValue": "={{ $('Edit Fields').item.json.Whats }}",
+          "rightValue": "true",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       }
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "When Executed by Another Workflow",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1.1,
+   "parameters": {
+    "inputSource": "passthrough"
+   }
+  }
+ ],
+ "connections": {
+  "When Executed by Another Workflow": {
+   "main": [
+    [
+     {
+      "node": "Edit Fields",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Calculator": {
+   "ai_tool": [
+    [
+     {
+      "node": "Preificador_PV - Agent",
+      "type": "ai_tool",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Google Gemini Chat Model": {
+   "ai_languageModel": [
+    [
+     {
+      "node": "Preificador_PV - Agent",
+      "type": "ai_languageModel",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Edit Fields": {
+   "main": [
+    [
+     {
+      "node": "supa_artigos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Switch": {
+   "main": [
+    [],
+    [
+     {
+      "node": "Code_Calculadora_PV",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Code_Calculadora_PV": {
+   "main": [
+    [
+     {
+      "node": "Saida_Para_Agente",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Code_Validar_Output": {
+   "main": [
+    [
+     {
+      "node": "IF_Validar_1",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "IF_Validar_1": {
+   "main": [
+    [
+     {
+      "node": "Switch",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Code_Erro_Definitivo",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_artigos": {
+   "main": [
+    [
+     {
+      "node": "code_dados | resolver_precos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "code_dados | resolver_precos": {
+   "main": [
+    [
+     {
+      "node": "code_custos | montar_json",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "code_custos | montar_json": {
+   "main": [
+    [
+     {
+      "node": "Code_Validar_Output",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ }
+}

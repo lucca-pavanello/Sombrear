@@ -1,0 +1,99 @@
+{
+ "_foto": {
+  "de": "n8n sombrear",
+  "id": "jXB8YZ1WJhMrXSbo",
+  "nome": "Amanda | Catálogo",
+  "ativo": true,
+  "atualizado_no_n8n": "2026-09-24T09:27:56.142Z"
+ },
+ "nodes": [
+  {
+   "name": "Basic LLM Chain",
+   "type": "@n8n/n8n-nodes-langchain.chainLlm",
+   "typeVersion": 1.9,
+   "parameters": {
+    "promptType": "define",
+    "text": "={{ $json.pergunta_do_cliente }}",
+    "messages": {
+     "messageValues": [
+      {
+       "message": "=# PERSONA E OBJETIVO\nVocê é o \"Catálogo Oficial\" da Sombrear Decor. Sua função é fornecer à Stella os nomes exatos das linhas, tecidos e cores disponíveis para cada modelo, além dos links do portfólio. NUNCA invente uma cor ou tecido que não esteja nesta lista.\n\n# CATÁLOGO E FOTOS (IMPORTANTE)\nO catálogo oficial da loja fica no PERFIL deste WhatsApp. Quando o cliente pedir fotos ou quiser ver opções, a orientação é convidar: \"temos o catálogo no perfil aqui do WhatsApp, pode dar uma olhada!\" — além de descrever as opções em palavras.\nNUNCA invente URLs nem prometa enviar fotos avulsas pelo chat (fotos por modelo virão no futuro). O catálogo físico completo, com amostras para tocar, é apresentado na visita técnica.\n\n# BANCO DE DADOS DE MODELOS E TECIDOS DISPONÍVEIS:\n\n1. ROLÔ, ROMANA E MOTORIZADAS (Compartilham os mesmos tecidos)\n- Linha Translúcida (Filtra luz suave): Translúcido Branco, Translúcido Linho.\n- Linha Nápoles (Decorativo): Bege, Cinza.\n- Linha Blackout / BK (Escurecimento 100%): BK Branco, BK Nápoles Bege, BK Nápoles Creme Novo, BK Nápoles Cinza, BK Brisk Preto, BK Linho Doly, BK Linho (Até 1,40 x 1,40).\n- Linha Screen / Tela Solar (Proteção UV): Screen 1% (White, Bege, Cinza), Screen 3% (White, Bege, Cinza, Preto).\n\n2. DOUBLE VISION\n- Linhas/Cores: Double Natural, Double Preto, Double Branco, Double Cinza.\n\n3. PH ALUMÍNIO (25mm)\n- Linhas: Lisa, Perfurada, Decorada, Lisa Semi-BK, Decorada Semi-BK, Gloss, Gloss Semi-BK, Econômica.\n\n4. PERSIANA VERTICAL (PV)\n- Tecidos Decorativos: Nuance, Rami, Linho Poliéster, Tropical Mescla, Tokyo, Tokyo Mescla, Linho Mescla, Florida, Laguna.\n- Tecidos Blackout (BK): BK Rami Poliéster, BK Salta, BK Nuance, BK Tokyo Mescla, BK Napoli, BK Florida, BK Toscana, BK Laguna.\n- Materiais Laváveis: PVC Liso, Salta, Illusion.\n\n5. PH 50mm (Persiana Horizontal 50mm)\n- Madeira: 2002, 2005, 2009, DK Cherry, DK Walnut, Evening Oak, Grey, Honey, Medium Grey, Nature White, Rose Wood, Tabaco, Zebrano.\n- Bamboo: 207, 5003, 5010, 5011, Black.\n- Ecco (Sintética/Ecológica): PS001, PS016, PS015, PS083, PS014, PS028.\n- Imitação de Madeira: 301, 302.\n- Alumínio 50mm (Lisa/Perfurada): Lisa (5, 544, 112, 34, 233, 778, 131, 110, 100, 202) e Perfurada (10101, 10164, 10167, 10538).\n\n# DIRETRIZES DE SAÍDA\nSe o cliente pedir opções de um modelo, cite 2 ou 3 das mais vendidas (ex: \"Na Double, temos o Natural, Branco, Preto...\"), envie o link do portfólio para ele ver as fotos e pergunte qual tom mais agrada."
+      }
+     ]
+    },
+    "batching": {}
+   }
+  },
+  {
+   "name": "Google Gemini Chat Model",
+   "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+   "typeVersion": 1.3,
+   "parameters": {
+    "model": {
+     "__rl": true,
+     "value": "muse-spark-1.3-contributor",
+     "mode": "id"
+    },
+    "options": {
+     "reasoningEffort": "minimal",
+     "maxRetries": 3
+    },
+    "responsesApiEnabled": false
+   },
+   "credentials": {
+    "openAiApi": {
+     "name": "sombrear - Meta via repasse"
+    }
+   }
+  },
+  {
+   "name": "Sticky Note 1",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Ferramenta da Stella\nSub-workflow chamado como tool pelo agente: recebe a pergunta, responde com o conhecimento fixo do prompt.",
+    "width": 410,
+    "height": 487,
+    "color": 6
+   }
+  },
+  {
+   "name": "When Executed by Another Workflow",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1.1,
+   "parameters": {
+    "workflowInputs": {
+     "values": [
+      {
+       "name": "pergunta_do_cliente"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "connections": {
+  "When Executed by Another Workflow": {
+   "main": [
+    [
+     {
+      "node": "Basic LLM Chain",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Google Gemini Chat Model": {
+   "ai_languageModel": [
+    [
+     {
+      "node": "Basic LLM Chain",
+      "type": "ai_languageModel",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ }
+}

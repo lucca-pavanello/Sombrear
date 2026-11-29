@@ -1,0 +1,2136 @@
+{
+ "_foto": {
+  "de": "n8n sombrear",
+  "id": "XTzhHWUmv0ewvhh4",
+  "nome": "Orçamentos | Supervisor",
+  "ativo": true,
+  "atualizado_no_n8n": "2026-10-29T14:10:43.060Z"
+ },
+ "nodes": [
+  {
+   "name": "Acumular_Mensagens",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "// === Acumular_Mensagens — VERSÃO PADRONIZADA ===\n// Reconstrói a mensagem do WhatsApp do zero a partir dos campos estruturados,\n// ignorando o resumo do Stella (que vem inconsistente entre os 7 subworkflows).\n// Garante:\n//   - Cabeçalho fixo \"*ORÇAMENTO - <nome>*\" (NFKC normalizado)\n//   - Quantidades sempre 01–99 (padStart 2)\n//   - Bullet \"• \" em todas as linhas de produto\n//   - Negrito em \"*Descrição do Produto:*\", \"*Valor total:*\", \"*Observações Adicionais:*\", \"*Condições de Pagamento:*\"\n//   - Rodapé único, definido aqui (não herdado do Stella)\n\nconst itens = $input.all();\nif (itens.length === 0) return [];\n\nfunction parseMoney(v) {\n  if (v == null || v === '') return 0;\n  if (typeof v === 'number') return v;\n  return parseFloat(String(v).replace(/\\./g, '').replace(',', '.')) || 0;\n}\nfunction fmtBRL(v) {\n  return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\n}\nfunction padNum(n) { return String(n).padStart(2, '0'); }\nfunction normalizarNome(s) {\n  return String(s || '').normalize('NFKC').replace(/\\s+/g, ' ').trim();\n}\n\nconst RODAPE = 'email: *sombrear@ig.com.br*\\nAv. Dr. Fernando Costa, 984 📍';\nconst COND_PAGTO = '*Condições de Pagamento:*\\n- Em até 4x sem juros no cartão\\n- Ou à vista com 5% de desconto';\n\n// === PRE-AGREGAÇÃO: combinar medidas da mesma persiana ===\nconst grupoMap = new Map();\nconst grupoOrdem = [];\nfor (const item of itens) {\n  const g = item.json.persiana_grupo;\n  const key = g ? String(g) : ('_solo_' + grupoOrdem.length);\n  if (!grupoMap.has(key)) { grupoMap.set(key, []); grupoOrdem.push(key); }\n  grupoMap.get(key).push(item);\n}\n\nconst itensBase = [];\nfor (const key of grupoOrdem) {\n  const grupo = grupoMap.get(key);\n  if (grupo.length === 1) {\n    itensBase.push(grupo[0]);\n    continue;\n  }\n  const ultimo     = grupo[grupo.length - 1];\n  const totalVenda = grupo.reduce((s, i) => s + parseMoney(i.json.valor_venda), 0);\n  const totalCusto = grupo.reduce((s, i) => s + parseMoney(i.json.custo), 0);\n  const totalQtd   = grupo.reduce((s, i) => s + (parseInt(i.json.quantidade) || 1), 0);\n  const totalBando = grupo.reduce((s, i) => s + (parseMoney(i.json.valor_venda_acabamento) || 0), 0);\n  itensBase.push({\n    json: {\n      ...ultimo.json,\n      valor_venda:            totalVenda,\n      custo:                  totalCusto,\n      quantidade:             totalQtd,\n      valor_venda_acabamento: totalBando,\n      largura:                null,\n      altura:                 null,\n      ambiente_label:         ultimo.json.ambiente || ultimo.json.ambiente_label || '',\n    }\n  });\n}\n\nconst whats = itensBase.some(i => i.json.whats === true || i.json.whats === 'true');\n\nconst sorted = [...itensBase].sort((a, b) =>\n  (parseInt(a.json.ambiente_index) || 0) - (parseInt(b.json.ambiente_index) || 0)\n);\n\n// Nome cliente normalizado (NFKC) — usado APENAS para construir a mensagem.\n// Não sobrescreve o campo nome_do_cliente do item (preserva valor original para Supabase).\nconst nomeClienteRaw = (sorted[0] && sorted[0].json && sorted[0].json.nome_do_cliente) || '';\nconst nomeCliente = normalizarNome(nomeClienteRaw);\n\n// Cabeçalho fixo\nconst cabecalho = '*ORÇAMENTO - ' + nomeCliente + '*';\n\n// Linha de descrição padronizada por item\nfunction linhaDescricao(item) {\n  const qtd = parseInt(item.json.quantidade) || 1;\n  const nomenclatura = item.json.nomenclatura_comercial\n    || ((item.json.modelo_persiana || '') + (item.json.tecido_original ? ' ' + item.json.tecido_original : ''));\n  let linha = '• ' + padNum(qtd) + ' ' + String(nomenclatura).trim();\n  // 19/08 (loja): NAO mostrar o tecido/tabela usado no modo economico — descricao e so modelo + tipo.\n  // Tela solar: a porcentagem e o produto (1% e 3% sao materiais/precos diferentes) — sempre aparece.\n  const tecOrig = String(item.json.tecido_original || item.json.tecido || '').toUpperCase();\n  const pct = tecOrig.match(/(\\d)\\s*%/);\n  if (/TELA SOLAR/i.test(linha) && pct && !/\\d\\s*%/.test(linha)) linha += ' ' + pct[1] + '%';\n  return linha;\n}\n\n// Bloco de descrição completo de um item (sem subtítulo de ambiente/opção)\nfunction blocoItem(item) {\n  const venda = parseMoney(item.json.valor_venda) || 0;\n  const bando = parseMoney(item.json.valor_venda_acabamento) || 0;\n  const acab  = item.json.acabamentos || '';\n  // ITEM COM ERRO: aviso explicito em vez de bloco sem valor (licao do bug do Motorizado)\n  if (item.json.erro === true || item.json.erro === 'true') {\n    const modeloErr = item.json.modelo_persiana || 'persiana';\n    const qtdErr = padNum(parseInt(item.json.quantidade) || 1);\n    return '*Descrição do Produto:*\\n• ' + qtdErr + ' ' + modeloErr\n      + '\\n⚠️ *Não foi possível calcular este item automaticamente. Fazer este orçamento manualmente.*';\n  }\n  const aPartir = (item.json.modo_economico === true || item.json.modo_economico === 'true') ? 'a partir de ' : '';\n  let bloco = '*Descrição do Produto:*\\n' + linhaDescricao(item);\n  if (venda > 0) bloco += '\\n*Valor total:* ' + aPartir + 'R$ ' + fmtBRL(venda);\n  if (bando > 0 && acab && acab !== 'Sem') {\n    bloco += '\\n\\n*+ ' + acab + ' (opcional):* R$ ' + fmtBRL(bando);\n  }\n  return bloco;\n}\n\n// Observações adicionais (instalação) — usa dados do primeiro item (todos compartilham)\nconst precoInstalacao = sorted[0] ? sorted[0].json.preco_instalacao_total : null;\nconst sobConsulta     = sorted[0] ? sorted[0].json.instalacao_sob_consulta === true : false;\nlet obsInstalacao = '';\nif (sobConsulta) {\n  obsInstalacao = '*Observações Adicionais:*\\n- Instalação sob consulta.';\n} else if (precoInstalacao != null && Number(precoInstalacao) > 0) {\n  obsInstalacao = '*Observações Adicionais:*\\n- Instalação opcional: acréscimo de R$ ' + fmtBRL(Number(precoInstalacao)) + ' (sob consulta de localidade).';\n}\n\n// === MONTAR MENSAGEM ===\nlet mensagemFinal;\n\nif (sorted.length === 1) {\n  // Single-item: cabeçalho + bloco direto, sem subtítulo de ambiente\n  const partes = [cabecalho, blocoItem(sorted[0])];\n  if (obsInstalacao) partes.push(obsInstalacao);\n  partes.push(COND_PAGTO);\n  partes.push(RODAPE);\n  mensagemFinal = partes.join('\\n\\n');\n} else {\n  // Multi-item: agrupar por ambiente, opções dentro de cada ambiente\n  const grupos = [];\n  const vistos = {};\n  for (const item of sorted) {\n    const amb = item.json.ambiente || item.json.ambiente_label || '';\n    if (!vistos[amb]) {\n      vistos[amb] = [];\n      grupos.push({ ambiente: amb, itens: vistos[amb] });\n    }\n    vistos[amb].push(item);\n  }\n\n  const secoes = grupos.map(function(grupo) {\n    const ambiente = grupo.ambiente;\n    const gi = grupo.itens;\n    let secao = '*' + ambiente + ':*';\n    if (gi.length === 1) {\n      secao += '\\n\\n' + blocoItem(gi[0]);\n    } else {\n      const opcoes = gi.map(function(item, idx) {\n        return '*Opção ' + padNum(idx + 1) + ':*\\n' + blocoItem(item);\n      });\n      secao += '\\n\\n' + opcoes.join('\\n\\n---\\n\\n');\n    }\n    return secao;\n  });\n\n  const partes = [cabecalho, secoes.join('\\n\\n')];\n  if (obsInstalacao) partes.push(obsInstalacao);\n  partes.push(COND_PAGTO);\n  partes.push(RODAPE);\n  mensagemFinal = partes.join('\\n\\n');\n}\n\nconst ultimo = sorted.length - 1;\nreturn sorted.map(function(item, idx) {\n  return {\n    json: Object.assign({}, item.json, {\n      resumo_curto_valor_ao_cliente: idx === ultimo ? mensagemFinal : item.json.resumo_curto_valor_ao_cliente,\n      enviar_whats_agora: idx === ultimo && whats,\n    })\n  };\n});\n"
+   }
+  },
+  {
+   "name": "Chamar_Double - SubWorkflow",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.3,
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "value": "QdS7PySPhz7WBqOd",
+     "mode": "list",
+     "cachedResultUrl": "/workflow/QdS7PySPhz7WBqOd",
+     "cachedResultName": "Double | Agente_Sombrear"
+    },
+    "workflowInputs": {
+     "mappingMode": "defineBelow",
+     "value": {},
+     "matchingColumns": [],
+     "schema": [],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": true
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Chamar_PH_50 - SubWorkflow",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.3,
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "value": "6fhbRgLi0ocbiJFb",
+     "mode": "list",
+     "cachedResultUrl": "/workflow/6fhbRgLi0ocbiJFb",
+     "cachedResultName": "PH_50 | Agente_Sombrear"
+    },
+    "workflowInputs": {
+     "mappingMode": "defineBelow",
+     "value": {},
+     "matchingColumns": [],
+     "schema": [],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": true
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Chamar_PH_Aluminio - SubWorkflow",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.3,
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "value": "RCb4YeZImv0SBTsK",
+     "mode": "list",
+     "cachedResultUrl": "/workflow/RCb4YeZImv0SBTsK",
+     "cachedResultName": "PH Aluminio | Agente_Sombrear"
+    },
+    "workflowInputs": {
+     "mappingMode": "defineBelow",
+     "value": {},
+     "matchingColumns": [],
+     "schema": [],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": true
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Chamar_PV - SubWorkflow",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.3,
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "value": "hQnfyByL6TxRr0lN",
+     "mode": "list",
+     "cachedResultUrl": "/workflow/hQnfyByL6TxRr0lN",
+     "cachedResultName": "PV | Agente_Sombrear"
+    },
+    "workflowInputs": {
+     "mappingMode": "defineBelow",
+     "value": {},
+     "matchingColumns": [],
+     "schema": [],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": true
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Chamar_Rolo - SubWorkflow",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.3,
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "value": "ox3dY1ErAF7AflDS",
+     "mode": "list",
+     "cachedResultUrl": "/workflow/ox3dY1ErAF7AflDS",
+     "cachedResultName": "Rolo | Agente_Sombrear"
+    },
+    "workflowInputs": {
+     "mappingMode": "defineBelow",
+     "value": {},
+     "matchingColumns": [],
+     "schema": [],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": true
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Chamar_Rolo_Motorizada - SubWorkflow",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.3,
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "value": "EmxIkMe9qybzU20D",
+     "mode": "list",
+     "cachedResultUrl": "/workflow/EmxIkMe9qybzU20D",
+     "cachedResultName": "Rolo_Motorizado - Agente_Sombrear"
+    },
+    "workflowInputs": {
+     "mappingMode": "defineBelow",
+     "value": {},
+     "matchingColumns": [],
+     "schema": [],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": true
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Chamar_Romana - SubWorkflow",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.3,
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "value": "TH6C2XH4DZpVNttx",
+     "mode": "list",
+     "cachedResultUrl": "/workflow/TH6C2XH4DZpVNttx",
+     "cachedResultName": "Romana | Agente_Sombrear"
+    },
+    "workflowInputs": {
+     "mappingMode": "defineBelow",
+     "value": {},
+     "matchingColumns": [],
+     "schema": [],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": true
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Code in JavaScript1",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "// Separa erros silenciosos do fluxo normal\nconst _errosSilenciosos = $input.all().filter(i => i.json._erro_silencioso === true);\nconst itens = $input.all().filter(i => i.json._tipo !== 'custo_interno' && !i.json._erro_silencioso);\n\n// Caso 1: só erros, nenhum válido — passa os erros para o IF_Erro_Silencioso\nif (itens.length === 0 && _errosSilenciosos.length > 0) {\n  return _errosSilenciosos.map(e => ({ json: e.json }));\n}\nif (itens.length === 0) return [];\n\n// Caso 2: falha parcial (algumas persianas falharam, outras não)\n// Injeta o primeiro erro como item extra no output para o IF detectar e alertar\n// Os itens válidos são processados normalmente abaixo\nconst _alertaParcial = _errosSilenciosos.length > 0 ? [{ json: _errosSilenciosos[0].json }] : [];\n\n// Lê user_id e whatsapp diretamente do webhook original\nconst webhookJson = $('Webhook').first().json;\n// ATENÇÃO: o node Webhook aninha o payload em .body — ler no topo devolvia\n// undefined SEMPRE. Era por isso que user_id nascia nulo, whats ficava falso\n// (status travado em CALCULADO) e fonte caía no fallback 'supervisor-custo'.\nconst corpo  = webhookJson.body ?? webhookJson;\nconst userId = corpo.user_id ?? null;\nconst whats  = !!(corpo.whatsapp);\n// telefone do cliente, só dígitos: é o que liga o orçamento à pessoa e\n// permite cobrar a resposta pelo WhatsApp lá na aba Acompanhar do dash\nconst telefone = String(corpo.telefone ?? '').replace(/\\D/g, '') || null;\n\nfunction parseBR(value) {\n  if (value === undefined || value === null || value === '') return null;\n  if (typeof value === 'number') return value;\n  const r = parseFloat(String(value).replace(/\\./g, '').replace(',', '.'));\n  return isNaN(r) ? null : r;\n}\n\n// Normaliza todos os itens (suporta campos do agente AI e do caminho custo-interno)\nconst normalized = itens.map(({ json: item }) => ({\n  responsavel:        item.nome_do_responsavel || item.responsavel        || null,\n  cliente:            item.nome_do_cliente      || item.cliente            || null,\n  telefone:           item.telefone             || telefone                 || null,\n  largura:            parseFloat(item.largura)  || null,\n  altura:             parseFloat(item.altura)   || null,\n  modelo:             item.modelo_persiana      || item.modelo             || null,\n  tecido:             item.tecido_original      || item.tecido             || null,\n  quantidade:         parseInt(item.quantidade) || 1,\n  cor_ferragem_motor: item.cor_ferragem         || item.cor_ferragem_motor || null,\n  acabamentos:        item.acabamentos          || null,\n  valor_venda:        parseBR(item.valor_venda),\n  custo_total:        parseBR(item.custo)       || parseBR(item.custo_material) || null,\n  custo_m2:           parseBR(item.custo_m2),\n  custo_acabamento:   parseBR(item.custo_acabamento),\n  instalacao:         item.preco_instalacao_total != null\n                        ? item.preco_instalacao_total\n                        : (parseBR(item.valor_instalacao) || parseBR(item.custo_instalacao) || null),\n  ambiente:           item.ambiente             || null,\n  fonte:              corpo.fonte               || 'supervisor-custo',\n  persiana_grupo:     item.persiana_grupo       || null,\n  user_id:            userId,\n  whats:              whats,\n  _area:              (parseFloat(item.largura) || 0) * (parseFloat(item.altura) || 0) * (parseInt(item.quantidade) || 1),\n}));\n\n// Agrupa por persiana_grupo; itens sem grupo ficam individuais\nconst groups = new Map();\nconst noGroup = [];\n\nfor (const n of normalized) {\n  if (n.persiana_grupo) {\n    if (!groups.has(n.persiana_grupo)) groups.set(n.persiana_grupo, []);\n    groups.get(n.persiana_grupo).push(n);\n  } else {\n    noGroup.push(n);\n  }\n}\n\nconst result = [];\n\n// Itens sem grupo passam direto\nfor (const item of noGroup) {\n  const { persiana_grupo: _g, _area: _a, ...rest } = item;\n  result.push({ json: rest });\n}\n\n// Itens agrupados: soma valores monetários → 1 linha por persiana\nfor (const [, items] of groups) {\n  const first     = items[0];\n  const totalArea = items.reduce((s, i) => s + (i._area || 0), 0);\n  const totalQtd  = items.reduce((s, i) => s + (i.quantidade || 1), 0);\n  const sumVenda  = items.reduce((s, i) => s + (i.valor_venda    || 0), 0);\n  const sumCusto  = items.reduce((s, i) => s + (i.custo_total    || 0), 0);\n  const sumAcab   = items.reduce((s, i) => s + (i.custo_acabamento || 0), 0);\n  const avgM2     = totalArea > 0\n    ? items.reduce((s, i) => s + (i.custo_m2 || 0) * (i._area || 0), 0) / totalArea\n    : (items.reduce((s, i) => s + (i.custo_m2 || 0), 0) / items.length);\n\n  result.push({\n    json: {\n      responsavel:        first.responsavel,\n      cliente:            first.cliente,\n      telefone:           first.telefone,\n      largura:            items.length === 1 ? first.largura : null,\n      altura:             items.length === 1 ? first.altura  : null,\n      modelo:             first.modelo,\n      tecido:             first.tecido,\n      quantidade:         totalQtd,\n      cor_ferragem_motor: first.cor_ferragem_motor,\n      acabamentos:        first.acabamentos,\n      valor_venda:        sumVenda  || null,\n      custo_total:        sumCusto  || null,\n      custo_m2:           avgM2     || null,\n      custo_acabamento:   sumAcab   || null,\n      instalacao:         first.instalacao,\n      ambiente:           first.ambiente,\n      fonte:              first.fonte,\n      user_id:            first.user_id,\n      whats:              first.whats,\n    }\n  });\n}\n\n// Instalação: cobrar apenas na 1ª row do pedido para evitar duplicação no dashboard\n// (o preço já é o total do pedido inteiro — não deve ser somado por persiana)\nresult.forEach((item, idx) => {\n  if (idx > 0) item.json.instalacao = null;\n});\n\nreturn [..._alertaParcial, ...result];\n"
+   }
+  },
+  {
+   "name": "Code_Alerta_Erro",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "const item = $input.first().json;\nconst modelo = item.modelo || 'desconhecido';\nconst cliente = item.cliente || 'desconhecido';\nconst responsavel = item.responsavel || 'equipe';\nconst motivo = String(item.motivo || '').trim();\n\nreturn [{\n  json: {\n    alerta_erro: true,\n    mensagem_alerta: motivo\n      ? `⚠️ *ORÇAMENTO NÃO CALCULADO*\\n\\nModelo: *${modelo}*\\nCliente: *${cliente}*\\nResponsável: ${responsavel}\\n\\nMotivo: ${motivo}`\n      : `⚠️ *ERRO NO ORÇAMENTO*\\n\\nFalha ao calcular: *${modelo}*\\nCliente: *${cliente}*\\nResponsável: ${responsavel}\\n\\nO agente retornou output inválido.\\nVerifique o n8n e reprocesse manualmente.`,\n    numero_destino: '<telefone>',\n    modelo,\n    cliente,\n  }\n}];"
+   }
+  },
+  {
+   "name": "code_eco_itens | originais",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "return $input.all();"
+   }
+  },
+  {
+   "name": "code_resolver | tecido_mais_barato",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "\n// code_resolver | tecido_mais_barato — v2.1 BANCO + filtro por TIPO (runOnceForAllItems)\n// tipo vem de orig.economico_tipo ('blackout'|'tela_solar'|'decorativo') OU do texto do Tecido\n// (ex.: 'MAIS BARATO BLACKOUT'). Sem tipo = qualquer (comportamento antigo).\nconst norm = (s) => String(s == null ? '' : s).toUpperCase().replace(/\\s+/g, ' ').trim();\nconst all = (n) => $(n).all().map(i => i.json).filter(j => j && Object.keys(j).length > 0);\nconst brl = (v) => { let s = String(v == null ? '' : v).replace(/R\\$|\\s/g, ''); if (!s) return NaN;\n  if (s.includes(',')) s = s.replace(/\\./g, '').replace(',', '.'); return parseFloat(s); };\n\nconst mapa = all('supa_eco_modelos');\nconst tecidos = all('supa_eco_tecidos').map(t => ({ nome: t.nome, largura: Number(t.largura), preco: Number(t.preco), tipo: norm(t.tipo) }));\nconst artigos = all('supa_eco_artigos');\nconst ph50 = all('supa_eco_ph50');\n\nconst CAT = { 'PV': 'PV', 'PH_ALUMINIO': 'PH_ALUMINIO' };\nconst ROTULO = { 'BLACKOUT': 'blackout', 'TELA_SOLAR': 'tela solar', 'TELA_SOLAR_1': 'tela solar 1%', 'TELA_SOLAR_3': 'tela solar 3%', 'DECORATIVO': 'decorativo' };\n\nfunction tipoDoPedido(orig) {\n  const campo = norm(orig.economico_tipo || '');\n  if (campo === 'BLACKOUT' || campo === 'TELA_SOLAR' || campo === 'TELA_SOLAR_1' || campo === 'TELA_SOLAR_3' || campo === 'DECORATIVO') return campo;\n  const txt = norm(orig.Tecido || '');\n  if (/\\bBK\\b|BLACKOUT/.test(txt)) return 'BLACKOUT';\n  // tela solar 1% x 3% sao produtos diferentes (loja, 18/08): o texto escolhe a faixa\n  if (/(TELA|SCREEN|SOLAR).*\\b1\\s*%/.test(txt)) return 'TELA_SOLAR_1';\n  if (/(TELA|SCREEN|SOLAR).*\\b3\\s*%/.test(txt)) return 'TELA_SOLAR_3';\n  if (/TELA|SCREEN|SOLAR/.test(txt)) return 'TELA_SOLAR';\n  if (/DECORATIV|TRANSL/.test(txt)) return 'DECORATIVO';\n  return '';\n}\n\nconst out = [];\nfor (const item of $('code_eco_itens | originais').all()) {\n  const orig = { ...item.json };\n  const modelo = String(orig['Modelo de Persiana'] || '').trim();\n  const larg = parseFloat(orig.Larg) || 0;\n  const alt = parseFloat(orig.Alt) || 0;\n  const acab = norm(orig.Acabamentos || '');\n  const tipoFiltro = tipoDoPedido(orig);\n  const candidatos = [...new Set(mapa.filter(m => m.modelo === modelo).map(m => m.tecido_nome).filter(Boolean))];\n  if (!candidatos.length) { console.log('econ: sem candidatos p/ ' + modelo); out.push({ json: orig }); continue; }\n\n  const grupoTecidos = ['ROLO', 'ROMANA', 'DOUBLE', 'ROLO MOTORIZADO'].includes(norm(modelo));\n  const grupoArtigo = ['PV', 'PH_ALUMINIO'].includes(norm(modelo));\n  const opcoes = [];\n\n  if (grupoTecidos) {\n    for (const c of candidatos) {\n      const lim = c.match(/AT[EÉ]\\s*([\\d.,]+)\\s*X\\s*([\\d.,]+)/i);\n      if (lim && (larg > brl(lim[1]) + 1e-9 || alt > brl(lim[2]) + 1e-9)) continue;\n      const disp = tecidos.filter(r => norm(r.nome) === norm(c) && r.largura >= larg - 1e-9);\n      if (!disp.length) continue;\n      if (tipoFiltro && !(disp[0].tipo === tipoFiltro || (tipoFiltro === 'TELA_SOLAR' && (disp[0].tipo === 'TELA_SOLAR_1' || disp[0].tipo === 'TELA_SOLAR_3')))) continue;\n      const melhor = disp.reduce((a, b) => (b.largura < a.largura ? b : a));\n      opcoes.push({ nome: melhor.nome, rank: melhor.preco * melhor.largura, preco: melhor.preco });\n    }\n  } else if (grupoArtigo) {\n    const cat = CAT[norm(modelo)];\n    // PV: blackout so existe pelo prefixo \"BK \" no nome (precos_artigos nao tem coluna tipo).\n    // Sem BK disponivel a lista fica vazia e o item falha alto — nunca cai no tecido comum.\n    const filtraBK = norm(modelo) === 'PV' && (tipoFiltro === 'BLACKOUT' || tipoFiltro === 'DECORATIVO');\n    // tipo que o modelo NAO tem (tela solar na PV; blackout/tela solar no PH Aluminio): nao troca por\n    // outro tecido sem avisar — a lista fica vazia e o item segue com o texto original (falha alta)\n    const tipoInexistente = !!tipoFiltro && tipoFiltro !== 'DECORATIVO' && !filtraBK;\n    if (tipoInexistente) console.log('econ: ' + modelo + ' nao tem tecido do tipo ' + tipoFiltro);\n    for (const c of (tipoInexistente ? [] : candidatos)) {\n      if (filtraBK && /^BK /.test(norm(c)) !== (tipoFiltro === 'BLACKOUT')) continue;\n      const row = artigos.find(r => r.categoria === cat && norm(r.nome) === norm(c));\n      if (row) opcoes.push({ nome: c, rank: Number(row.preco), preco: Number(row.preco) });\n    }\n  } else if (norm(modelo) === 'PH_50') {\n    const ph50Inexistente = !!tipoFiltro && tipoFiltro !== 'DECORATIVO';\n    if (ph50Inexistente) console.log('econ: PH_50 nao tem tecido do tipo ' + tipoFiltro);\n    const usarFita = acab.includes('FITA');\n    for (const c of (ph50Inexistente ? [] : candidatos)) {\n      const sep = c.indexOf(' - ');\n      if (sep === -1) continue;\n      const m = c.slice(0, sep), cor = c.slice(sep + 3);\n      const row = ph50.find(r => norm(r.modelo) === norm(m) && norm(r.cor) === norm(cor));\n      if (!row) continue;\n      const preco = usarFita && row.preco_fita != null ? Number(row.preco_fita) : Number(row.preco_cadarco);\n      if (isFinite(preco)) opcoes.push({ nome: c, rank: preco, preco });\n    }\n  } else {\n    console.log('econ: modelo \"' + modelo + '\" sem regra de ranking');\n    out.push({ json: orig }); continue;\n  }\n\n  if (!opcoes.length) {\n    console.log('econ: nenhum tecido' + (tipoFiltro ? ' do tipo ' + tipoFiltro : '') + ' disponivel p/ ' + modelo + ' ' + larg + 'x' + alt);\n    out.push({ json: orig }); continue;\n  }\n  opcoes.sort((a, b) => a.rank - b.rank || a.preco - b.preco);\n  const escolhido = opcoes[0];\n  console.log('econ: ' + modelo + ' ' + larg + 'x' + alt + (tipoFiltro ? ' [' + tipoFiltro + ']' : '') + ' -> ' + escolhido.nome);\n  out.push({ json: { ...orig, Tecido: escolhido.nome, modo_economico: true,\n    economico_tipo_usado: tipoFiltro ? (ROTULO[tipoFiltro] || tipoFiltro) : null,\n    tecido_solicitado: orig.Tecido } });\n}\nreturn out;\n"
+   }
+  },
+  {
+   "name": "Combinar_Para_Whats",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "// Passthrough: repassa todos os itens do Acumular_Mensagens adiante.\n// Os itens vao para:\n//   - Code in JavaScript1 -> Supabase (todos N itens)\n//   - If -> filtra enviar_whats_agora=true -> Qual_Responsavel -> WhatsApp (ultimo item)\nreturn $input.all();"
+   }
+  },
+  {
+   "name": "Create a row",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "tableId": "orcamentos",
+    "fieldsUi": {
+     "fieldValues": [
+      {
+       "fieldId": "responsavel",
+       "fieldValue": "={{ $json.responsavel }}"
+      },
+      {
+       "fieldId": "cliente",
+       "fieldValue": "={{ $json.cliente }}"
+      },
+      {
+       "fieldId": "telefone",
+       "fieldValue": "={{ $json.telefone }}"
+      },
+      {
+       "fieldId": "largura",
+       "fieldValue": "={{ $json.largura }}"
+      },
+      {
+       "fieldId": "altura",
+       "fieldValue": "={{ $json.altura }}"
+      },
+      {
+       "fieldId": "modelo",
+       "fieldValue": "={{ $json.modelo }}"
+      },
+      {
+       "fieldId": "tecido",
+       "fieldValue": "={{ $json.tecido }}"
+      },
+      {
+       "fieldId": "quantidade",
+       "fieldValue": "={{ $json.quantidade }}"
+      },
+      {
+       "fieldId": "cor_ferragem_motor",
+       "fieldValue": "={{ $json.cor_ferragem_motor }}"
+      },
+      {
+       "fieldId": "acabamentos",
+       "fieldValue": "={{ $json.acabamentos }}"
+      },
+      {
+       "fieldId": "custo_tecido",
+       "fieldValue": "={{ $json.custo_total }}"
+      },
+      {
+       "fieldId": "custo_m2",
+       "fieldValue": "={{ $json.custo_m2 }}"
+      },
+      {
+       "fieldId": "custo_acabamento",
+       "fieldValue": "={{ $json.custo_acabamento }}"
+      },
+      {
+       "fieldId": "valor_venda",
+       "fieldValue": "={{ $json.valor_venda }}"
+      },
+      {
+       "fieldId": "instalacao",
+       "fieldValue": "={{ $json.instalacao }}"
+      },
+      {
+       "fieldId": "ambiente",
+       "fieldValue": "={{ $json.ambiente }}"
+      },
+      {
+       "fieldId": "fonte",
+       "fieldValue": "={{ $json.fonte }}"
+      },
+      {
+       "fieldId": "status",
+       "fieldValue": "={{ $json.whats ? 'ENVIADO' : 'CALCULADO' }}"
+      },
+      {
+       "fieldId": "user_id",
+       "fieldValue": "={{ $json.user_id }}"
+      }
+     ]
+    }
+   },
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "Error_Trigger",
+   "type": "n8n-nodes-base.errorTrigger",
+   "typeVersion": 1,
+   "parameters": {}
+  },
+  {
+   "name": "Higienizar_Dados - Script",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "// $input.all() = linhas da aba COLOCACAO (ML MINIMO, ML MAXIMO, PRECO)\n// $('Webhook').first().json = payload do pedido\n\n// Parsear tabela COLOCACAO\nconst tabelaColocacao = $input.all().map(r => ({\n  min:   Number(r.json.ml_min)  || 0,\n  max:   Number(r.json.ml_max)  || 0,\n  preco: Number(r.json.preco)   || 0,\n})).filter(r => r.max > 0);\n\n// Payload do pedido (vem do Webhook node)\nconst webhookJson = $('Webhook').first().json;\nconst payload = webhookJson.body || webhookJson;\n\nconst resultados = [];\nconst porCliente = {};\n\nif (!payload || !Array.isArray(payload.ambientes) || payload.ambientes.length === 0) {\n  console.log('⚠️ Payload sem ambientes. Ignorado.');\n  return [];\n}\nif (!payload.responsavel || !payload.cliente) {\n  console.log('⚠️ Payload sem responsavel ou cliente. Ignorado.');\n  return [];\n}\n\nconst { responsavel, whatsapp, cliente, ambientes } = payload;\nconst chave = cliente + '|||' + responsavel;\nporCliente[chave] = { responsavel, whatsapp, cliente, itensValidos: [] };\n\nfor (let ai = 0; ai < ambientes.length; ai++) {\n  const amb = ambientes[ai];\n  const ambienteNome = amb.ambiente || ('Ambiente ' + (ai + 1));\n\n  const persianas = Array.isArray(amb.persianas) && amb.persianas.length > 0\n    ? amb.persianas\n    : (amb.modelo ? [amb] : []);\n\n  if (persianas.length === 0) {\n    console.log('⚠️ Ambiente \"' + ambienteNome + '\" sem persianas. Ignorado.');\n    continue;\n  }\n\n  for (let pi = 0; pi < persianas.length; pi++) {\n    const persiana = persianas[pi];\n    const camposObrigatorios = ['modelo', 'tecido', 'largura', 'altura', 'quantidade'];\n    const faltando = camposObrigatorios.filter(c =>\n      persiana[c] === undefined || persiana[c] === null || String(persiana[c]).trim() === ''\n    );\n    if (faltando.length > 0) {\n      console.log('⚠️ Persiana ' + (pi + 1) + ' em \"' + ambienteNome + '\" ignorada. Faltam: ' + faltando.join(', '));\n      continue;\n    }\n\n    porCliente[chave].itensValidos.push({\n      ambienteNome,\n      modelo:       persiana.modelo,\n      tecido:       persiana.tecido,\n      largura:      persiana.largura,\n      altura:       persiana.altura,\n      quantidade:   persiana.quantidade,\n      cor_ferragem:     persiana.cor_ferragem     || '',\n      acabamento:       persiana.acabamento      || '',\n      persiana_grupo:   persiana.persiana_grupo   || null,\n      economico_tipo:   persiana.economico_tipo   || null,\n    });\n  }\n}\n\n// Calcular ml_total: maior largura por ambiente, somar ambientes\nconst mlPorAmbiente = {};\nfor (const it of porCliente[chave].itensValidos) {\n  const larg = (parseFloat(it.largura) || 0) * (parseInt(it.quantidade) || 1);\n  mlPorAmbiente[it.ambienteNome] = (mlPorAmbiente[it.ambienteNome] || 0) + larg;\n}\nconst mlTotal = Object.values(mlPorAmbiente).reduce((s, v) => s + v, 0);\n\n// Buscar preço na tabela COLOCACAO\nconst rowCol = tabelaColocacao.find(r => mlTotal >= r.min && mlTotal <= r.max);\n// Se mlTotal fora do range (ex: > 12m): precoColocacao = null, sob_consulta = true\nconst precoColocacao = rowCol ? rowCol.preco : null;\nconst instalacaoSobConsulta = rowCol == null;\n\nif (instalacaoSobConsulta) {\n  console.log('⚠️ ML total ' + mlTotal + 'm fora do range da tabela → Instalação sob consulta');\n} else {\n  console.log('ML total instalacao: ' + mlTotal + 'm → R$ ' + precoColocacao);\n}\n\n// Gerar itens com índice, total e ambiente_label\nconst { itensValidos } = porCliente[chave];\nconst total = itensValidos.length;\nif (total === 0) return [];\n\nconst contagem = {};\nfor (const it of itensValidos) {\n  const nome = it.ambienteNome || '';\n  contagem[nome] = (contagem[nome] || 0) + 1;\n}\nconst subIdx = {};\n\nfor (let i = 0; i < total; i++) {\n  const it = itensValidos[i];\n  const ambienteNome = it.ambienteNome;\n\n  let ambienteLabel;\n  if ((contagem[ambienteNome] || 0) > 1) {\n    subIdx[ambienteNome] = (subIdx[ambienteNome] || 0) + 1;\n    ambienteLabel = ambienteNome + ' (' + subIdx[ambienteNome] + ')';\n  } else {\n    ambienteLabel = ambienteNome;\n  }\n\n  resultados.push({\n    json: {\n      Resp:                       responsavel,\n      Zap:                        whatsapp === true || whatsapp === 'true',\n      Cliente:                    cliente,\n      'Modelo de Persiana':       it.modelo,\n      Tecido:                     it.tecido,\n      Larg:                       parseFloat(it.largura),\n      Alt:                        parseFloat(it.altura),\n      Qtd:                        parseInt(it.quantidade) || 1,\n      'Cor Ferragem /Motor':      it.cor_ferragem,\n      Acabamentos:                it.acabamento,\n      economico_tipo:             it.economico_tipo ?? null,\n      ambiente:                   ambienteNome,\n      ambiente_label:             ambienteLabel,\n      ambiente_index:             i,\n      total_ambientes:            total,\n      ml_instalacao_total:        mlTotal,\n      preco_instalacao_total:     precoColocacao,\n      instalacao_sob_consulta:    instalacaoSobConsulta,\n      persiana_grupo:           it.persiana_grupo || null,\n    }\n  });\n}\n\nreturn resultados;"
+   }
+  },
+  {
+   "name": "If",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.3,
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 3
+     },
+     "conditions": [
+      {
+       "id": "bb376e5f-a734-4908-a590-3ee1287cc249",
+       "leftValue": "={{ $json.enviar_whats_agora }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "if_economico | detectar_gatilho",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.3,
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": false,
+      "leftValue": "",
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "econ-trigger-1",
+       "leftValue": "={{ $json.Tecido }}",
+       "rightValue": "/(mais\\s*barat|a\\s*partir)/i",
+       "operator": {
+        "type": "string",
+        "operation": "regex"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "IF_Erro_Silencioso",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "retry_1775799204499_7q4vvh",
+       "leftValue": "={{ $json._erro_silencioso }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "If_Nao_Custo_Interno",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 3
+     },
+     "conditions": [
+      {
+       "id": "guard-custo-interno-cond-001",
+       "leftValue": "={{ $json._tipo }}",
+       "rightValue": "custo_interno",
+       "operator": {
+        "type": "string",
+        "operation": "notEquals",
+        "name": "filter.operator.notEquals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Ler_Colocacao",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "method": "GET",
+    "url": "https://<projeto>.supabase.co/rest/v1/precos_colocacao?select=*",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "supabaseApi",
+    "options": {
+     "timeout": 10000
+    }
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "Loop Over Items",
+   "type": "n8n-nodes-base.splitInBatches",
+   "typeVersion": 3,
+   "parameters": {
+    "options": {}
+   }
+  },
+  {
+   "name": "Loop Over Items1",
+   "type": "n8n-nodes-base.splitInBatches",
+   "typeVersion": 3,
+   "parameters": {
+    "options": {}
+   }
+  },
+  {
+   "name": "Loop Over Items2",
+   "type": "n8n-nodes-base.splitInBatches",
+   "typeVersion": 3,
+   "parameters": {
+    "options": {}
+   }
+  },
+  {
+   "name": "Loop Over Items3",
+   "type": "n8n-nodes-base.splitInBatches",
+   "typeVersion": 3,
+   "parameters": {
+    "options": {}
+   }
+  },
+  {
+   "name": "Loop Over Items4",
+   "type": "n8n-nodes-base.splitInBatches",
+   "typeVersion": 3,
+   "parameters": {
+    "options": {}
+   }
+  },
+  {
+   "name": "Loop Over Items5",
+   "type": "n8n-nodes-base.splitInBatches",
+   "typeVersion": 3,
+   "parameters": {
+    "options": {}
+   }
+  },
+  {
+   "name": "Loop Over Items6",
+   "type": "n8n-nodes-base.splitInBatches",
+   "typeVersion": 3,
+   "parameters": {
+    "options": {}
+   }
+  },
+  {
+   "name": "Loop_Itens - Loop",
+   "type": "n8n-nodes-base.splitInBatches",
+   "typeVersion": 3,
+   "parameters": {
+    "batchSize": 50,
+    "options": {}
+   }
+  },
+  {
+   "name": "Merge",
+   "type": "n8n-nodes-base.merge",
+   "typeVersion": 3.2,
+   "parameters": {
+    "numberInputs": 7
+   }
+  },
+  {
+   "name": "merge_economico | juntar_fluxos",
+   "type": "n8n-nodes-base.merge",
+   "typeVersion": 3.2,
+   "parameters": {}
+  },
+  {
+   "name": "Qual_Persiana - Switch",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.4,
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json[\"Modelo de Persiana\"] }}",
+          "rightValue": "Rolo",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "id": "caa30cc6-ca07-4f98-97df-0838cf28013b"
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "Rolo"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "2800add3-fbc7-4305-b15a-a75f4e83e056",
+          "leftValue": "={{ $json[\"Modelo de Persiana\"] }}",
+          "rightValue": "Double",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "Double"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "4dfdb959-d608-4197-88c5-93d75f34dba6",
+          "leftValue": "={{ $json[\"Modelo de Persiana\"] }}",
+          "rightValue": "Romana",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "Romana"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "8dece63a-bb6a-460c-aeb4-598b2506d1c6",
+          "leftValue": "={{ $json[\"Modelo de Persiana\"] }}",
+          "rightValue": "PH_Aluminio",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "PH_Aluminio"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "380ff717-f9ff-4d76-9eb7-8ec0a748dd62",
+          "leftValue": "={{ $json[\"Modelo de Persiana\"] }}",
+          "rightValue": "PV",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "PV"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "8be87d73-8867-4e40-9f8f-bd96c4e3774c",
+          "leftValue": "={{ $json[\"Modelo de Persiana\"] }}",
+          "rightValue": "PH_50",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "PH_50"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "64bddad0-9dd9-4561-9b96-25072ddfa606",
+          "leftValue": "={{ $json[\"Modelo de Persiana\"] }}",
+          "rightValue": "Rolo Motorizado",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "Rolo_Motorizada"
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Qual_Responsavel - Switch",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.4,
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.nome_do_responsavel }}",
+          "rightValue": "Stella",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "id": "1b1e190b-b95b-4644-a2c1-71a3d9503c0c"
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "Stella"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "1efaf570-63d0-4470-b959-d686e1be7645",
+          "leftValue": "={{ $json.nome_do_responsavel }}",
+          "rightValue": "Rogério",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "Rogério"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "2c692d28-4817-4256-a4ba-9fa6fe9b439e",
+          "leftValue": "={{ $json.nome_do_responsavel }}",
+          "rightValue": "Thais",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "Thais"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "ebe98520-d1ff-4480-a678-8a3c627d755c",
+          "leftValue": "={{ $json.nome_do_responsavel }}",
+          "rightValue": "Gregório",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "Gregório"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "9b848db3-e530-476e-a12f-8ddcaca338ca",
+          "leftValue": "={{ $json.nome_do_responsavel }}",
+          "rightValue": "Sueli",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "Sueli"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "bda9f9b1-f125-4f0a-9cf8-0cbbbb6dbca7",
+          "leftValue": "={{ $json.nome_do_responsavel }}",
+          "rightValue": "Sombrear",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "Sombrear"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "afea6f66-3058-4eff-8b4b-9054c5c5ee42",
+          "leftValue": "={{ $json.nome_do_responsavel }}",
+          "rightValue": "Persianas de Fábrica",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "Persianas de Fábrica"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "2fd5f9f0-a6a9-4b28-8b79-0b947ba6b9d9",
+          "leftValue": "={{ $json.nome_do_responsavel }}",
+          "rightValue": "Te",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "Teste"
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Replace Me",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "parameters": {}
+  },
+  {
+   "name": "Replace Me1",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "parameters": {}
+  },
+  {
+   "name": "Replace Me2",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "parameters": {}
+  },
+  {
+   "name": "Replace Me3",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "parameters": {}
+  },
+  {
+   "name": "Replace Me4",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "parameters": {}
+  },
+  {
+   "name": "Replace Me5",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "parameters": {}
+  },
+  {
+   "name": "Replace Me6",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "parameters": {}
+  },
+  {
+   "name": "Resertar_Loop - Replace",
+   "type": "n8n-nodes-base.noOp",
+   "typeVersion": 1,
+   "parameters": {}
+  },
+  {
+   "name": "Sticky Note",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "## 📥 INGESTÃO, HIGIENIZAÇÃO E FILA\n\nRecebe o payload via **Webhook** com estrutura:\n{ cliente, responsavel, whatsapp, ambientes[] }\n\n**Firewall de validação (Code node):**\n1. Verifica campos obrigatórios: cliente, responsavel, ambientes\n2. Valida cada persiana: modelo, tecido, largura, altura, quantidade\n3. Lê tabela de instalação (COLOCAÇÃO) do Google Sheets\n4. Itens válidos entram no **splitInBatches** para processamento unitário\n\nItens inválidos são descartados com log de aviso.",
+    "height": 424,
+    "width": 660,
+    "color": 4
+   }
+  },
+  {
+   "name": "Sticky Note 6",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Alerta de erro\nQualquer falha do Supervisor dispara WhatsApp.",
+    "width": 410,
+    "height": 255,
+    "color": 3
+   }
+  },
+  {
+   "name": "Sticky Note Econ",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "## modo economico | tecido mais barato\nSe o campo Tecido contiver 'MAIS BARATO' (ou 'a partir'), este bloco le a planilha publica ao vivo (DADOS_TECIDOS + aba de precos do modelo), resolve o tecido mais barato para a largura/altura pedidas de forma deterministica e substitui o Tecido antes do switch de modelos (flag modo_economico=true).\nPara escalar: novos modelos = adicionar coluna em DADOS_TECIDOS + entrada no mapa modelo->aba no http_precos e a regra de ranking no code_resolver. Fail-soft: qualquer falha mantem o Tecido original e o Agent1 reporta erro ao responsavel.",
+    "height": 289,
+    "width": 1910,
+    "color": 2
+   }
+  },
+  {
+   "name": "Sticky Note1",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "## 🧠 ORQUESTRAÇÃO E CÁLCULO TÉCNICO\n\n**Switch** roteia cada item pelo campo modelo para o sub-workflow especialista:\nRolo · Double · Romana · PH_50 · PH_Alumínio · PV · Rolo_Motorizado\n\nCada sub-workflow calcula: preço, m², instalação e acabamentos.\n\n**Retorno padronizado:**\n- _tipo: orcamento → item completo → WhatsApp + Supabase\n- _tipo: custo_interno → salvo no sub-workflow, bypass do Supabase principal\n\n**Proteções ativas:**\n- Retry automático: 3 tentativas, 5s de intervalo (falhas de rede/timeout)\n- Guard If_Nao_Custo_Interno: evita erro no Create a row para custo_interno\n\n**Acumular_Mensagens:** agrupa por ambiente, normaliza quantidades para 01-09.",
+    "height": 1816,
+    "width": 1410,
+    "color": 6
+   }
+  },
+  {
+   "name": "Sticky Note2",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "## 📤 PERSISTÊNCIA E NOTIFICAÇÃO\n\nPara cada item _tipo: orcamento após o loop:\n\n1. **Supabase** → tabela orcamentos: registra histórico financeiro e técnico\n2. **WhatsApp** → envia resumo formatado ao vendedor responsável (Evolution API)\n   - Quantidades normalizadas: 01, 02 ... 09\n   - Multi-ambiente: seções separadas por ambiente com opções agrupadas\n\nVendedores: Stella · Rogério · Thais · Gregório · Sueli · Sombrear · Teste\n\nApós cada item, Resertar_Loop avança para o próximo.\n\n**Monitoramento:**\nError_Trigger → WhatsApp Alerta_Erro notifica automaticamente em caso de falha.",
+    "height": 1415,
+    "width": 1660,
+    "color": 5
+   }
+  },
+  {
+   "name": "Sticky Note3",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "## ℹ️ AGENTE SOMBREAR | SUPERVISOR v2.0\n\n**Sub-workflows:** 7 especializados\nRolo · Double · Romana · PH_50 · PH_Alumínio · PV · Rolo_Motorizado\n\n**Integrações:**\n- Google Sheets (tabela COLOCAÇÃO — preços de instalação)\n- Supabase (orcamentos + custos_internos)\n- Evolution API — WhatsApp\n\n**Changelog Mar/2026:**\n✅ Guard custo_interno — bypass Supabase para itens de custo\n✅ Retry 3x / 5s em todos os Chamar_* (falhas transitórias)\n✅ Quantidades normalizadas 01-09 na mensagem WhatsApp\n✅ Error_Trigger — alerta automático de falha via WhatsApp",
+    "height": 526,
+    "width": 300,
+    "color": 7
+   }
+  },
+  {
+   "name": "supa_eco_artigos",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_artigos",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "supa_eco_modelos",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_tecido_modelos",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "supa_eco_ph50",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_ph50",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "supa_eco_tecidos",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_tecidos_vigentes",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "Webhook",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.1,
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "<caminho secreto>",
+    "options": {}
+   }
+  },
+  {
+   "name": "WhatsApp - Alerta_Erro",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "method": "POST",
+    "url": "https://lucca.uazapi.com/send/text",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "token",
+       "value": "<removido>"
+      },
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ number: (function(v){ v = String(v || ''); return v.indexOf('@g.us') > -1 ? v : v.replace(/\\D/g, ''); })(\"<telefone>\"), text: String(`🚨 *FALHA — Agente Sombrear*\n———————————————\n\n❌ *Node:* ${$json.execution.lastNodeExecuted}\n💬 *Erro:* ${$json.execution.error.message}\n\n🔢 *Execução:* #${$json.execution.id}`), track_source: 'n8n-supervisor' }) }}",
+    "options": {
+     "timeout": 30000
+    }
+   }
+  },
+  {
+   "name": "WhatsApp - Alerta_Erro1",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "method": "POST",
+    "url": "https://lucca.uazapi.com/send/text",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "token",
+       "value": "<removido>"
+      },
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ number: (function(v){ v = String(v || ''); return v.indexOf('@g.us') > -1 ? v : v.replace(/\\D/g, ''); })(\"<telefone>\"), text: String(($json.mensagem_alerta)), track_source: 'n8n-supervisor' }) }}",
+    "options": {
+     "timeout": 30000
+    }
+   }
+  },
+  {
+   "name": "WhatsApp - Gregório ",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "method": "POST",
+    "url": "https://lucca.uazapi.com/send/text",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "token",
+       "value": "<removido>"
+      },
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ number: (function(v){ v = String(v || ''); return v.indexOf('@g.us') > -1 ? v : v.replace(/\\D/g, ''); })(\"<telefone>\"), text: String(($json.resumo_curto_valor_ao_cliente)), track_source: 'n8n-supervisor' }) }}",
+    "options": {
+     "timeout": 30000
+    }
+   }
+  },
+  {
+   "name": "WhatsApp - Persianas de Fábrica ",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "method": "POST",
+    "url": "https://lucca.uazapi.com/send/text",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "token",
+       "value": "<removido>"
+      },
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ number: (function(v){ v = String(v || ''); return v.indexOf('@g.us') > -1 ? v : v.replace(/\\D/g, ''); })(\"<telefone>\"), text: String(($json.resumo_curto_valor_ao_cliente)), track_source: 'n8n-supervisor' }) }}",
+    "options": {
+     "timeout": 30000
+    }
+   }
+  },
+  {
+   "name": "WhatsApp - Rogério ",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "method": "POST",
+    "url": "https://lucca.uazapi.com/send/text",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "token",
+       "value": "<removido>"
+      },
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ number: (function(v){ v = String(v || ''); return v.indexOf('@g.us') > -1 ? v : v.replace(/\\D/g, ''); })(\"<telefone>\"), text: String(($json.resumo_curto_valor_ao_cliente)), track_source: 'n8n-supervisor' }) }}",
+    "options": {
+     "timeout": 30000
+    }
+   }
+  },
+  {
+   "name": "WhatsApp - Sombrear",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "method": "POST",
+    "url": "https://lucca.uazapi.com/send/text",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "token",
+       "value": "<removido>"
+      },
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ number: (function(v){ v = String(v || ''); return v.indexOf('@g.us') > -1 ? v : v.replace(/\\D/g, ''); })(\"<telefone>\"), text: String(($json.resumo_curto_valor_ao_cliente)), track_source: 'n8n-supervisor' }) }}",
+    "options": {
+     "timeout": 30000
+    }
+   }
+  },
+  {
+   "name": "WhatsApp - Stella",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "method": "POST",
+    "url": "https://lucca.uazapi.com/send/text",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "token",
+       "value": "<removido>"
+      },
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ number: (function(v){ v = String(v || ''); return v.indexOf('@g.us') > -1 ? v : v.replace(/\\D/g, ''); })(\"<telefone>\"), text: String(($json.resumo_curto_valor_ao_cliente)), track_source: 'n8n-supervisor' }) }}",
+    "options": {
+     "timeout": 30000
+    }
+   }
+  },
+  {
+   "name": "WhatsApp - Sueli",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "method": "POST",
+    "url": "https://lucca.uazapi.com/send/text",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "token",
+       "value": "<removido>"
+      },
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ number: (function(v){ v = String(v || ''); return v.indexOf('@g.us') > -1 ? v : v.replace(/\\D/g, ''); })(\"<telefone>\"), text: String(($json.resumo_curto_valor_ao_cliente)), track_source: 'n8n-supervisor' }) }}",
+    "options": {
+     "timeout": 30000
+    }
+   }
+  },
+  {
+   "name": "WhatsApp - Teste",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "method": "POST",
+    "url": "https://lucca.uazapi.com/send/text",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "token",
+       "value": "<removido>"
+      },
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ number: (function(v){ v = String(v || ''); return v.indexOf('@g.us') > -1 ? v : v.replace(/\\D/g, ''); })(\"<telefone>\"), text: String(($json.resumo_curto_valor_ao_cliente)), track_source: 'n8n-supervisor' }) }}",
+    "options": {
+     "timeout": 30000
+    }
+   }
+  },
+  {
+   "name": "WhatsApp - Thais",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "parameters": {
+    "method": "POST",
+    "url": "https://lucca.uazapi.com/send/text",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "token",
+       "value": "<removido>"
+      },
+      {
+       "name": "Content-Type",
+       "value": "application/json"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ number: (function(v){ v = String(v || ''); return v.indexOf('@g.us') > -1 ? v : v.replace(/\\D/g, ''); })(\"<telefone>\"), text: String(($json.resumo_curto_valor_ao_cliente)), track_source: 'n8n-supervisor' }) }}",
+    "options": {
+     "timeout": 30000
+    }
+   }
+  }
+ ],
+ "connections": {
+  "Error_Trigger": {
+   "main": [
+    [
+     {
+      "node": "WhatsApp - Alerta_Erro",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "WhatsApp - Stella": {
+   "main": [
+    []
+   ]
+  },
+  "WhatsApp - Sombrear": {
+   "main": [
+    []
+   ]
+  },
+  "WhatsApp - Sueli": {
+   "main": [
+    []
+   ]
+  },
+  "WhatsApp - Gregório ": {
+   "main": [
+    []
+   ]
+  },
+  "WhatsApp - Thais": {
+   "main": [
+    []
+   ]
+  },
+  "WhatsApp - Rogério ": {
+   "main": [
+    []
+   ]
+  },
+  "Higienizar_Dados - Script": {
+   "main": [
+    [
+     {
+      "node": "if_economico | detectar_gatilho",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Loop_Itens - Loop": {
+   "main": [
+    [],
+    [
+     {
+      "node": "Qual_Persiana - Switch",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Qual_Persiana - Switch": {
+   "main": [
+    [
+     {
+      "node": "Loop Over Items",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Loop Over Items1",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Loop Over Items2",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Loop Over Items3",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Loop Over Items4",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Loop Over Items5",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Loop Over Items6",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Chamar_Rolo - SubWorkflow": {
+   "main": [
+    [
+     {
+      "node": "Replace Me",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Chamar_Double - SubWorkflow": {
+   "main": [
+    [
+     {
+      "node": "Replace Me1",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Qual_Responsavel - Switch": {
+   "main": [
+    [
+     {
+      "node": "WhatsApp - Stella",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "WhatsApp - Rogério ",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "WhatsApp - Thais",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "WhatsApp - Gregório ",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "WhatsApp - Sueli",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "WhatsApp - Sombrear",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "WhatsApp - Persianas de Fábrica ",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "WhatsApp - Teste",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Resertar_Loop - Replace": {
+   "main": [
+    [
+     {
+      "node": "Loop_Itens - Loop",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "WhatsApp - Persianas de Fábrica ": {
+   "main": [
+    []
+   ]
+  },
+  "Merge": {
+   "main": [
+    [
+     {
+      "node": "Acumular_Mensagens",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Chamar_Romana - SubWorkflow": {
+   "main": [
+    [
+     {
+      "node": "Replace Me2",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Chamar_PH_Aluminio - SubWorkflow": {
+   "main": [
+    [
+     {
+      "node": "Replace Me3",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Chamar_PV - SubWorkflow": {
+   "main": [
+    [
+     {
+      "node": "Replace Me4",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Chamar_PH_50 - SubWorkflow": {
+   "main": [
+    [
+     {
+      "node": "Replace Me5",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Webhook": {
+   "main": [
+    [
+     {
+      "node": "Ler_Colocacao",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "WhatsApp - Teste": {
+   "main": [
+    []
+   ]
+  },
+  "Code in JavaScript1": {
+   "main": [
+    [
+     {
+      "node": "IF_Erro_Silencioso",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Create a row": {
+   "main": [
+    [
+     {
+      "node": "Resertar_Loop - Replace",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Chamar_Rolo_Motorizada - SubWorkflow": {
+   "main": [
+    [
+     {
+      "node": "Replace Me6",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Acumular_Mensagens": {
+   "main": [
+    [
+     {
+      "node": "Combinar_Para_Whats",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Combinar_Para_Whats": {
+   "main": [
+    [
+     {
+      "node": "If",
+      "type": "main",
+      "index": 0
+     },
+     {
+      "node": "If_Nao_Custo_Interno",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "If": {
+   "main": [
+    [
+     {
+      "node": "Qual_Responsavel - Switch",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    []
+   ]
+  },
+  "If1": {
+   "main": [
+    [
+     {
+      "node": "Qual_Responsavel - Switch",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    []
+   ]
+  },
+  "Ler_Colocacao": {
+   "main": [
+    [
+     {
+      "node": "Higienizar_Dados - Script",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Loop Over Items": {
+   "main": [
+    [
+     {
+      "node": "Merge",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Chamar_Rolo - SubWorkflow",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Replace Me": {
+   "main": [
+    [
+     {
+      "node": "Loop Over Items",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Replace Me1": {
+   "main": [
+    [
+     {
+      "node": "Loop Over Items1",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Loop Over Items1": {
+   "main": [
+    [
+     {
+      "node": "Merge",
+      "type": "main",
+      "index": 1
+     }
+    ],
+    [
+     {
+      "node": "Chamar_Double - SubWorkflow",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Replace Me2": {
+   "main": [
+    [
+     {
+      "node": "Loop Over Items2",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Loop Over Items2": {
+   "main": [
+    [
+     {
+      "node": "Merge",
+      "type": "main",
+      "index": 2
+     }
+    ],
+    [
+     {
+      "node": "Chamar_Romana - SubWorkflow",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Loop Over Items3": {
+   "main": [
+    [
+     {
+      "node": "Merge",
+      "type": "main",
+      "index": 3
+     }
+    ],
+    [
+     {
+      "node": "Chamar_PH_Aluminio - SubWorkflow",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Replace Me3": {
+   "main": [
+    [
+     {
+      "node": "Loop Over Items3",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Loop Over Items4": {
+   "main": [
+    [
+     {
+      "node": "Merge",
+      "type": "main",
+      "index": 4
+     }
+    ],
+    [
+     {
+      "node": "Chamar_PV - SubWorkflow",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Replace Me4": {
+   "main": [
+    [
+     {
+      "node": "Loop Over Items4",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Loop Over Items5": {
+   "main": [
+    [
+     {
+      "node": "Merge",
+      "type": "main",
+      "index": 5
+     }
+    ],
+    [
+     {
+      "node": "Chamar_PH_50 - SubWorkflow",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Replace Me5": {
+   "main": [
+    [
+     {
+      "node": "Loop Over Items5",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Loop Over Items6": {
+   "main": [
+    [
+     {
+      "node": "Merge",
+      "type": "main",
+      "index": 6
+     }
+    ],
+    [
+     {
+      "node": "Chamar_Rolo_Motorizada - SubWorkflow",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Replace Me6": {
+   "main": [
+    [
+     {
+      "node": "Loop Over Items6",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "If_Nao_Custo_Interno": {
+   "main": [
+    [
+     {
+      "node": "Code in JavaScript1",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Resertar_Loop - Replace",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "IF_Erro_Silencioso": {
+   "main": [
+    [
+     {
+      "node": "Code_Alerta_Erro",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Create a row",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Code_Alerta_Erro": {
+   "main": [
+    [
+     {
+      "node": "WhatsApp - Alerta_Erro1",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "if_economico | detectar_gatilho": {
+   "main": [
+    [
+     {
+      "node": "code_eco_itens | originais",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "merge_economico | juntar_fluxos",
+      "type": "main",
+      "index": 1
+     }
+    ]
+   ]
+  },
+  "code_resolver | tecido_mais_barato": {
+   "main": [
+    [
+     {
+      "node": "merge_economico | juntar_fluxos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "merge_economico | juntar_fluxos": {
+   "main": [
+    [
+     {
+      "node": "Loop_Itens - Loop",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "code_eco_itens | originais": {
+   "main": [
+    [
+     {
+      "node": "supa_eco_modelos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_eco_modelos": {
+   "main": [
+    [
+     {
+      "node": "supa_eco_tecidos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_eco_tecidos": {
+   "main": [
+    [
+     {
+      "node": "supa_eco_artigos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_eco_artigos": {
+   "main": [
+    [
+     {
+      "node": "supa_eco_ph50",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_eco_ph50": {
+   "main": [
+    [
+     {
+      "node": "code_resolver | tecido_mais_barato",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ }
+}

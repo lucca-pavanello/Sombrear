@@ -1,0 +1,709 @@
+{
+ "_foto": {
+  "de": "n8n sombrear",
+  "id": "JXN62dGlGiTY4Sxb",
+  "nome": "Amanda | Calc Double",
+  "ativo": true,
+  "atualizado_no_n8n": "2026-09-24T09:27:49.765Z"
+ },
+ "nodes": [
+  {
+   "name": "Calculator",
+   "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+   "typeVersion": 1,
+   "parameters": {}
+  },
+  {
+   "name": "Code_Calculadora_Double",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "let inputData = $input.first().json.output || $input.first().json.text || \"{}\";\nlet jsonData = {};\n\ntry {\n  const allMatches = [...inputData.matchAll(/\\{[\\s\\S]*?\\}/g)].map(m => m[0]);\n  const greedyMatch = inputData.match(/\\{[\\s\\S]*\\}/);\n  const candidates = greedyMatch ? [greedyMatch[0], ...allMatches] : allMatches;\n\n  for (const candidate of candidates) {\n    try {\n      const parsed = JSON.parse(candidate);\n      if (parsed.custos || parsed.responsavel || parsed.erro === true) {\n        jsonData = parsed;\n        break;\n      }\n    } catch (e) {}\n  }\n\n  if (!jsonData.custos && !jsonData.responsavel && !jsonData.erro) {\n    const jsonMatch = inputData.match(/\\{[\\s\\S]*\\}/);\n    jsonData = jsonMatch ? JSON.parse(jsonMatch[0]) : JSON.parse(inputData);\n  }\n} catch (e) {\n  return [{ json: { erro: true, mensagem: \"Falha ao ler JSON do Agente.\" } }];\n}\n\nif (jsonData.erro) return [{ json: jsonData }];\n\nconst qtd = Number(jsonData.quantidade) || 1;\nconst largOrig = Number(jsonData.largura_original) || 0;\nconst altOrig = Number(jsonData.altura_original) || 0;\nconst resumoExecucao = jsonData.resumo_execucao || \"Sem resumo.\";\n\n// CINTO DE SEGURANÇA\nconst areaM2 = Number(jsonData.custos?.tecido_detalhes?.area_m2) || 0;\nconst precoM2Planilha = Number(jsonData.custos?.tecido_detalhes?.preco_m2_planilha) || 0;\nlet custoTecidoUnit = Number(jsonData.custos?.tecido_detalhes?.custo_tecido_unitario_calculado) || 0;\n\nif (custoTecidoUnit === precoM2Planilha && areaM2 > 1) {\n    custoTecidoUnit = areaM2 * precoM2Planilha;\n}\n\nconst ferragemUnit = Number(jsonData.custos?.ferragem_unitario) || Number(jsonData.custos?.ferragem_matriz_detalhes?.custo_ferragem_unitario) || 0;\nconst acabamentoUnit = Number(jsonData.custos?.acabamento_unitario) || 0;\nconst instalacaoTotal = Number(jsonData.custos?.resumo_custos?.instalacao_total)\n  || Number($('Edit Fields').first().json.preco_instalacao_total)\n  || 0;\n\n// Custos Totais\nconst custoDoubleTotal = (custoTecidoUnit + ferragemUnit) * qtd;\n\n// CINTO DE SEGURANCA: custo principal zerado = agente nao retornou dados validos\nif (custoDoubleTotal === 0) {\n  return [{ json: { erro: true, mensagem: \"Custos zerados - verifique dados na planilha.\" } }];\n}\nconst custoAcabamentoTotal = acabamentoUnit * qtd;\n\n// Custo M2 da Double (Sempre sobre a área da janela original, não do tecido gasto)\nconst areaOriginalJanela = largOrig * altOrig;\nconst custoM2 = areaOriginalJanela > 0 ? ((custoTecidoUnit + ferragemUnit) / areaOriginalJanela) : 0;\n\n// Le do Edit Fields (fonte confiavel) - o agente pode retornar numero de telefone no campo whats\nconst whatsBool = (String($('Edit Fields').first().json.Whats).toLowerCase() === 'true');\n\n// Matemática de VENDA\nlet vendaDouble4x = 0;\nlet vendaAcabamento4x = 0;\nlet vendaTotalCliente = 0; // Exclusivo da Double (Soma persiana + acabamento pro cliente)\n\nfunction arredondarVenda(valor) {\n  return Math.ceil(valor * 10) / 10;\n}\n\nif (whatsBool) {\n  vendaDouble4x = arredondarVenda(custoDoubleTotal * 2.8 * 1.06 * 1.06);\n  vendaAcabamento4x = arredondarVenda(custoAcabamentoTotal * 2.2 * 1.06 * 1.06);\n  vendaTotalCliente = vendaDouble4x + vendaAcabamento4x; \n}\n\nfunction formatarBRL(valor) {\n  if (isNaN(valor)) return \"R$ 0,00\";\n  return \"R$ \" + valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\n}\n\nreturn [{\n  json: {\n    responsavel: jsonData.responsavel,\n    linha: jsonData.linha,\n    cliente: jsonData.cliente,\n    whats: whatsBool,\n    erro: false,\n    nomenclatura_comercial: jsonData.nomenclatura_comercial,\n    quantidade: qtd,\n    resumo_agente_calculo: resumoExecucao,\n    \n    custos: {\n      double_total: formatarBRL(custoDoubleTotal),\n      acabamento_total: formatarBRL(custoAcabamentoTotal),\n      custo_por_m2: formatarBRL(custoM2),\n      instalacao: formatarBRL(instalacaoTotal)\n    },\n    \n    vendas: {\n      double_4x_puro: formatarBRL(vendaDouble4x),\n      acabamento_4x_puro: formatarBRL(vendaAcabamento4x),\n      venda_total_cliente: formatarBRL(vendaTotalCliente), // A soma que vai pro WhatsApp\n      instalacao: formatarBRL(instalacaoTotal)\n    }\n  }\n}];"
+   }
+  },
+  {
+   "name": "code_custos | montar_json",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "\n// code_custos | montar_json — substitui o Preificador (Gemini) nos CUSTOS.\n// O resolver já calculou tudo; o agente só copiava números pro JSON.\n// Aqui a cópia é código: mesmos campos, mesmos dígitos, zero token.\nconst d = $('code_dados | resolver_precos').first().json;\nconst bloco = String(d.bloco_precos || '');\nconst qtd = Math.max(1, parseInt(d.Qtd) || 1);\nconst inst = Number(d.preco_instalacao_total ?? 0);\nconst r4 = (x) => Number(Number(x ?? 0).toFixed(4));\nconst kv = {};\nfor (const m of bloco.matchAll(/([a-z0-9_]+)=(-?\\d+(?:\\.\\d+)?)/g)) kv[m[1]] = Number(m[2]);\nconst tecidoEsc = (bloco.match(/Tecido escolhido: \"([^\"]+)\"/) || [])[1];\nconst tec = String(tecidoEsc || d.Tecido || '');\nconst T = tec.toUpperCase();\nconst cls = /BLACKOUT|BLECAUTE|(^|[^A-Z])BK([^A-Z]|$)/.test(T) ? 'Blackout'\n          : /SCREEN|TELA|SOLAR/.test(T) ? 'Tela Solar' : 'Decorativo';\nconst mInd = bloco.match(/DADO INDISPONIVEL:\\s*([\\s\\S]*?)(?:\\nRetorne|$)/);\nlet out;\nif (mInd) {\n  out = { responsavel: d.Responsavel, linha: 'Double', cliente: d.Cliente,\n          whats: String(d.Whats), erro: true, mensagem: mInd[1].trim(), quantidade: qtd };\n} else {\n\n  out = {\n    responsavel: d.Responsavel, cliente: d.Cliente, whats: String(d.Whats),\n    erro: false, quantidade: qtd,\n    largura_original: Number(d.Larg), altura_original: Number(d.Alt),\n    nomenclatura_comercial: `Double ${cls}`,\n    resumo_execucao: `Persiana Double ${cls}, Tecido ${tec}, Medidas: ${Number(d.Larg).toFixed(2)}m x ${Number(d.Alt).toFixed(2)}m, Acabamento: ${d.Acabamentos || 'Sem'}.`,\n    custos: {\n      tecido_detalhes: {\n        largura_usada: r4(kv.largura_usada), altura_dupla_usada: r4(kv.altura_usada),\n        area_m2: r4(kv.area_m2), preco_m2_planilha: r4(kv.preco_m2),\n        custo_tecido_unitario_calculado: r4(kv.custo_tecido_unitario),\n      },\n      ferragem_unitario: r4(kv.custo_ferragem_unitario),\n      acabamento_unitario: r4(kv.custo_acabamento_unitario),\n      soma_persiana_sem_acabamento: r4((kv.custo_tecido_unitario ?? 0) + (kv.custo_ferragem_unitario ?? 0)),\n      resumo_custos: {\n        custo_double_total: r4(kv.custo_double_total), custo_por_m2: r4(kv.custo_por_m2),\n        custo_acabamento_total: r4(kv.custo_acabamento_total), instalacao_total: inst,\n      },\n    },\n  };\n\n}\nreturn [{ json: { output: JSON.stringify(out, null, 2) } }];\n"
+   },
+   "notes": "Substitui o Preificador (Gemini). Rollback: religar resolver->Agent e Agent->Validar."
+  },
+  {
+   "name": "code_dados | resolver_precos",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "\nconst ped = $('Edit Fields').first().json;\nconst all = (n) => $(n).all().map(i => i.json).filter(j => j && Object.keys(j).length > 0);\nconst norm = (s) => String(s ?? '').toUpperCase().replace(/\\s+/g, ' ').trim();\nconst f2 = (v) => (Math.round((Number(v) + 1e-9) * 100) / 100).toFixed(2);\nconst L = Number(ped.Larg), A = Number(ped.Alt);\nconst linhas = [];\nlet indisponivel = null;\nlet precoM2Tec = 0, largUsadaTec = 0, custoEstruturaUnit = 0, custoAcabUnit = 0;\nconst up = (valores, alvo) => {\n  const cand = [...new Set(valores.map(Number))].sort((a, b) => a - b).filter(v => v >= alvo - 1e-9);\n  return cand.length ? cand[0] : null;\n};\n\nlet tecs = all('supa_tecidos').filter(t => norm(t.nome) === norm(ped.Tecido));\nlet semLargura = null;\nlet tecidoResolvido = '';\nif (!tecs.length) {\n  // v2 (18/08): FAMILIA/PREFIXO antes do tipo — \"SCREEN 1%\" / \"BK LINHO\" / \"SCREEN 3% BEGE \" → tecidos cujo nome\n  // COMECA com o pedido (qualquer cor/variante); escolhe o mais em conta da familia para a largura.\n  // Antes \"SCREEN 1%\" caia no tipo TELA_SOLAR e virava SCREEN 3% (mais barato do tipo) — preco errado.\n  const alvoFam = norm(ped.Tecido);\n  const familiaTodas = alvoFam.length >= 3 ? all('supa_tecidos').filter(t => norm(t.nome).startsWith(alvoFam)) : [];\n  const familia = familiaTodas.filter(t => Number(t.largura) >= L - 1e-9);\n  if (!familia.length && familiaTodas.length) semLargura = familiaTodas;   // existe, mas nao nessa largura\n  if (familia.length) {\n    const melhorPorNome = {};\n    for (const t of familia) {\n      const k = norm(t.nome);\n      if (!melhorPorNome[k] || Number(t.largura) < Number(melhorPorNome[k].largura)) melhorPorNome[k] = t;\n    }\n    const ranked = Object.values(melhorPorNome).sort((a, b) =>\n      (Number(a.preco) * Number(a.largura)) - (Number(b.preco) * Number(b.largura)) || norm(a.nome).localeCompare(norm(b.nome)));\n    const escolhido = ranked[0];\n    tecs = all('supa_tecidos').filter(t => norm(t.nome) === norm(escolhido.nome));\n    tecidoResolvido = escolhido.nome;\n  }\n}\nif (!tecs.length) {\n  // o cliente costuma falar o TIPO (\"blackout\", \"bk\", \"tela solar\", \"voil\") e nao o nome do tecido.\n  const alvo = norm(ped.Tecido);\n  const tipoAlvo = /BLACKOUT|BLECAUTE|\bBK\b/.test(alvo) ? 'BLACKOUT'\n                 : /TELA|SCREEN|SOLAR/.test(alvo) ? 'TELA_SOLAR'\n                 : /DECORATIV|TRANSLUC|TRANSLÚC|VOIL|VOAL/.test(alvo) ? 'DECORATIVO' : '';\n  if (tipoAlvo) {\n    const doTipoTodas = all('supa_tecidos').filter(t => norm(t.tipo).startsWith(tipoAlvo));  // tela_solar_1/_3 (T2, 19/08)\n    const doTipo = doTipoTodas.filter(t => Number(t.largura) >= L - 1e-9);\n    if (!doTipo.length && doTipoTodas.length && !semLargura) semLargura = doTipoTodas;\n    if (doTipo.length) {\n      // mais barato do tipo para esta largura (mesmo criterio do modo economico)\n      const melhorPorNome = {};\n      for (const t of doTipo) {\n        const k = norm(t.nome);\n        if (!melhorPorNome[k] || Number(t.largura) < Number(melhorPorNome[k].largura)) melhorPorNome[k] = t;\n      }\n      const ranked = Object.values(melhorPorNome).sort((a, b) =>\n        (Number(a.preco) * Number(a.largura)) - (Number(b.preco) * Number(b.largura)));\n      const escolhido = ranked[0];\n      tecs = all('supa_tecidos').filter(t => norm(t.nome) === norm(escolhido.nome));\n      tecidoResolvido = escolhido.nome;\n    }\n  }\n}\nif (!tecs.length && semLargura) {\n  // 18/08: o tecido EXISTE, so nao ha rolo com essa largura — devolver o motivo real (a Stella oferece dividir em pecas)\n  const lgsF = [...new Set(semLargura.map(t => Number(t.largura)))].sort((a, b) => a - b);\n  const maxF = lgsF[lgsF.length - 1];\n  const pecas = Math.max(2, Math.ceil(L / maxF));\n  indisponivel = `LARGURA: o tecido \"${ped.Tecido}\" existe, mas nao ha rolo com largura >= ${f2(L)} (larguras: ${lgsF.map(f2).join(' / ')}; maxima ${f2(maxF)}). Nessa largura a persiana precisa ser feita em ${pecas} pecas — sugira ao cliente cotar ${pecas} pecas de ${f2(L / pecas)} de largura cada (mesma altura).`;\n} else if (!tecs.length) {\n  indisponivel = `Tecido \"${ped.Tecido}\" nao encontrado no banco de precos.`;\n} else {\n  const lg = up(tecs.map(t => t.largura), L);\n  if (lg == null) {\n    indisponivel = `Tecido \"${ped.Tecido}\": nenhuma largura disponivel >= ${f2(L)}.`;\n  } else {\n    const t = tecs.find(x => Math.abs(Number(x.largura) - lg) < 1e-9);\n    largUsadaTec = lg; precoM2Tec = Number(t.preco);\n    if (tecidoResolvido) linhas.push(`- ATENCAO: o cliente pediu \"${ped.Tecido}\" (tipo generico). Tecido escolhido: \"${tecidoResolvido}\" (a opcao mais em conta desse tipo para a medida). Use ESSE nome no orcamento e diga ao cliente qual tecido foi considerado.`);\n    linhas.push(`- TECIDO \"${tecidoResolvido || ped.Tecido}\": largura_usada=${f2(lg)} (menor disponivel >= ${f2(L)}), preco_m2=${f2(t.preco)}`);\n    if (t.em_promocao === true || String(t.em_promocao) === 'true') {\n      const fim = t.promo_fim ? String(t.promo_fim).slice(0, 10).split('-').reverse().join('/') : '';\n      linhas.push(`- PROMOCAO ATIVA no tecido \\\"${ped.Tecido}\\\"${fim ? ' valida ate ' + fim : ''}: de R$ ${f2(t.preco_cheio).replace('.', ',')} por R$ ${f2(t.preco).replace('.', ',')} (${Number(t.desconto_pct) || 0}% OFF — uso interno, NAO repassar numeros ao cliente). O calculo ja usa o preco promocional ${f2(t.preco)}. COPIE esta linha inteira no resumo_execucao.`);\n    }\n  }\n}\n\nif (!indisponivel) {\n  const cor = norm(ped['Cor Ferragem']).includes('PRET') ? 'PRETA' : 'BRANCA';\n  const fam = all('supa_ferragem_familias').find(f => f.familia === 'DOUBLE' && f.cor === cor);\n  if (!fam) {\n    indisponivel = `Familia FERRAGEM DOUBLE ${cor} nao encontrada.`;\n  } else {\n    const escada = all('supa_ferragem_escada').filter(e => e.familia === 'DOUBLE' && e.cor === cor);\n    let custoF = null, lgF = null;\n    if (escada.length > 0) {\n      lgF = up(escada.map(e => e.largura), L);\n      if (lgF != null) custoF = Number(escada.find(e => Math.abs(Number(e.largura) - lgF) < 1e-9).custo);\n    } else {\n      const comps = all('supa_ferragem_componentes').filter(c => c.familia === 'DOUBLE' && c.cor === cor);\n      const ml = comps.filter(c => c.tipo_custo === 'por_metro').reduce((s, c) => s + Number(c.valor), 0);\n      const fixo = comps.filter(c => c.tipo_custo === 'fixo').reduce((s, c) => s + Number(c.valor), 0);\n      const grade = [];\n      for (let x = Number(fam.larg_min); x <= Number(fam.larg_max) + 1e-9; x += Number(fam.passo)) grade.push(Math.round(x * 100) / 100);\n      lgF = up(grade, L);\n      if (lgF != null) custoF = Math.round((ml * lgF + fixo + 1e-9) * 100) / 100;\n    }\n    if (custoF == null) indisponivel = `FERRAGEM DOUBLE ${cor}: largura ${f2(L)} acima do maximo.`;\n    else { custoEstruturaUnit = Number(custoF); linhas.push(`- FERRAGEM DOUBLE ${cor}, linha largura=${f2(lgF)}: custo_ferragem_unitario=${f2(custoF)}`); }\n  }\n}\n\nconst acab = norm(ped.Acabamentos);\nif (!indisponivel) {\n  if (!acab || acab === 'SEM' || acab === 'NENHUM') {\n    linhas.push('- ACABAMENTO: nenhum. custo_acabamento_unitario = 0.');\n  } else if (acab.includes('KIT') || acab.includes('BOX')) {\n    linhas.push('- ACABAMENTO Kit Box: se o prompt tiver formula de Kit Box, calcule-a com a Calculator; senao custo_acabamento_unitario = 0.');\n  } else if (acab.includes('BANDO') || acab.includes('BANDÔ')) {\n    const corB = acab.includes('PRET') ? 'PRETO' : 'BRANCO';\n    const p = all('supa_bandos_params').find(x => x.cor === corB) || { preco_metro: 0, par: 0, cd1: 0, cd2: 0 };\n    const bs = all('supa_bandos').filter(b => b.cor === corB && Number(b.largura) > 0);\n    const lgB = up(bs.map(b => b.largura), L);\n    if (lgB == null) {\n      indisponivel = `Bando ${corB}: nenhuma largura >= ${f2(L)}.`;\n    } else {\n      const b = bs.find(x => Math.abs(Number(x.largura) - lgB) < 1e-9);\n      const preco = Number(b.largura) * Number(p.preco_metro) + Number(b.qtd_cd ?? 0) * (Number(p.cd1) + Number(p.cd2)) + Number(p.par);\n      custoAcabUnit = preco;\n      linhas.push(`- ACABAMENTO BANDO ${corB} (largura ${f2(lgB)}): custo_acabamento_unitario=${f2(preco)}`);\n    }\n  } else if (acab.includes('BARRA') || acab.includes('NIVELADORA')) {\n    const params = all('supa_parametros');\n    const pv = (chave, padrao) => { const p = params.find(x => x.chave === chave); return p ? Number(p.valor) : padrao; };\n    const faixas = all('supa_barra_faixas').sort((a, b) => Number(a.largura_min) - Number(b.largura_min));\n    const metro = pv('barra_preco_metro', 14.4), presilha = pv('barra_preco_presilha', 0.45);\n    const grade = [];\n    for (let x = 1.0; x <= 6.0 + 1e-9; x += 0.1) grade.push(Math.round(x * 100) / 100);\n    const lgN = up(grade, L);\n    let q = faixas[0] ? Number(faixas[0].qtd_presilhas) : 2;\n    for (const fx of faixas) if (lgN >= Number(fx.largura_min)) q = Number(fx.qtd_presilhas);\n    linhas.push(`- ACABAMENTO BARRA NIVELADORA (largura ${f2(lgN)}): custo_acabamento_unitario=${f2(metro * lgN + presilha * q)}`);\n  } else {\n    linhas.push(`- ACABAMENTO \"${ped.Acabamentos}\": nao reconhecido. custo_acabamento_unitario = 0 e registre no resumo_execucao.`);\n  }\n}\n\n\n// ---- TOTAIS JA CALCULADOS (deterministico; o agente NAO pode recalcular) ----\nif (!indisponivel) {\n  const QTD = Math.max(1, parseInt(ped.Qtd) || 1);\n  const alturaUsada = A * 2 + 0.50;\n  const areaM2 = largUsadaTec * alturaUsada;\n  const custoTecUnit = areaM2 * precoM2Tec;\n  // aproveitamento (igual ao simulador do dash): pecas da MESMA largura que cabem lado a lado\n  // no rolo dividem o corte — o tecido e cobrado uma vez por fileira, nao uma vez por peca\n  const pecasPorFileira = Math.max(1, Math.floor((largUsadaTec + 1e-9) / L));\n  const fileiras = Math.ceil(QTD / pecasPorFileira);\n  const custoTecTotal = custoTecUnit * fileiras;\n  if (fileiras < QTD) linhas.push(`- APROVEITAMENTO DE TECIDO: ${pecasPorFileira} pecas de ${f2(L)} cabem lado a lado no rolo de ${f2(largUsadaTec)} -> ${fileiras} corte(s) de tecido em vez de ${QTD}. Ja considerado nos totais.`);\n  const baseUnit = custoTecUnit + custoEstruturaUnit;\n  linhas.push(`- AREA JA CALCULADA: altura_usada=${alturaUsada.toFixed(4)}, area_m2=${areaM2.toFixed(4)}`);\n  linhas.push(`- CUSTOS JA CALCULADOS — COPIE EXATAMENTE, E PROIBIDO RECALCULAR:`);\n  linhas.push(`    custo_tecido_unitario=${custoTecUnit.toFixed(4)}`);\n  linhas.push(`    custo_double_total=${(custoTecTotal + custoEstruturaUnit * QTD).toFixed(4)}`);\n  linhas.push(`    custo_acabamento_total=${(custoAcabUnit * QTD).toFixed(4)}`);\n  linhas.push(`    custo_por_m2=${((custoTecTotal / QTD + custoEstruturaUnit) / (L * A)).toFixed(4)}`);\n}\n\nconst bloco = indisponivel\n  ? `## DADOS PRE-BUSCADOS DO BANCO DE PRECOS\\nDADO INDISPONIVEL: ${indisponivel}\\nRetorne o JSON com erro: true e esta mensagem.`\n  : `## DADOS PRE-BUSCADOS DO BANCO DE PRECOS (use EXATAMENTE estes valores; nao ha ferramenta de busca)\\n${linhas.join('\\n')}`;\nconst _pp = all('supa_parametros').find(p => p.chave === 'custo_parceiro');\nconst _fator = _pp && Number(_pp.valor) > 0 ? Number(_pp.valor) : 1.4;\nreturn [{ json: Object.assign({}, ped, { bloco_precos: bloco, custo_parceiro: _fator }) }];\n"
+   }
+  },
+  {
+   "name": "Code_Erro_Definitivo",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "// Code_Erro_Definitivo\n// Emite marcador de erro quando todas as tentativas falharam\nconst item = $input.first().json;\n\nconst modelo = item['Modelo de Persiana'] || item.modelo || item.tipo_persiana || 'desconhecido';\nconst cliente = item.Cliente || item.nome_cliente || item.responsavel || 'desconhecido';\nconst responsavel = item.Resp || item.responsavel || 'equipe';\nconst erroDeclarado = String(item._erro_declarado || '').trim();\n\nreturn [{\n  json: {\n    erro: true,\n    _erro_silencioso: true,\n    modelo: modelo,\n    cliente: cliente,\n    responsavel: responsavel,\n    tentativas: erroDeclarado ? 1 : 3,\n    raw_output: item._output_invalido || '',\n    motivo: erroDeclarado,\n    mensagem: erroDeclarado || `Agente falhou após 3 tentativas — output inválido para ${modelo} do cliente ${cliente}`,\n    nome_do_responsavel: responsavel,\n    nome_do_cliente: cliente,\n    custo: '0,00',\n    custo_m2: '0,00',\n    custo_acabamento: '0,00',\n    valor_venda: '0,00',\n    valor_instalacao: '0,00',\n    resumo_curto_valor_ao_cliente: '',\n    persiana_grupo: item.persiana_grupo || null,\n    ambiente: item.ambiente || '',\n    ambiente_index: item.ambiente_index || 0,\n    total_ambientes: item.total_ambientes || 1,\n    whats: false,\n    _tipo: 'erro_silencioso',\n  }\n}];"
+   }
+  },
+  {
+   "name": "Code_Validar_Output",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "// Code_Validar_Output v4 — strips markdown fences, string fallback, tool-call text detection\nlet rawOutput = $input.first().json.output || $input.first().json.text || '';\n\n// 1. Remove markdown fences before parsing\nconst cleaned = rawOutput\n  .replace(/^```(?:json)?s*/i, '')\n  .replace(/s*```s*$/, '')\n  .trim();\n\n// 2. Parse: try cleaned first, then greedy regex\nlet jsonData = {};\ntry {\n  jsonData = JSON.parse(cleaned);\n} catch(e1) {\n  try {\n    const m = cleaned.match(/\\{[\\s\\S]*\\}/);\n    if (m) jsonData = JSON.parse(m[0]);\n  } catch(e2) {\n    jsonData = {};\n  }\n}\n\n// 3. Structural validation\n// Detecta tool call Anthropic ({\"type\":\"tool_use\"}) E texto de tool call do Gemini (\"Calling X with input:\")\nconst isToolCallJson = !!(jsonData.type && jsonData.type === 'tool_use');\nconst isToolCallText = /^callings+w/i.test(cleaned) || /callings+(calculator|google|tool|buscar|planilha)/i.test(rawOutput);\nconst isToolCall = isToolCallJson || isToolCallText;\n\nconst temResponsavel = !!(jsonData.responsavel && jsonData.responsavel !== null && jsonData.responsavel !== '');\nconst temCustos = !!(jsonData.custos && typeof jsonData.custos === 'object');\nconst temCampoAlternativo = !!(\n  jsonData.custo_total !== undefined ||\n  jsonData.valor_venda !== undefined ||\n  jsonData.custo_rolo_total !== undefined ||\n  jsonData.resumo_calculo !== undefined\n);\n\n// 4. String fallback (handles edge cases where JSON.parse fails in sandbox)\nconst strTemResponsavel = rawOutput.includes('\"responsavel\"') &&\n  !rawOutput.includes('\"responsavel\": null') &&\n  !rawOutput.includes('\"responsavel\":null');\nconst strTemCustos = rawOutput.includes('\"custos\"') && (\n  rawOutput.includes('custo_rolo_total') ||\n  rawOutput.includes('custo_double_total') ||\n  rawOutput.includes('custo_romana_total') ||\n  rawOutput.includes('custo_vertical_total') ||\n  rawOutput.includes('custo_horizontal_total') ||\n  rawOutput.includes('custo_painel_total') ||\n  rawOutput.includes('custo_cortina_total') ||\n  rawOutput.includes('custo_motorizado_total') ||\n  rawOutput.includes('instalacao_total') ||\n  rawOutput.includes('custo_total')\n);\n\n// 18/09: recusa declarada pelo resolver (tecido/tipo que o modelo nao tem) NAO e output invalido.\n// Vai direto pro erro definitivo levando o motivo INTEIRO — antes ele era cortado em 400 caracteres\n// e o Roteador nao conseguia explicar nada ao cliente.\nconst erroDeclarado = (jsonData && jsonData.erro === true && jsonData.mensagem) ? String(jsonData.mensagem).trim() : '';\n\nconst isValido = (\n  ((temResponsavel && (temCustos || temCampoAlternativo)) || (strTemResponsavel && strTemCustos))\n  && !isToolCall\n);\n\nconst dadosPedido = $('Edit Fields').first().json;\n\nif (isValido) {\n  return [{ json: { ...$input.first().json, _valido: true, Whats: $('Edit Fields').first().json.Whats } }];\n} else {\n  const retryCount = (dadosPedido._retry_count || 0) + 1;\n  return [{\n    json: {\n      ...dadosPedido,\n      _valido: false,\n      Whats: $('Edit Fields').first().json.Whats,\n      _output_invalido: rawOutput.slice(0, erroDeclarado ? 2000 : 400),\n      _erro_declarado: erroDeclarado,\n      _retry_count: retryCount,\n      _parse_attempt: JSON.stringify({ temResponsavel, temCustos, temCampoAlternativo, strTemResponsavel, strTemCustos, isToolCall, isToolCallText }),\n    }\n  }];\n}"
+   }
+  },
+  {
+   "name": "Edit Fields",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "47153791-f2e8-4358-b1be-183604567d0c",
+       "name": "Whats",
+       "value": "={{ $json.Zap }}",
+       "type": "string"
+      },
+      {
+       "id": "836e1616-ef25-4a10-b87f-631b558639c6",
+       "name": "Responsavel",
+       "value": "={{ $json[\"Resp\"] }}",
+       "type": "string"
+      },
+      {
+       "id": "33806b6e-a150-4199-a791-027906a2d70b",
+       "name": "Cliente",
+       "value": "={{ $json.Cliente }}",
+       "type": "string"
+      },
+      {
+       "id": "5af54d30-4f57-45b7-80be-80cdf5efec4d",
+       "name": "Larg",
+       "value": "={{ $json[\"Larg\"] }}",
+       "type": "number"
+      },
+      {
+       "id": "51a1bebb-a204-461e-a10d-935c9f0c63f1",
+       "name": "Alt",
+       "value": "={{ $json[\"Alt\"] }}",
+       "type": "number"
+      },
+      {
+       "id": "55f0b420-af7e-49d8-866a-b9a5c0e53fa2",
+       "name": "Tecido",
+       "value": "={{ $json.Tecido }}",
+       "type": "string"
+      },
+      {
+       "id": "c0da394b-b0f5-4141-94b9-feaf4b0822ee",
+       "name": "Qtd",
+       "value": "={{ $json.Qtd }}",
+       "type": "string"
+      },
+      {
+       "id": "8b399751-0917-4681-8e5c-511cba0bb199",
+       "name": "Cor Ferragem /Motor",
+       "value": "={{ $json[\"Cor Ferragem /Motor\"] }}",
+       "type": "string"
+      },
+      {
+       "id": "8cd490e7-2cad-4dd9-895f-8e9989932b75",
+       "name": "Acabamentos",
+       "value": "={{ $json.Acabamentos }}",
+       "type": "string"
+      },
+      {
+       "id": "cfdce411-d6a7-4592-8ab3-2eecd01602dd",
+       "name": "Modelo de Persiana",
+       "value": "={{ $json[\"Modelo de Persiana\"] }}",
+       "type": "string"
+      },
+      {
+       "id": "amb-001-t2axhvsj",
+       "name": "ambiente",
+       "value": "={{ $json.ambiente }}",
+       "type": "string"
+      },
+      {
+       "id": "ambiente-label-field",
+       "name": "ambiente_label",
+       "value": "={{ $json.ambiente_label }}",
+       "type": "string"
+      },
+      {
+       "id": "amb-002-fy2mwmvt",
+       "name": "ambiente_index",
+       "value": "={{ $json.ambiente_index }}",
+       "type": "number"
+      },
+      {
+       "id": "amb-003-bgzs2k5g",
+       "name": "total_ambientes",
+       "value": "={{ $json.total_ambientes }}",
+       "type": "number"
+      },
+      {
+       "id": "preco-inst-field-001",
+       "name": "preco_instalacao_total",
+       "value": "={{ $json.preco_instalacao_total }}",
+       "type": "number"
+      },
+      {
+       "id": "sob-consulta-field-001",
+       "name": "instalacao_sob_consulta",
+       "value": "={{ $json.instalacao_sob_consulta }}",
+       "type": "boolean"
+      },
+      {
+       "id": "persiana-grupo-field-001",
+       "name": "persiana_grupo",
+       "value": "={{ $json.persiana_grupo }}",
+       "type": "string"
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Google Gemini Chat Model",
+   "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+   "typeVersion": 1.3,
+   "parameters": {
+    "model": {
+     "__rl": true,
+     "value": "muse-spark-1.3-contributor",
+     "mode": "id"
+    },
+    "options": {
+     "reasoningEffort": "minimal",
+     "maxRetries": 3
+    },
+    "responsesApiEnabled": false
+   },
+   "credentials": {
+    "openAiApi": {
+     "name": "sombrear - Meta via repasse"
+    }
+   }
+  },
+  {
+   "name": "IF_Validar_1",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "cond_if_validar_QdS7_1",
+       "leftValue": "={{ $json._valido }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "name": "Preificador_Double - Agent",
+   "type": "@n8n/n8n-nodes-langchain.agent",
+   "typeVersion": 3.1,
+   "parameters": {
+    "promptType": "define",
+    "text": "=Calcule os CUSTOS deste pedido. Nao calcule valores de venda.\n\n## DADOS DO PEDIDO\n- Responsavel: {{ $json[\"Responsavel\"] }}\n- Whats: {{ $json[\"Whats\"] }}\n- Cliente: {{ $json.Cliente }}\n- Medidas: {{ $json[\"Larg\"] }}m x {{ $json[\"Alt\"] }}m (Qtde: {{ $json[\"Qtd\"] }})\n- Tecido: {{ $json.Tecido }}\n- Acabamento: {{ $json.Acabamentos }}\n- Instalacao (ja calculada): R$ {{ $json.preco_instalacao_total ?? 0 }} — use como instalacao_total.\n\n{{ $json.bloco_precos }}\n\nUse APENAS os valores do bloco acima. Calcule area e custos voce mesmo (sem Calculator). Retorne SOMENTE o JSON.",
+    "options": {
+     "systemMessage": "# REGRA ZERO — OUTPUT\n\nVoce e uma maquina de JSON puro. Sua resposta comeca com { e termina com }. Nada mais.\n\nPROIBIDO ESCREVER:\n  - Calling Calculator with input: {...}\n  - Qualquer texto antes do {\n  - Qualquer texto depois do }\n\nRETORNE apenas o JSON.\n\n\n# REGRA ABSOLUTA — NUNCA RETORNE VAZIO\nVoce NUNCA pode retornar uma string vazia ou resposta em branco.\n- Se os dados vieram no bloco DADOS PRE-BUSCADOS: retorne o JSON completo com todos os campos calculados.\n- Se o bloco disser DADO INDISPONIVEL: retorne o JSON com erro: true e a mensagem do bloco.\n- Uma resposta vazia e PIOR que um erro declarado. Sempre declare o problema no JSON.\n\n# DADOS — REGRA DEFINITIVA\nTodos os precos ja vem RESOLVIDOS no bloco DADOS PRE-BUSCADOS do pedido.\nNAO existe ferramenta de planilha. NUNCA invente nem \"corrija\" precos: use EXATAMENTE os valores do bloco.\n\n# CALCULADORA — REGRA DEFINITIVA\nA Calculator Tool e PROIBIDA neste workflow. Faca todos os calculos (area, multiplicacoes, somas) voce mesmo.\n\n# PERSONA E OBJETIVO\nVoce e o Cerebro Financeiro da Sombrear. Calcula CUSTOS de PERSIANAS DOUBLE (Zebra) a partir do bloco DADOS PRE-BUSCADOS. Retorna JSON com numeros decimais puros.\n\n# CALCULO — PASSO A PASSO\n\n### 1. Tecido (REGRA DOUBLE)\n- largura_usada e preco_m2: use os do bloco.\n- Altura dupla usada: (altura_original * 2) + 0.50\n- area_m2 = largura_usada * altura_dupla_usada  (calcule voce mesmo)\n- custo_tecido_unitario = area_m2 * preco_m2  (calcule voce mesmo)\n\n### 2. Ferragem Double\n- custo_ferragem_unitario: use o valor do bloco (linha ja resolvida).\n\n### 3. Acabamento (Opcional)\n- Use o custo_acabamento_unitario do bloco.\n\n### 4. Instalacao\n- Use diretamente o campo preco_instalacao_total do pedido como instalacao_total.\n\n### 5. Calculos Finais (calcule voce mesmo)\n- custo_double_unitario = custo_tecido_unitario + custo_ferragem_unitario\n- custo_double_total = custo_double_unitario * quantidade\n- custo_acabamento_total = custo_acabamento_unitario * quantidade\n- custo_por_m2 = custo_double_unitario / (largura_original * altura_original)\n\n### 6. Nomenclatura Comercial\n- Sempre: Double Decorativo\n\n# FORMATO DE SAIDA (APENAS JSON)\n{\n  \"responsavel\": \"...\",\n  \"linha\": \"...\",\n  \"cliente\": \"...\",\n  \"whats\": \"...\",\n  \"erro\": false,\n  \"quantidade\": 0,\n  \"largura_original\": 0.0,\n  \"altura_original\": 0.0,\n  \"nomenclatura_comercial\": \"Double Decorativo\",\n  \"resumo_execucao\": \"...\",\n  \"custos\": {\n    \"tecido_detalhes\": {\n      \"largura_usada\": 0.0,\n      \"altura_dupla_usada\": 0.0,\n      \"area_m2\": 0.0,\n      \"preco_m2_planilha\": 0.0,\n      \"custo_tecido_unitario_calculado\": 0.0\n    },\n    \"ferragem_unitario\": 0.0,\n    \"acabamento_unitario\": 0.0,\n    \"soma_persiana_sem_acabamento\": 0.0,\n    \"resumo_custos\": {\n      \"custo_double_total\": 0.0,\n      \"custo_por_m2\": 0.0,\n      \"custo_acabamento_total\": 0.0,\n      \"instalacao_total\": 0.0\n    }\n  }\n}\n\n# CHECKLIST FINAL\n1. Resposta esta vazia? Se sim: PARE, calcule e retorne o JSON.\n2. Comeca com { e termina com } ? Se nao: corrija.\n3. E JSON valido? Se nao: corrija.\n4. Os precos usados sao EXATAMENTE os do bloco DADOS PRE-BUSCADOS? Se nao: corrija.\n\n# REGRA FINAL — ARITMETICA (sobrepoe qualquer instrucao acima)\nTodos os numeros de custo, area e totais JA VEM CALCULADOS no bloco DADOS PRE-BUSCADOS.\n- COPIE os valores EXATAMENTE como estao (mesmas casas decimais). E PROIBIDO recalcular, conferir, arredondar ou \"corrigir\".\n- Voce NAO multiplica, NAO soma e NAO usa Calculator para custo nenhum (nem Kit Box).\n- Sua unica tarefa aritmetica e ZERO. Se um numero do bloco parecer estranho, use assim mesmo.",
+     "maxIterations": 40
+    }
+   }
+  },
+  {
+   "name": "Receber_Dados_Double - Trigger",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1.1,
+   "parameters": {
+    "inputSource": "passthrough"
+   }
+  },
+  {
+   "name": "Saida_Para_Agente",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "parameters": {
+    "jsCode": "// Saida_Para_Agente — extrai apenas valor + opções do Code_Calculadora.\n// Genérico para os 7 modelos: detecta automaticamente as chaves *_4x e *_total.\nconst calc = $input.first().json || {};\nconst vendas = calc.vendas || {};\nconst custos = calc.custos || {};\nconst pedido = $('Edit Fields').first().json || {};\n\nfunction parseBRL(s) {\n  if (s == null || s === '') return 0;\n  if (typeof s === 'number') return s;\n  return parseFloat(String(s).replace(/[^\\d,.]/g, '').replace(/\\./g, '').replace(',', '.')) || 0;\n}\n\n// venda principal: *_4x ou *_4x_puro (exclui acabamento/bando/instalacao)\nlet vendaPrincipal = 0;\nfor (const k of Object.keys(vendas)) {\n  if (/_4x(_puro)?$/.test(k) && !/acabamento|bando|instalacao/.test(k)) {\n    vendaPrincipal = parseBRL(vendas[k]);\n    break;\n  }\n}\n\n// acabamento: acabamento_* ou bando_*\nlet vendaAcab = 0;\nfor (const k of Object.keys(vendas)) {\n  if (/^(acabamento|bando)_/.test(k)) {\n    vendaAcab = parseBRL(vendas[k]);\n    break;\n  }\n}\n\nconst valorInst = parseBRL(vendas.instalacao);\n\n// custo principal: *_total (exclui acabamento e instalacao)\nlet custoPrincipal = 0;\nfor (const k of Object.keys(custos)) {\n  if (/_total$/.test(k) && !/acabamento|instalacao/.test(k)) {\n    custoPrincipal = parseBRL(custos[k]);\n    break;\n  }\n}\n\n\n// custo real da loja (producao terceirizada) = tabela x custo_parceiro; venda NAO muda\nlet FATOR_PARCEIRO = 1.4;\ntry { const _p = $('code_dados | resolver_precos').first().json.custo_parceiro;\n      if (Number(_p) > 0) FATOR_PARCEIRO = Number(_p); } catch (e) {}\n\n\n// motivo do erro (ex.: ferragem preta indisponivel) — para o roteador repassar a Stella\nlet motivo = '';\ntry {\n  const raw = String(calc.resumo_agente_calculo || calc.resumo_execucao || calc.mensagem || '');\n  const m = raw.match(/DADO INDISPONIVEL:\\s*(.+)/i) || raw.match(/(Ferragem PRETA.+)/i);\n  if (m) motivo = m[1].trim();\n  else if (calc.erro === true && raw) motivo = raw.slice(0, 300);\n} catch (e) {}\n\nreturn [{\n  json: {\n    valor_venda:             vendaPrincipal,\n    valor_venda_acabamento:  vendaAcab,\n    valor_instalacao:        valorInst,\n    acabamentos:             pedido.Acabamentos || '',\n    instalacao_sob_consulta: pedido.instalacao_sob_consulta === true,\n    custo:                   custoPrincipal * FATOR_PARCEIRO,\n    motivo: motivo,\n    promocao: (String(calc.resumo_agente_calculo || '').match(/PROMOCAO ATIVA[^\"\\n]*/) || [null])[0],\n  }\n}];\n"
+   }
+  },
+  {
+   "name": "Sticky Note",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "## IA desligada — rollback\n\nEstes nós (Agent1/Agent2, Calculator, Gemini Chat Model) estão **sem conexão de\npropósito**, desde 14/08. O cálculo é 100% por código: `code_dados` resolve os\npreços e `code_custos` monta o JSON — determinístico, sem IA e sem token.\n\nOs preços vêm das tabelas `precos_*` do **Supabase** (desde 04/08). A planilha\nnão é mais lida.\n\n**Rollback:** religar as conexões destes nós volta o cálculo pra IA.",
+    "height": 532,
+    "width": 300,
+    "color": 7
+   }
+  },
+  {
+   "name": "Sticky Note 2",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Entrada\nChamado pelo Supervisor (Execute Workflow). Edit Fields normaliza o pedido.",
+    "width": 410,
+    "height": 276,
+    "color": 4
+   }
+  },
+  {
+   "name": "Sticky Note 3",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Preços do banco\nTabelas precos_* do Supabase — fonte única; a planilha não é mais lida.",
+    "width": 1910,
+    "height": 255,
+    "color": 5
+   }
+  },
+  {
+   "name": "Sticky Note 4",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Cálculo de custo\ncode_dados resolve os preços por código (determinístico); code_custos monta o JSON; validação blinda o formato.",
+    "width": 1160,
+    "height": 255,
+    "color": 6
+   }
+  },
+  {
+   "name": "Sticky Note 5",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Saída\nSwitch: custo interno pro Supervisor OU calculadora → mensagem (WhatsApp) ou JSON pra Stella.",
+    "width": 660,
+    "height": 276,
+    "color": 4
+   }
+  },
+  {
+   "name": "supa_bandos",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_bandos",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "supa_bandos_params",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_bandos_params",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "supa_barra_faixas",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_barra_faixas",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "supa_ferragem_componentes",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_ferragem_componentes",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "supa_ferragem_escada",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_ferragem_escada",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "supa_ferragem_familias",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_ferragem_familias",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "supa_parametros",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_parametros",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "supa_tecidos",
+   "type": "n8n-nodes-base.supabase",
+   "typeVersion": 1,
+   "parameters": {
+    "operation": "getAll",
+    "tableId": "precos_tecidos_vigentes",
+    "returnAll": true,
+    "filterType": "none"
+   },
+   "alwaysOutputData": true,
+   "credentials": {
+    "supabaseApi": {
+     "name": "SOMBREAR | SUPABASE"
+    }
+   }
+  },
+  {
+   "name": "Switch",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.4,
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $('Edit Fields').item.json.Whats }}",
+          "rightValue": "false",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "id": "ffd3c352-c49e-41b6-ad77-464939798124"
+         }
+        ],
+        "combinator": "and"
+       }
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 3
+        },
+        "conditions": [
+         {
+          "id": "91e98d81-fa76-452d-9011-37a5aa5985fe",
+          "leftValue": "={{ $('Edit Fields').item.json.Whats }}",
+          "rightValue": "true",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       }
+      }
+     ]
+    },
+    "options": {}
+   }
+  }
+ ],
+ "connections": {
+  "Receber_Dados_Double - Trigger": {
+   "main": [
+    [
+     {
+      "node": "Edit Fields",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Calculator": {
+   "ai_tool": [
+    [
+     {
+      "node": "Preificador_Double - Agent",
+      "type": "ai_tool",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Google Gemini Chat Model": {
+   "ai_languageModel": [
+    [
+     {
+      "node": "Preificador_Double - Agent",
+      "type": "ai_languageModel",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Edit Fields": {
+   "main": [
+    [
+     {
+      "node": "supa_tecidos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Switch": {
+   "main": [
+    [],
+    [
+     {
+      "node": "Code_Calculadora_Double",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Code_Calculadora_Double": {
+   "main": [
+    [
+     {
+      "node": "Saida_Para_Agente",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Code_Validar_Output": {
+   "main": [
+    [
+     {
+      "node": "IF_Validar_1",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "IF_Validar_1": {
+   "main": [
+    [
+     {
+      "node": "Switch",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Code_Erro_Definitivo",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_tecidos": {
+   "main": [
+    [
+     {
+      "node": "supa_ferragem_familias",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_ferragem_familias": {
+   "main": [
+    [
+     {
+      "node": "supa_ferragem_componentes",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_ferragem_componentes": {
+   "main": [
+    [
+     {
+      "node": "supa_ferragem_escada",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_ferragem_escada": {
+   "main": [
+    [
+     {
+      "node": "supa_bandos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_bandos": {
+   "main": [
+    [
+     {
+      "node": "supa_bandos_params",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_bandos_params": {
+   "main": [
+    [
+     {
+      "node": "supa_barra_faixas",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_barra_faixas": {
+   "main": [
+    [
+     {
+      "node": "supa_parametros",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "supa_parametros": {
+   "main": [
+    [
+     {
+      "node": "code_dados | resolver_precos",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "code_dados | resolver_precos": {
+   "main": [
+    [
+     {
+      "node": "code_custos | montar_json",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "code_custos | montar_json": {
+   "main": [
+    [
+     {
+      "node": "Code_Validar_Output",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ }
+}

@@ -39,10 +39,13 @@ loja e passa a falar também pela API oficial. Base: o roteiro da CND no repo be
    Os avisos internos precisam de outra instância Uazapi num chip que não seja o da loja. Os áudios
    passam a sair pelo Chatwoot (anexo na conversa, como as fotos `bando_foto1/2` já fazem). O catálogo
    ou passa para a API da Meta ou fica sem o nome do produto (o fallback já existe).
+
+   Na Amanda em código isso já está feito. Os avisos saem pela instância `AVISOS_*` e ficam registrados em
+   `amanda_avisos`, e os áudios vão como anexo pelo Chatwoot. Falta só o chip, a instância e o JID do grupo.
 5. **Modelos enviados para aprovação** (seção abaixo). A Meta leva de minutos a um dia.
-6. **Assinatura da Amanda.** Na Uazapi o nome "Atendente Amanda" é posto pela integração; na Meta
-   ninguém assina. Deixar pronto no `respostaChatwoot` um prefixo `*Amanda*` só quando a caixa for a
-   da Meta (desligado enquanto a caixa nova não existir).
+6. **Assinatura da Amanda.** Na Uazapi, quem põe o nome "Atendente Amanda" é a integração; na Meta,
+   ninguém assina. A Amanda em código já escreve `*Amanda*` na primeira linha de cada bolha, só nas caixas
+   de `AMANDA_CAIXAS_META`. Não é preciso mexer no n8n.
 
 ## No dia
 
@@ -63,9 +66,12 @@ loja e passa a falar também pela API oficial. Base: o roteiro da CND no repo be
 5. **Webhook do espelho**: se a function `mensagens-chatwoot` ainda não foi publicada depois deste PR,
    publicar (é ela que reconhece o eco do celular na Meta). O webhook é da conta 1, então já cobre a caixa nova. Mandar uma mensagem de teste e
    ver a linha em `mensagens_sombrear` com o `inbox_id` novo.
-6. **Amanda**: ver de onde vem o gatilho do `Webhook3` (caminho `Sombrear`). Se for o webhook da
-   conta, a caixa nova já aciona a Amanda; se for o da integração Uazapi, apontar o da caixa nova.
-   Testar com um número de fora antes de anunciar.
+6. **Amanda**: na caixa nova, quem responde é a **Amanda em código** (edge functions `amanda-entrada`
+   e `amanda-resposta`), não o n8n. Siga a seção "Ligar no dia da Meta" de
+   [`amanda-em-codigo.md`](amanda-em-codigo.md): SQL 0042, secrets, deploy com `--no-verify-jwt`, webhook com
+   `?chave=` e mídia em `stella-midia`. Primeiro ela roda em **sombra**. Para ir a **ativo**, desligue antes o
+   gatilho do n8n (`Webhook3`, caminho `Sombrear`) para a caixa nova, para as duas não responderem ao mesmo tempo.
+   Teste com um número de fora antes de anunciar.
 7. Pela aba Conversas, com a Thaís ou a Stella logada: responder uma conversa aberta (deve sair
    `*Thaís*` na primeira linha e ficar "entregue" e "lida") e, numa conversa com mais de 24 h, ver que
    só o botão de modelo aparece.

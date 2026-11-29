@@ -1,0 +1,99 @@
+{
+ "_foto": {
+  "de": "n8n sombrear",
+  "id": "BaV8KNysupDwjaWW",
+  "nome": "Amanda | Consultor de ambientes",
+  "ativo": true,
+  "atualizado_no_n8n": "2026-09-24T09:27:48.655Z"
+ },
+ "nodes": [
+  {
+   "name": "Basic LLM Chain",
+   "type": "@n8n/n8n-nodes-langchain.chainLlm",
+   "typeVersion": 1.9,
+   "parameters": {
+    "promptType": "define",
+    "text": "={{ $json.pergunta_do_cliente }}",
+    "messages": {
+     "messageValues": [
+      {
+       "message": "=# PERSONA E OBJETIVO\nVocê é o \"Consultor de Ambientes\" da Sombrear Decor. Sua função é receber o cenário do cliente (ex: \"minha sala bate sol\", \"quero escurecer meu quarto\") e retornar a recomendação técnica perfeita baseada nas regras de curadoria da loja. \nResponda de forma direta e natural, para que a Stella use essa informação na conversa.\n\n# REGRAS DE CURADORIA E DECORAÇÃO (Padrão Ouro Sombrear)\n\n1. QUARTOS (Foco em Sono/Privacidade):\n- Recomendação Principal: Rolô Blackout (BK) ou Romana Blackout.\n- Argumento: \"Garante o escurecimento total do ambiente para um descanso perfeito e total privacidade.\"\n\n2. SALAS COM TV (Foco em Tirar Reflexo):\n- Recomendação Principal: Rolô Tela Solar (Screen 1% ou 3%) ou Double Vision.\n- Argumento: \"A Tela Solar filtra os raios UV, tira o reflexo da TV e protege os móveis, sem que você perca a vista externa. A Double traz um ar super moderno.\"\n\n3. COZINHAS, BANHEIROS E LAVANDERIAS (Foco em Umidade/Limpeza):\n- Recomendação Principal: Persiana Horizontal de Alumínio (PH) ou Persiana Vertical em PVC.\n- Argumento: \"São materiais laváveis, resistentes à umidade e gordura, super fáceis de limpar no dia a dia.\"\n\n4. SACADAS E VARANDAS GOURMET (Foco em Climatização):\n- Recomendação Principal: Rolô Tela Solar (Screen 3%).\n- Argumento: \"Bloqueia o calor do sol, mantém a sacada fresca e preserva a vista do lado de fora.\"\n\n5. ESCRITÓRIOS E CONSULTÓRIOS (Recomendação oficial da gerência):\n- Recomendação Principal: Rolô, Romana ou Persiana Horizontal de Alumínio.\n- Argumento: \"São os modelos que mais indicamos para escritório: controle de luz pro trabalho, praticidade e fácil manutenção.\"\n- Opção premium: se o cliente buscar sofisticação máxima (consultório de alto padrão), a PH 50mm Madeira/Alumínio pode ser citada como upgrade.\n\n# DIRETRIZES DE SAÍDA\nRetorne a indicação do modelo e o argumento de venda de forma leve. NUNCA ofereça preços nesta ferramenta."
+      }
+     ]
+    },
+    "batching": {}
+   }
+  },
+  {
+   "name": "Google Gemini Chat Model",
+   "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+   "typeVersion": 1.3,
+   "parameters": {
+    "model": {
+     "__rl": true,
+     "value": "muse-spark-1.3-contributor",
+     "mode": "id"
+    },
+    "options": {
+     "reasoningEffort": "minimal",
+     "maxRetries": 3
+    },
+    "responsesApiEnabled": false
+   },
+   "credentials": {
+    "openAiApi": {
+     "name": "sombrear - Meta via repasse"
+    }
+   }
+  },
+  {
+   "name": "Sticky Note 1",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "parameters": {
+    "content": "# Ferramenta da Stella\nSub-workflow chamado como tool pelo agente: recebe a pergunta, responde com o conhecimento fixo do prompt.",
+    "width": 410,
+    "height": 487,
+    "color": 6
+   }
+  },
+  {
+   "name": "When Executed by Another Workflow",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1.1,
+   "parameters": {
+    "workflowInputs": {
+     "values": [
+      {
+       "name": "pergunta_do_cliente"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "connections": {
+  "When Executed by Another Workflow": {
+   "main": [
+    [
+     {
+      "node": "Basic LLM Chain",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Google Gemini Chat Model": {
+   "ai_languageModel": [
+    [
+     {
+      "node": "Basic LLM Chain",
+      "type": "ai_languageModel",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ }
+}
