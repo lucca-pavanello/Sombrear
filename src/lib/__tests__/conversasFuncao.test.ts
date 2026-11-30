@@ -4,8 +4,9 @@
  * mensagem que não vai sair não deixa rastro errado.
  */
 import { describe, expect, it } from 'vitest'
-import { type Caixa, encerrar, enviar, ia, modelos, type Deps, type Quem } from '../../../supabase/functions/conversas/acoes'
-import { comIA, etiquetasDaResposta, lerPedido, recusaDoArquivo, TETO_ENVIO } from '../../../supabase/functions/conversas/pedido'
+import { apagarEtiqueta, type Caixa, encerrar, enviar, etiquetar, ia, modelos, type Deps, type Quem } from '../../../supabase/functions/conversas/acoes'
+import { comIA, ETIQUETAS_DA_AMANDA, etiquetasDaResposta, lerPedido, recusaDoArquivo, TETO_ENVIO } from '../../../supabase/functions/conversas/pedido'
+import { DA_AMANDA } from '@/lib/conversas/etiquetas'
 import type { EstadoConversa, LinhaMensagem } from '../../../supabase/functions/mensagens-chatwoot/mapear'
 
 let QUEM: Quem = { id: 'user-1', nome: 'Thais', remetente: null }
@@ -18,7 +19,10 @@ function chatwootFalso(o: {
   /** o `can_reply` do Chatwoot (janela de 24 h da Meta) */
   podeResponder?: boolean
   templates?: unknown[]
+  /** o que conversas_estado diz ter a etiqueta (apagar) */
+  comEtiqueta?: number[]
 } = {}) {
+  const catalogoApagado: string[] = []
   const chamadas: string[] = []
   let etiquetas = [...(o.etiquetas ?? [])]
   let status = o.status ?? 'open'
@@ -49,6 +53,8 @@ function chatwootFalso(o: {
     espelharEstado: async (e) => { estados.push(e) },
     enviarFormulario: async (caminho, form) => { formularios.push(form); return responder('POST', caminho, { content: form.get('content') }) },
     caixas: async () => new Map(o.caixas ?? [[5, { canal: 'uazapi', ativa: true }]]),
+    conversasComEtiqueta: async () => o.comEtiqueta ?? [],
+    tirarDoCatalogo: async (nome) => { catalogoApagado.push(nome) },
   }
   // o token pessoal de quem manda: as mesmas respostas, mas a chamada fica marcada como dela
   const envio = {
@@ -56,7 +62,7 @@ function chatwootFalso(o: {
     enviarFormulario: async (caminho: string, form: FormData) => { formularios.push(form); return responder('POST', caminho, { content: form.get('content') }, true) },
   }
   QUEM = { id: 'user-1', nome: 'Thais', remetente: { assinatura: 'Thaís', envio } }
-  return { deps, chamadas, mensagens, estados, formularios, corpos, porAtendente, etiquetas: () => etiquetas, status: () => status }
+  return { deps, chamadas, mensagens, estados, formularios, corpos, porAtendente, catalogoApagado, etiquetas: () => etiquetas, status: () => status }
 }
 
 const pedidoEnviar = { acao: 'enviar' as const, conversa_id: 356, texto: 'Bom dia!', voz: false }
@@ -351,5 +357,56 @@ describe('o nome que o cliente vê', () => {
     const cw = chatwootFalso({ inbox: 9, caixas: META, templates: [MODELO_OK] })
     await enviar(cw.deps, QUEM, { acao: 'enviar_modelo', conversa_id: 356, nome: 'retomar_orcamento', idioma: 'pt_BR', parametros: ['Ana', 'rolô'] }, null)
     expect(cw.corpos[0].content.startsWith('*')).toBe(false)
+  })
+})
+
+describe('etiquetas da equipe', () => {
+  it('lerPedido: pôr, tirar e apagar; a humano e as da Amanda são recusadas', () => {
+    expect(lerPedido({ acao: 'etiquetas', conversa_id: 356, nome: 'falta-pagar', por: true }, false)).toEqual({ acao: 'etiquetas', conversa_id: 356, nome: 'falta-pagar', por: true })
+    expect(lerPedido({ acao: 'etiquetas', conversa_id: 356, nome: 'falta-pagar', por: 'false' }, false)).toMatchObject({ por: false })
+    expect(lerPedido({ acao: 'apagar_etiqueta', nome: 'ligacao' }, false)).toEqual({ acao: 'apagar_etiqueta', nome: 'ligacao' })
+    expect(lerPedido({ acao: 'etiquetas', conversa_id: 356, nome: 'humano', por: true }, false)).toMatch(/botão da IA/)
+    expect(lerPedido({ acao: 'etiquetas', conversa_id: 356, nome: 'quer-fechar', por: false }, false)).toMatch(/Amanda/)
+    expect(lerPedido({ acao: 'apagar_etiqueta', nome: 'lead-quente' }, false)).toMatch(/Amanda/)
+    expect(lerPedido({ acao: 'etiquetas', conversa_id: 356, nome: 'Falta Pagar', por: true }, false)).toMatch(/inválido/)
+    expect(lerPedido({ acao: 'etiquetas', conversa_id: 356, nome: 'ligacao' }, false)).toMatch(/pôr ou tirar/)
+  })
+
+  it('a lista da Amanda é a mesma na tela e na function', () => {
+    expect([...DA_AMANDA].sort()).toEqual([...ETIQUETAS_DA_AMANDA].sort())
+  })
+
+  it('põe sem mexer na humano nem nas da Amanda, e espelha', async () => {
+    const c = chatwootFalso({ etiquetas: ['humano', 'lead-quente'] })
+    const r = await etiquetar(c.deps, { acao: 'etiquetas', conversa_id: 356, nome: 'falta-pagar', por: true })
+    expect(r.corpo).toMatchObject({ ok: true, etiquetas: ['humano', 'lead-quente', 'falta-pagar'] })
+    expect(c.estados[c.estados.length - 1]).toEqual({ conversa_id: 356, status: 'open', etiquetas: ['humano', 'lead-quente', 'falta-pagar'] })
+  })
+
+  it('tira só a pedida; se já está como pedido, não grava', async () => {
+    const c = chatwootFalso({ etiquetas: ['humano', 'falta-pagar', 'ligacao'] })
+    expect((await etiquetar(c.deps, { acao: 'etiquetas', conversa_id: 356, nome: 'falta-pagar', por: false })).corpo).toMatchObject({ etiquetas: ['humano', 'ligacao'] })
+    const antes = c.chamadas.filter(x => x.startsWith('POST')).length
+    await etiquetar(c.deps, { acao: 'etiquetas', conversa_id: 356, nome: 'falta-pagar', por: false })
+    expect(c.chamadas.filter(x => x.startsWith('POST')).length).toBe(antes)
+  })
+
+  it('conversa de fora da loja e Chatwoot fora do ar viram frase', async () => {
+    expect(await etiquetar(chatwootFalso({ inbox: 9 }).deps, { acao: 'etiquetas', conversa_id: 356, nome: 'ligacao', por: true })).toMatchObject({ status: 404 })
+    const c = chatwootFalso({ falhar: (m, p) => m === 'POST' && p.endsWith('/labels') })
+    expect(await etiquetar(c.deps, { acao: 'etiquetas', conversa_id: 356, nome: 'ligacao', por: true })).toMatchObject({ status: 502, corpo: { codigo: 'etiquetas' } })
+  })
+
+  it('apagar tira das conversas e depois do catálogo', async () => {
+    const c = chatwootFalso({ etiquetas: ['ligacao', 'humano'], comEtiqueta: [356] })
+    expect((await apagarEtiqueta(c.deps, { acao: 'apagar_etiqueta', nome: 'ligacao' })).corpo).toEqual({ ok: true, conversas: 1 })
+    expect(c.etiquetas()).toEqual(['humano'])
+    expect(c.catalogoApagado).toEqual(['ligacao'])
+  })
+
+  it('apagar com falha no Chatwoot deixa o catálogo', async () => {
+    const c = chatwootFalso({ etiquetas: ['ligacao'], comEtiqueta: [356], falhar: (m, p) => m === 'POST' && p.endsWith('/labels') })
+    expect(await apagarEtiqueta(c.deps, { acao: 'apagar_etiqueta', nome: 'ligacao' })).toMatchObject({ status: 502 })
+    expect(c.catalogoApagado).toEqual([])
   })
 })

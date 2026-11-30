@@ -50,6 +50,8 @@ export type Conversa = {
   janela_meta: boolean
   /** false = caixa só de leitura */
   pode_enviar: boolean
+  /** as etiquetas do Chatwoot na conversa (0043), `humano` inclusa; vazio sem a coluna */
+  etiquetas: string[]
 }
 
 // ── filtros ──────────────────────────────────────────────────────────────────
@@ -212,7 +214,7 @@ export function conversasDasMensagens(mensagens: Mensagem[], leads: LeadDaLista[
         ultimo_conteudo: m.excluida ? null : (m.conteudo ?? '').slice(0, 160) || null,
         ultimo_anexo_tipo: m.anexos?.[0]?.tipo ?? null,
         ultima_recebida_em: null, total_mensagens: 0, status: 'open', ia_pausada: false, nao_lida: false,
-        canal: null, janela_meta: false, pode_enviar: true,
+        canal: null, janela_meta: false, pode_enviar: true, etiquetas: [],
       }
       porConversa.set(m.conversa_id, c)
     }

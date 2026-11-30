@@ -9,6 +9,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 const MIGRATION = readFileSync(
   path.resolve(__dirname, '../../../supabase/migrations/0039_conversas.sql'), 'utf8')
+const ETIQUETAS = readFileSync(
+  path.resolve(__dirname, '../../../supabase/migrations/0043_conversas_etiquetas.sql'), 'utf8')
 const MENSAGENS = readFileSync(
   path.resolve(__dirname, '../../../supabase/migrations/0023_mensagens_sombrear.sql'), 'utf8')
 
@@ -146,5 +148,44 @@ describe('conversas_lidas: cada um só mexe na sua', () => {
 
   it('o estado da conversa é só leitura para o navegador', async () => {
     await expect(como(ANA, `insert into public.conversas_estado (conversa_id) values (100)`)).rejects.toThrow()
+  })
+})
+
+describe('migration 0043: etiquetas', () => {
+  // roda dentro da transação do teste: os outros blocos continuam vendo só a 0039
+  beforeEach(async () => {
+    await db.exec(ETIQUETAS)
+    await db.exec('grant select, insert, update on public.etiquetas_conversas to authenticated')
+  })
+
+  it('a lista traz as etiquetas da conversa; sem estado gravado, vem vazia', async () => {
+    await db.exec(`insert into public.conversas_estado (conversa_id, etiquetas) values (100, '{humano,falta-pagar}')`)
+    const r = await como<{ conversa_id: number; etiquetas: string[]; ia_pausada: boolean }>(ANA, 'select conversa_id, etiquetas, ia_pausada from public.conversas_sombrear order by conversa_id')
+    expect(r).toEqual([
+      { conversa_id: 100, etiquetas: ['humano', 'falta-pagar'], ia_pausada: true },
+      { conversa_id: 200, etiquetas: [], ia_pausada: false },
+    ])
+  })
+
+  it('o catálogo nasce com as da Amanda e as da equipe; rodar de novo não duplica', async () => {
+    await db.exec(ETIQUETAS)
+    const r = await db.query<{ nome: string; rotulo: string }>(`select nome, rotulo from public.etiquetas_conversas where nome in ('quer-fechar', 'orcamento-enviado', 'ligacao') order by nome`)
+    expect(r.rows).toEqual([{ nome: 'ligacao', rotulo: 'Ligação' }, { nome: 'orcamento-enviado', rotulo: 'Orçamento enviado' }, { nome: 'quer-fechar', rotulo: 'Quer fechar' }])
+  })
+
+  it('aprovado cria e pinta; nome fora do padrão e cor inventada são recusados; pendente nem vê', async () => {
+    await como(ANA, `insert into public.etiquetas_conversas (nome, rotulo, cor) values ('cliente-vip', 'Cliente VIP', 'violeta')`)
+    await como(BIA, `update public.etiquetas_conversas set cor = 'verde' where nome = 'cliente-vip'`)
+    expect((await como<{ cor: string }>(ANA, `select cor from public.etiquetas_conversas where nome = 'cliente-vip'`))[0].cor).toBe('verde')
+    await expect(como(ANA, `insert into public.etiquetas_conversas (nome, rotulo) values ('Cliente VIP', 'x')`)).rejects.toThrow()
+    await expect(como(ANA, `update public.etiquetas_conversas set cor = 'dourado' where nome = 'cliente-vip'`)).rejects.toThrow()
+    expect(await como(PENDENTE, 'select * from public.etiquetas_conversas')).toEqual([])
+    await expect(como(PENDENTE, `insert into public.etiquetas_conversas (nome, rotulo) values ('x', 'x')`)).rejects.toThrow()
+  })
+
+  it('apagar pelo navegador não passa (só a function, com service role)', async () => {
+    await db.exec('grant delete on public.etiquetas_conversas to authenticated')
+    await como(ANA, `delete from public.etiquetas_conversas where nome = 'ligacao'`)
+    expect((await db.query(`select 1 from public.etiquetas_conversas where nome = 'ligacao'`)).rows).toHaveLength(1)
   })
 })

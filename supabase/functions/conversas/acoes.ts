@@ -48,6 +48,10 @@ export type Deps = {
   espelharEstado: (estado: EstadoConversa) => Promise<void>
   /** as caixas que a aba atende, por id da caixa no Chatwoot (caixas_whatsapp) */
   caixas: () => Promise<Map<number, Caixa>>
+  /** as conversas que o espelho diz ter a etiqueta (conversas_estado), abertas ou encerradas */
+  conversasComEtiqueta: (nome: string) => Promise<number[]>
+  /** apaga a linha do catálogo (etiquetas_conversas) */
+  tirarDoCatalogo: (nome: string) => Promise<void>
 }
 
 export type Resultado = { status: number; corpo: Record<string, unknown> }
@@ -121,6 +125,25 @@ async function mudarStatus(d: Deps, conversa: number, status: 'open' | 'resolved
   } catch (e) {
     avisar(`status ${status}`, e)
     return false
+  }
+}
+
+/**
+ * Põe ou tira UMA etiqueta da equipe, lendo e regravando a lista inteira (o POST .../labels
+ * substitui tudo): a `humano` e as da Amanda passam intactas. Confere o que o Chatwoot gravou.
+ */
+async function mudarEtiqueta(d: Deps, conversa: number, nome: string, por: boolean): Promise<string[] | null> {
+  try {
+    const hoje = etiquetasDaResposta(await d.pedir('GET', `/conversations/${conversa}/labels`))
+    if (!hoje) return null
+    if (hoje.includes(nome) === por) return hoje
+    const lista = por ? [...hoje, nome] : hoje.filter(e => e !== nome)
+    const gravada = etiquetasDaResposta(await d.pedir('POST', `/conversations/${conversa}/labels`, { labels: lista }))
+    if (!gravada || gravada.includes(nome) !== por) return null
+    return gravada
+  } catch (e) {
+    avisar(`etiqueta ${nome}`, e)
+    return null
   }
 }
 
@@ -247,4 +270,42 @@ export async function encerrar(d: Deps, quem: Quem, p: Extract<Pedido, { acao: '
   await estado(d, { conversa_id: conversa.id, status: 'resolved', etiquetas })
   console.log(`[conversas] conversa ${conversa.id}: encerrada por ${quem.id}`)
   return certo({ etiquetas })
+}
+
+/** põe ou tira uma etiqueta da conversa (a tela manda uma por vez, como o WhatsApp Business) */
+export async function etiquetar(d: Deps, p: Extract<Pedido, { acao: 'etiquetas' }>): Promise<Resultado> {
+  const conversa = await conversaDaLoja(d, p.conversa_id)
+  if (!conversa) return falha(404, 'Não achei essa conversa.', 'conversa')
+  const etiquetas = await mudarEtiqueta(d, conversa.id, p.nome, p.por)
+  if (!etiquetas) return falha(502, p.por ? 'Não consegui pôr a etiqueta agora. Tente de novo.' : 'Não consegui tirar a etiqueta agora. Tente de novo.', 'etiquetas')
+  await estado(d, { conversa_id: conversa.id, status: conversa.status, etiquetas })
+  return certo({ etiquetas })
+}
+
+/**
+ * Apagar a etiqueta: sai de cada conversa que tem (pelo espelho) e, só se todas deram certo, do
+ * catálogo. Se alguma falhar, o catálogo fica e a pessoa tenta de novo (as que saíram não voltam).
+ */
+export async function apagarEtiqueta(d: Deps, p: Extract<Pedido, { acao: 'apagar_etiqueta' }>): Promise<Resultado> {
+  const ids = await d.conversasComEtiqueta(p.nome)
+  let falharam = 0
+  for (const id of ids) {
+    const conversa = await conversaDaLoja(d, id)
+    // conversa que não é mais da loja (ou sumiu do Chatwoot): fica como está
+    if (!conversa) continue
+    const etiquetas = await mudarEtiqueta(d, conversa.id, p.nome, false)
+    if (!etiquetas) { falharam++; continue }
+    await estado(d, { conversa_id: conversa.id, status: conversa.status, etiquetas })
+  }
+  if (falharam) {
+    return falha(502, `Não consegui tirar a etiqueta de ${falharam} ${falharam === 1 ? 'conversa' : 'conversas'}. Tente apagar de novo.`, 'etiquetas')
+  }
+  try {
+    await d.tirarDoCatalogo(p.nome)
+  } catch (e) {
+    avisar('catálogo de etiquetas', e)
+    return falha(502, 'A etiqueta saiu das conversas, mas não do catálogo. Tente de novo.', 'catalogo')
+  }
+  console.log(`[conversas] etiqueta ${p.nome} apagada de ${ids.length} conversas`)
+  return certo({ conversas: ids.length })
 }
