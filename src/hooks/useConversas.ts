@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { lerTudo } from '@/lib/lerTudo'
 import { conversasDasMensagens, type Conversa, type Mensagem } from '@/lib/conversas/lista'
 import type { ModeloConversa } from '@/lib/conversas/modelos'
+import { trocarEtiqueta, type Etiqueta } from '@/lib/conversas/etiquetas'
 import { destravarSom, minhaVez, somLigado, tocarAviso } from '@/lib/conversas/som'
 
 /**
@@ -61,9 +62,9 @@ export function useConversas({ enabled = true }: { enabled?: boolean } = {}) {
           .order('ultima_mensagem_em', { ascending: false })
           .order('conversa_id')
           .range(de, ate))
-        // view de antes da API Oficial não traz estas colunas: caixa da Uazapi, que envia e nunca fecha
+        // view de antes da API Oficial (e da 0043) não traz estas colunas: caixa da Uazapi, que envia e nunca fecha, sem etiquetas
         return {
-          conversas: conversas.map(c => ({ ...c, canal: c.canal ?? null, janela_meta: c.janela_meta ?? false, pode_enviar: c.pode_enviar ?? true })),
+          conversas: conversas.map(c => ({ ...c, canal: c.canal ?? null, janela_meta: c.janela_meta ?? false, pode_enviar: c.pode_enviar ?? true, etiquetas: c.etiquetas ?? [] })),
           provisoria: false,
         }
       } catch (e) {
@@ -257,5 +258,71 @@ export function useMarcarLeitura(userId: string | undefined) {
       })
     },
     onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_LISTA }),
+  })
+}
+
+// ── etiquetas (0043): o catálogo é do navegador; pôr, tirar e apagar passam pela function ──
+
+const CHAVE_ETIQUETAS = ['conversas-etiquetas'] as const
+
+/** o catálogo (nome bonito e cor); vazio enquanto o banco não tem a 0043 */
+export function useEtiquetas({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: CHAVE_ETIQUETAS,
+    enabled,
+    queryFn: async (): Promise<Etiqueta[]> => {
+      const { data, error } = await supabase.from('etiquetas_conversas').select('nome, rotulo, cor').order('rotulo')
+      if (error) { if (viewAusente(error)) return []; throw error }
+      return (data ?? []) as Etiqueta[]
+    },
+    retry: 1,
+    refetchOnWindowFocus: false,
+    staleTime: 60_000,
+  })
+}
+
+/** cria (ou muda rótulo e cor de) uma etiqueta do catálogo */
+export function useSalvarEtiqueta() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (e: Etiqueta) => {
+      const { error } = await supabase.from('etiquetas_conversas').upsert(e, { onConflict: 'nome' })
+      if (error) throw new Error(error.code === '42501' ? 'Seu acesso não deixa mexer nas etiquetas.' : 'Não consegui salvar a etiqueta. Tente de novo.')
+    },
+    onMutate: (e) => {
+      qc.setQueryData<Etiqueta[]>(CHAVE_ETIQUETAS, antes => antes && [...antes.filter(x => x.nome !== e.nome), e])
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_ETIQUETAS }),
+  })
+}
+
+/** põe ou tira uma etiqueta da conversa; a lista muda na hora e volta se o Chatwoot recusar */
+export function useEtiquetar() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ conversaId, nome, por }: { conversaId: number; nome: string; por: boolean }) =>
+      chamar<{ etiquetas: string[] }>({ acao: 'etiquetas', conversa_id: conversaId, nome, por }),
+    onMutate: async ({ conversaId, nome, por }) => {
+      await qc.cancelQueries({ queryKey: CHAVE_LISTA })
+      const antes = qc.getQueryData<ListaConversas>(CHAVE_LISTA)
+      qc.setQueryData<ListaConversas>(CHAVE_LISTA, l => l && {
+        ...l, conversas: l.conversas.map(c => c.conversa_id === conversaId ? { ...c, etiquetas: trocarEtiqueta(c.etiquetas, nome, por) } : c),
+      })
+      return { antes }
+    },
+    onError: (_e, _v, ctx) => { if (ctx?.antes) qc.setQueryData(CHAVE_LISTA, ctx.antes) },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_LISTA }),
+  })
+}
+
+/** tira a etiqueta de todas as conversas e do catálogo */
+export function useApagarEtiqueta() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (nome: string) => chamar<{ conversas: number }>({ acao: 'apagar_etiqueta', nome }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: CHAVE_ETIQUETAS })
+      qc.invalidateQueries({ queryKey: CHAVE_LISTA })
+    },
   })
 }

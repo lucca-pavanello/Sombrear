@@ -11,6 +11,8 @@
  *  · encerrar  { conversa_id }                                 → { ok, etiquetas } | { ok, ja_encerrada }
  *  · modelos   { conversa_id }                                 → { ok, modelos, janela_fechada } (vazio fora da Meta)
  *  · enviar_modelo { conversa_id, nome, idioma, parametros }   → { ok, mensagem_id, etiquetas } (só caixa Meta)
+ *  · etiquetas { conversa_id, nome, por }                      → { ok, etiquetas } (põe ou tira uma etiqueta da equipe)
+ *  · apagar_etiqueta { nome }                                  → { ok, conversas } (tira de todas e do catálogo)
  * Erro: { ok: false, erro: <frase pra tela>, codigo }.
  *
  * Segurança: o JWT é conferido no auth.getUser; quem chama tem de estar aprovado e ter
@@ -34,7 +36,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { preflight, resposta } from '../_shared/resposta.ts'
 import { ADMIN_EMAIL } from '../../../src/lib/constants.ts'
 import type { Pedir } from '../registrar-ligacao/chatwoot.ts'
-import { type Caixa, encerrar, enviar, type Envio, ia, modelos, type Deps, type Quem } from './acoes.ts'
+import { apagarEtiqueta, type Caixa, encerrar, enviar, type Envio, etiquetar, ia, modelos, type Deps, type Quem } from './acoes.ts'
 import { lerPedido, recusaDoArquivo } from './pedido.ts'
 
 const CONTA = 1
@@ -95,6 +97,15 @@ const deps: Deps = {
     const { data, error } = await db.from('caixas_whatsapp').select('inbox_id, canal, ativa')
     if (error) throw new Error(`caixas_whatsapp: ${error.message}`)
     return new Map((data ?? []).map(c => [Number(c.inbox_id), { canal: c.canal, ativa: c.ativa === true } as Caixa]))
+  },
+  async conversasComEtiqueta(nome) {
+    const { data, error } = await db.from('conversas_estado').select('conversa_id').contains('etiquetas', [nome])
+    if (error) throw new Error(`conversas_estado: ${error.message}`)
+    return (data ?? []).map(c => Number(c.conversa_id))
+  },
+  async tirarDoCatalogo(nome) {
+    const { error } = await db.from('etiquetas_conversas').delete().eq('nome', nome)
+    if (error) throw new Error(error.message)
   },
 }
 
@@ -158,6 +169,8 @@ Deno.serve(async (req) => {
     const r = p.acao === 'enviar' || p.acao === 'enviar_modelo' ? await enviar(deps, quem, p, arquivo)
       : p.acao === 'ia' ? await ia(deps, p)
       : p.acao === 'modelos' ? await modelos(deps, p)
+      : p.acao === 'etiquetas' ? await etiquetar(deps, p)
+      : p.acao === 'apagar_etiqueta' ? await apagarEtiqueta(deps, p)
       : await encerrar(deps, quem, p)
     return resposta(r.status, r.corpo)
   } catch (e) {

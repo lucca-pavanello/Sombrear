@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/primitives'
@@ -17,10 +17,10 @@ export function Iniciais({ nome, className }: { nome: string; className?: string
 }
 
 /** Botão só de ícone, com o rótulo no title e no leitor de tela. */
-export function BotaoIcone({ rotulo, ativo, className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { rotulo: string; ativo?: boolean }) {
+export function BotaoIcone({ rotulo, ativo, className, children, ref, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { rotulo: string; ativo?: boolean; ref?: Ref<HTMLButtonElement> }) {
   return (
     <button
-      type="button" title={rotulo} aria-label={rotulo}
+      ref={ref} type="button" title={rotulo} aria-label={rotulo}
       className={cn(
         'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50',

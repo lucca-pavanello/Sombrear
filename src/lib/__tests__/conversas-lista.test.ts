@@ -8,7 +8,7 @@ const conversa = (o: Partial<Conversa> = {}): Conversa => ({
   conversa_id: 1, inbox_id: 5, telefone: '+5517999990000', lead_id: null, nome: 'Juliana Prado',
   ultima_mensagem_em: '2026-11-20T15:00:00Z', ultimo_autor: 'cliente', ultimo_conteudo: 'oi', ultimo_anexo_tipo: null,
   ultima_recebida_em: '2026-11-20T15:00:00Z', total_mensagens: 1, status: 'open', ia_pausada: false, nao_lida: false,
-  canal: 'uazapi', janela_meta: false, pode_enviar: true, ...o,
+  canal: 'uazapi', janela_meta: false, pode_enviar: true, etiquetas: [], ...o,
 })
 
 const msg = (o: Partial<Mensagem> = {}): Mensagem => ({

@@ -56,6 +56,26 @@ export type Pedido =
   | { acao: 'enviar_modelo'; conversa_id: number; nome: string; idioma: string | null; parametros: string[] }
   /** a lista de modelos aprovados da caixa da conversa (vazia fora da Meta) */
   | { acao: 'modelos'; conversa_id: number }
+  /** põe (por) ou tira uma etiqueta da conversa, como no WhatsApp Business */
+  | { acao: 'etiquetas'; conversa_id: number; nome: string; por: boolean }
+  /** tira a etiqueta de todas as conversas e do catálogo */
+  | { acao: 'apagar_etiqueta'; nome: string }
+
+/**
+ * As etiquetas que a Amanda põe e tira sozinha (code_crm do n8n, lista NOSSAS). A tela não deixa
+ * mexer nelas e aqui é a trava: a próxima resposta dela regravaria. Igual a DA_AMANDA em
+ * src/lib/conversas/etiquetas.ts (um teste confere).
+ */
+export const ETIQUETAS_DA_AMANDA = ['lead-quente', 'lead-morno', 'lead-frio', 'lead-gelado', 'descarte', 'orcamento-enviado', 'quer-fechar']
+
+/** o nome de etiqueta que a equipe pode pôr, tirar ou apagar; senão a frase do erro */
+function etiquetaDaEquipe(v: unknown): string | { erro: string } {
+  const nome = typeof v === 'string' ? v.trim() : ''
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(nome) || nome.length > 40) return { erro: 'Pedido inválido: etiqueta.' }
+  if (nome === HUMANO) return { erro: 'Para pausar ou ligar a IA, use o botão da IA.' }
+  if (ETIQUETAS_DA_AMANDA.includes(nome)) return { erro: 'Essa etiqueta é da Amanda: ela põe e tira sozinha.' }
+  return nome
+}
 
 const idDe = (v: unknown) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null }
 const sim = (v: unknown) => v === true || v === 'true' || v === '1'
@@ -69,6 +89,10 @@ const nao = (v: unknown) => v === false || v === 'false' || v === '0'
 export function lerPedido(corpo: unknown, temArquivo: boolean): Pedido | string {
   const c = (corpo ?? null) as Record<string, unknown> | null
   if (!c || typeof c !== 'object') return 'Pedido inválido.'
+  if (c.acao === 'apagar_etiqueta' && !temArquivo) {
+    const nome = etiquetaDaEquipe(c.nome)
+    return typeof nome === 'string' ? { acao: 'apagar_etiqueta', nome } : nome.erro
+  }
   const conversa_id = idDe(c.conversa_id)
   if (!conversa_id) return 'Pedido inválido: falta a conversa.'
   if (temArquivo && c.acao !== 'enviar') return 'Pedido inválido: arquivo só no enviar.'
@@ -85,6 +109,12 @@ export function lerPedido(corpo: unknown, temArquivo: boolean): Pedido | string 
   }
   if (c.acao === 'encerrar') return { acao: 'encerrar', conversa_id }
   if (c.acao === 'modelos') return { acao: 'modelos', conversa_id }
+  if (c.acao === 'etiquetas') {
+    const nome = etiquetaDaEquipe(c.nome)
+    if (typeof nome !== 'string') return nome.erro
+    if (!sim(c.por) && !nao(c.por)) return 'Pedido inválido: pôr ou tirar a etiqueta?'
+    return { acao: 'etiquetas', conversa_id, nome, por: sim(c.por) }
+  }
   if (c.acao === 'enviar_modelo') {
     const nome = typeof c.nome === 'string' ? c.nome.trim() : ''
     if (!nome) return 'Pedido inválido: falta o modelo.'

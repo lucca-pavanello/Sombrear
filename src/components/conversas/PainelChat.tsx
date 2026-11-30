@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import { fraseErroMeta } from '@/lib/conversas/errosMeta'
 import Compositor from './Compositor'
 import { BotaoIcone, Confirmar, ImagemAmpliada, Iniciais } from './pecas'
+import { EtiquetarConversa } from './Etiquetas'
 
 /** o "baixar" ao lado de áudio e vídeo: navegador que não toca ogg/opus (Safari) ainda entrega o arquivo */
 function Baixar({ url, nome }: { url: string; nome: string | null }) {
@@ -184,6 +185,7 @@ export default function PainelChat({ conversa, voltar, marcarNaoLida, abrirDetal
             <BotaoIcone rotulo="Encerrar conversa" onClick={() => setConfirmaFim(true)} className="xl:hidden"><CheckCircle2 className="h-4 w-4" aria-hidden="true" /></BotaoIcone>
           </>
         )}
+        {!provisoria && <EtiquetarConversa conversa={conversa} />}
         {marcarNaoLida && <BotaoIcone rotulo="Marcar como não lida" onClick={marcarNaoLida}><MailOpen className="h-4 w-4" aria-hidden="true" /></BotaoIcone>}
         <BotaoIcone rotulo={detalhesAbertos ? 'Fechar detalhes do lead' : 'Detalhes do lead'} ativo={detalhesAbertos} onClick={abrirDetalhes} aria-pressed={detalhesAbertos}>
           <Info className="h-4 w-4" aria-hidden="true" />
