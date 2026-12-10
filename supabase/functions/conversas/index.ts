@@ -13,6 +13,8 @@
  *  · enviar_modelo { conversa_id, nome, idioma, parametros }   → { ok, mensagem_id, etiquetas } (só caixa Meta)
  *  · etiquetas { conversa_id, nome, por }                      → { ok, etiquetas } (põe ou tira uma etiqueta da equipe)
  *  · apagar_etiqueta { nome }                                  → { ok, conversas } (tira de todas e do catálogo)
+ *  · agentes   {}                                              → { ok, agentes, atribuidas } (quem atende cada aberta)
+ *  · atribuir  { conversa_id, agente_id | null }               → { ok, agente_id } (passa a conversa no Chatwoot)
  * Erro: { ok: false, erro: <frase pra tela>, codigo }.
  *
  * Segurança: o JWT é conferido no auth.getUser; quem chama tem de estar aprovado e ter
@@ -36,7 +38,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { preflight, resposta } from '../_shared/resposta.ts'
 import { ADMIN_EMAIL } from '../../../src/lib/constants.ts'
 import type { Pedir } from '../registrar-ligacao/chatwoot.ts'
-import { apagarEtiqueta, type Caixa, encerrar, enviar, type Envio, etiquetar, ia, modelos, type Deps, type Quem } from './acoes.ts'
+import { agentes, apagarEtiqueta, atribuir, type Caixa, encerrar, enviar, type Envio, etiquetar, ia, modelos, type Deps, type Quem } from './acoes.ts'
 import { lerPedido, recusaDoArquivo } from './pedido.ts'
 
 const CONTA = 1
@@ -171,6 +173,8 @@ Deno.serve(async (req) => {
       : p.acao === 'modelos' ? await modelos(deps, p)
       : p.acao === 'etiquetas' ? await etiquetar(deps, p)
       : p.acao === 'apagar_etiqueta' ? await apagarEtiqueta(deps, p)
+      : p.acao === 'agentes' ? await agentes(deps)
+      : p.acao === 'atribuir' ? await atribuir(deps, quem, p)
       : await encerrar(deps, quem, p)
     return resposta(r.status, r.corpo)
   } catch (e) {

@@ -4,7 +4,7 @@
  * mensagem que não vai sair não deixa rastro errado.
  */
 import { describe, expect, it } from 'vitest'
-import { apagarEtiqueta, type Caixa, encerrar, enviar, etiquetar, ia, modelos, type Deps, type Quem } from '../../../supabase/functions/conversas/acoes'
+import { agentes, apagarEtiqueta, atribuir, type Caixa, encerrar, enviar, esquecerAgentes, etiquetar, ia, modelos, type Deps, type Quem } from '../../../supabase/functions/conversas/acoes'
 import { comIA, ETIQUETAS_DA_AMANDA, etiquetasDaResposta, lerPedido, recusaDoArquivo, TETO_ENVIO } from '../../../supabase/functions/conversas/pedido'
 import { DA_AMANDA } from '@/lib/conversas/etiquetas'
 import type { EstadoConversa, LinhaMensagem } from '../../../supabase/functions/mensagens-chatwoot/mapear'
@@ -21,6 +21,14 @@ function chatwootFalso(o: {
   templates?: unknown[]
   /** o que conversas_estado diz ter a etiqueta (apagar) */
   comEtiqueta?: number[]
+  /** quem atende a conversa 356 (meta.assignee) */
+  atendente?: number | null
+  /** GET /inbox_members/:caixa */
+  membros?: Record<number, { id: number; name: string; available_name?: string }[]>
+  /** GET /conversations?...assignee_type=assigned, por página */
+  atribuidasPorPagina?: { id: number; meta: { assignee: { id: number; name: string } } }[][]
+  /** o POST .../assignments responde mas não grava (Chatwoot fora do ar no meio) */
+  naoGrava?: boolean
 } = {}) {
   const catalogoApagado: string[] = []
   const chamadas: string[] = []
@@ -31,10 +39,20 @@ function chatwootFalso(o: {
   const formularios: FormData[] = []
   const corpos: any[] = []
   const porAtendente: string[] = []
+  let atendenteAtual = o.atendente ?? null
   const responder = (metodo: string, caminho: string, corpo?: any, atendente = false) => {
     chamadas.push(`${metodo} ${caminho}`)
     if (atendente) porAtendente.push(`${metodo} ${caminho}`)
     if (o.falhar?.(metodo, caminho)) throw new Error(`chatwoot 500 em ${metodo} ${caminho}`)
+    if (caminho.startsWith('/inbox_members/')) return { payload: o.membros?.[Number(caminho.split('/')[2])] ?? [] }
+    if (caminho.startsWith('/conversations?')) {
+      const pagina = Number(new URLSearchParams(caminho.split('?')[1]).get('page'))
+      return { data: { payload: o.atribuidasPorPagina?.[pagina - 1] ?? [] } }
+    }
+    if (caminho.endsWith('/assignments')) {
+      if (!o.naoGrava) atendenteAtual = corpo.assignee_id
+      return null
+    }
     if (caminho.endsWith('/labels')) {
       if (metodo === 'POST') etiquetas = corpo.labels
       return { payload: etiquetas }
@@ -45,7 +63,10 @@ function chatwootFalso(o: {
       return { id: 9001, content: corpo?.content ?? null, message_type: 1, created_at: 1790000000, private: !!corpo?.private, content_attributes: corpo?.content_attributes ?? {}, sender: { type: 'user', name: 'Lucca' } }
     }
     if (caminho.startsWith('/inboxes/')) return { id: o.inbox ?? 5, message_templates: o.templates ?? [] }
-    return { id: 356, inbox_id: o.inbox ?? 5, status, can_reply: o.podeResponder ?? true, meta: { sender: { phone_number: '+5517999990000' } } }
+    return {
+      id: 356, inbox_id: o.inbox ?? 5, status, can_reply: o.podeResponder ?? true,
+      meta: { sender: { phone_number: '+5517999990000' }, assignee: atendenteAtual ? { id: atendenteAtual, name: 'Alguém' } : null },
+    }
   }
   const deps: Deps = {
     pedir: async (metodo, caminho, corpo) => responder(metodo, caminho, corpo),
@@ -62,7 +83,7 @@ function chatwootFalso(o: {
     enviarFormulario: async (caminho: string, form: FormData) => { formularios.push(form); return responder('POST', caminho, { content: form.get('content') }, true) },
   }
   QUEM = { id: 'user-1', nome: 'Thais', remetente: { assinatura: 'Thaís', envio } }
-  return { deps, chamadas, mensagens, estados, formularios, corpos, porAtendente, catalogoApagado, etiquetas: () => etiquetas, status: () => status }
+  return { deps, chamadas, mensagens, estados, formularios, corpos, porAtendente, catalogoApagado, etiquetas: () => etiquetas, status: () => status, atendente: () => atendenteAtual }
 }
 
 const pedidoEnviar = { acao: 'enviar' as const, conversa_id: 356, texto: 'Bom dia!', voz: false }
@@ -408,5 +429,77 @@ describe('etiquetas da equipe', () => {
     const c = chatwootFalso({ etiquetas: ['ligacao'], comEtiqueta: [356], falhar: (m, p) => m === 'POST' && p.endsWith('/labels') })
     expect(await apagarEtiqueta(c.deps, { acao: 'apagar_etiqueta', nome: 'ligacao' })).toMatchObject({ status: 502 })
     expect(c.catalogoApagado).toEqual([])
+  })
+})
+
+describe('quem atende (agentes e atribuir)', () => {
+  const MEMBROS = { 5: [{ id: 5, name: 'Atendente Amanda' }, { id: 3, name: 'Stella' }, { id: 23, name: 'Thaís', available_name: 'Thaís' }] }
+  const conversaDe = (id: number, agente: number, nome: string) => ({ id, meta: { assignee: { id: agente, name: nome } } })
+
+  it('lerPedido: atribuir pede o campo; null tira; agentes não pede conversa', () => {
+    expect(lerPedido({ acao: 'atribuir', conversa_id: 356, agente_id: 23 }, false)).toEqual({ acao: 'atribuir', conversa_id: 356, agente_id: 23 })
+    expect(lerPedido({ acao: 'atribuir', conversa_id: 356, agente_id: null }, false)).toEqual({ acao: 'atribuir', conversa_id: 356, agente_id: null })
+    expect(typeof lerPedido({ acao: 'atribuir', conversa_id: 356 }, false)).toBe('string')
+    expect(typeof lerPedido({ acao: 'atribuir', conversa_id: 356, agente_id: -1 }, false)).toBe('string')
+    expect(lerPedido({ acao: 'agentes' }, false)).toEqual({ acao: 'agentes' })
+  })
+
+  it('agentes: os membros da caixa e quem atende cada aberta, lendo todas as páginas', async () => {
+    esquecerAgentes()
+    const cheia = Array.from({ length: 25 }, (_, i) => conversaDe(100 + i, 3, 'Stella'))
+    const cw = chatwootFalso({ membros: MEMBROS, atribuidasPorPagina: [cheia, [conversaDe(400, 1, 'Lucca')]] })
+    const r = await agentes(cw.deps, 0)
+    expect(r.status).toBe(200)
+    expect(r.corpo.atribuidas).toMatchObject({ 100: 3, 124: 3, 400: 1 })
+    // o Lucca atende uma, mas não é da caixa: aparece com o nome, fora da escolha
+    expect(r.corpo.agentes).toContainEqual({ id: 1, nome: 'Lucca', membro: false })
+    expect(r.corpo.agentes).toContainEqual({ id: 23, nome: 'Thaís', membro: true })
+    expect(cw.chamadas.filter(c => c.startsWith('GET /conversations?'))).toHaveLength(2)
+  })
+
+  it('agentes: membros em cache por 5 min; lista de atribuídas que falha vira null', async () => {
+    esquecerAgentes()
+    await agentes(chatwootFalso({ membros: MEMBROS }).deps, 0)
+    const cw = chatwootFalso({ membros: {}, falhar: (_m, c) => c.startsWith('/conversations?') })
+    const r = await agentes(cw.deps, 60_000)
+    expect(r.corpo.atribuidas).toBeNull()
+    expect((r.corpo.agentes as unknown[]).length).toBe(3)
+    expect(cw.chamadas.some(c => c.startsWith('GET /inbox_members'))).toBe(false)
+  })
+
+  it('agentes: sem conseguir ler os membros e sem cache, recusa', async () => {
+    esquecerAgentes()
+    const r = await agentes(chatwootFalso({ falhar: (_m, c) => c.startsWith('/inbox_members') }).deps, 0)
+    expect(r.status).toBe(502)
+  })
+
+  it('atribuir: passa para quem é da caixa e confere relendo', async () => {
+    esquecerAgentes()
+    const cw = chatwootFalso({ membros: MEMBROS })
+    const r = await atribuir(cw.deps, QUEM, { acao: 'atribuir', conversa_id: 356, agente_id: 23 }, 0)
+    expect(r).toEqual({ status: 200, corpo: { ok: true, agente_id: 23 } })
+    expect(cw.atendente()).toBe(23)
+    expect(cw.chamadas).toContain('POST /conversations/356/assignments')
+  })
+
+  it('atribuir: null tira o atendente; quem já atende não chama o Chatwoot', async () => {
+    esquecerAgentes()
+    const cw = chatwootFalso({ membros: MEMBROS, atendente: 3 })
+    expect((await atribuir(cw.deps, QUEM, { acao: 'atribuir', conversa_id: 356, agente_id: null }, 0)).status).toBe(200)
+    expect(cw.atendente()).toBeNull()
+    const deNovo = chatwootFalso({ membros: MEMBROS, atendente: 3 })
+    const r = await atribuir(deNovo.deps, QUEM, { acao: 'atribuir', conversa_id: 356, agente_id: 3 }, 0)
+    expect(r.corpo).toMatchObject({ ok: true, ja_estava: true })
+    expect(deNovo.chamadas.some(c => c.endsWith('/assignments'))).toBe(false)
+  })
+
+  it('atribuir: recusa quem não é da caixa, conversa de fora e gravação que não pegou', async () => {
+    esquecerAgentes()
+    const fora = chatwootFalso({ membros: MEMBROS })
+    expect((await atribuir(fora.deps, QUEM, { acao: 'atribuir', conversa_id: 356, agente_id: 99 }, 0)).status).toBe(400)
+    expect(fora.chamadas.some(c => c.endsWith('/assignments'))).toBe(false)
+    expect((await atribuir(chatwootFalso({ membros: MEMBROS, inbox: 2 }).deps, QUEM, { acao: 'atribuir', conversa_id: 356, agente_id: 3 }, 0)).status).toBe(404)
+    const r = await atribuir(chatwootFalso({ membros: MEMBROS, naoGrava: true }).deps, QUEM, { acao: 'atribuir', conversa_id: 356, agente_id: 3 }, 0)
+    expect(r.status).toBe(502)
   })
 })

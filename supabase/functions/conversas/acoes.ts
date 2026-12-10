@@ -65,6 +65,8 @@ type Conversa = {
   caixa: Caixa
   /** Meta com a janela de 24 h fechada: só modelo sai. Quem calcula é o Chatwoot (`can_reply`). */
   janelaFechada: boolean
+  /** o agente do Chatwoot que atende (meta.assignee); null = ninguém */
+  atendente: number | null
 }
 
 /** a conversa, só se for de uma caixa do WhatsApp da loja; a caixa nunca vem do navegador */
@@ -76,8 +78,11 @@ async function conversaDaLoja(d: Deps, id: number): Promise<Conversa | null> {
   return {
     id: Number(c.id), status: String(c.status ?? 'open'), telefone: c.meta?.sender?.phone_number ?? null, inbox, caixa,
     janelaFechada: caixa.canal === 'meta' && c.can_reply === false,
+    atendente: idDoAgente(c.meta?.assignee),
   }
 }
+
+const idDoAgente = (a: unknown) => { const n = Number((a as { id?: unknown } | null)?.id); return Number.isInteger(n) && n > 0 ? n : null }
 
 /** os modelos aprovados que o Chatwoot sincronizou na caixa; null = não conseguiu ler */
 async function modelosDaCaixa(d: Deps, inbox: number): Promise<Modelo[] | null> {
@@ -308,4 +313,104 @@ export async function apagarEtiqueta(d: Deps, p: Extract<Pedido, { acao: 'apagar
   }
   console.log(`[conversas] etiqueta ${p.nome} apagada de ${ids.length} conversas`)
   return certo({ conversas: ids.length })
+}
+
+// ── quem atende ──────────────────────────────────────────────────────────────
+
+/** um agente do Chatwoot; `membro` = está numa caixa da loja (só esses aparecem para escolher) */
+export type Agente = { id: number; nome: string; membro: boolean }
+
+/** os membros mudam raramente: 5 min de cache por instância da function */
+const VALIDADE_MEMBROS = 5 * 60_000
+let cacheMembros: { em: number; porCaixa: Map<number, Agente[]> } | null = null
+/** só para os testes: cada um começa sem cache */
+export const esquecerAgentes = () => { cacheMembros = null }
+
+const agenteDe = (a: any, membro: boolean): Agente | null => {
+  const id = idDoAgente(a)
+  const nome = String(a?.available_name || a?.name || '').trim()
+  return id && nome ? { id, nome, membro } : null
+}
+
+/** os membros de cada caixa da loja (GET /inbox_members/:caixa); null = não conseguiu ler e não há cache */
+async function membrosPorCaixa(d: Deps, agora: number): Promise<Map<number, Agente[]> | null> {
+  if (cacheMembros && agora - cacheMembros.em < VALIDADE_MEMBROS) return cacheMembros.porCaixa
+  try {
+    const porCaixa = new Map<number, Agente[]>()
+    for (const inbox of (await d.caixas()).keys()) {
+      const r = await d.pedir('GET', `/inbox_members/${inbox}`)
+      porCaixa.set(inbox, (Array.isArray(r?.payload) ? r.payload : []).map((a: unknown) => agenteDe(a, true)).filter(Boolean) as Agente[])
+    }
+    cacheMembros = { em: agora, porCaixa }
+    return porCaixa
+  } catch (e) {
+    avisar('membros das caixas', e)
+    // melhor a lista de alguns minutos atrás do que nenhuma
+    return cacheMembros?.porCaixa ?? null
+  }
+}
+
+/** a lista do Chatwoot vem de 25 em 25; o teto protege de um laço sem fim */
+const POR_PAGINA = 25
+const TETO_PAGINAS = 20
+
+/**
+ * Os agentes das caixas da loja e quem atende cada conversa ABERTA (só as atribuídas, que são
+ * poucas). `atribuidas` null = não deu para ler agora; a tela segue sem o nome na lista.
+ */
+export async function agentes(d: Deps, agora = Date.now()): Promise<Resultado> {
+  const porCaixa = await membrosPorCaixa(d, agora)
+  if (!porCaixa) return falha(502, 'Não consegui ler os atendentes agora. Tente de novo.', 'agentes')
+  const lista = new Map<number, Agente>()
+  for (const membros of porCaixa.values()) for (const a of membros) lista.set(a.id, a)
+
+  let atribuidas: Record<string, number> | null = {}
+  try {
+    for (const inbox of porCaixa.keys()) {
+      for (let pagina = 1; pagina <= TETO_PAGINAS; pagina++) {
+        const r = await d.pedir('GET', `/conversations?inbox_id=${inbox}&status=open&assignee_type=assigned&page=${pagina}`)
+        const conversas: any[] = Array.isArray(r?.data?.payload) ? r.data.payload : []
+        for (const c of conversas) {
+          const a = agenteDe(c?.meta?.assignee, false)
+          if (!a || !idDoAgente(c)) continue
+          atribuidas[String(c.id)] = a.id
+          // quem atende mas não é da caixa (ex.: o admin) aparece com o nome, sem ir para a escolha
+          if (!lista.has(a.id)) lista.set(a.id, a)
+        }
+        if (conversas.length < POR_PAGINA) break
+      }
+    }
+  } catch (e) {
+    avisar('conversas atribuídas', e)
+    atribuidas = null
+  }
+  const agentesOrdenados = [...lista.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+  return certo({ agentes: agentesOrdenados, atribuidas })
+}
+
+/**
+ * Passa a conversa para um agente da caixa dela (ou para ninguém). Confere relendo a conversa:
+ * a resposta do POST .../assignments muda de forma entre versões do Chatwoot.
+ */
+export async function atribuir(d: Deps, quem: Quem, p: Extract<Pedido, { acao: 'atribuir' }>, agora = Date.now()): Promise<Resultado> {
+  const conversa = await conversaDaLoja(d, p.conversa_id)
+  if (!conversa) return falha(404, 'Não achei essa conversa.', 'conversa')
+  if (p.agente_id !== null) {
+    const membros = (await membrosPorCaixa(d, agora))?.get(conversa.inbox)
+    if (!membros) return falha(502, 'Não consegui conferir os atendentes agora. Tente de novo.', 'agentes')
+    if (!membros.some(a => a.id === p.agente_id)) return falha(400, 'Esse atendente não está na caixa desta conversa.', 'atendente')
+  }
+  if (conversa.atendente === p.agente_id) return certo({ agente_id: p.agente_id, ja_estava: true })
+
+  try {
+    await d.pedir('POST', `/conversations/${conversa.id}/assignments`, { assignee_id: p.agente_id })
+  } catch (e) {
+    avisar('atribuir', e)
+  }
+  const depois = await d.pedir('GET', `/conversations/${conversa.id}`).catch(() => null)
+  if (!depois || idDoAgente(depois.meta?.assignee) !== p.agente_id) {
+    return falha(502, p.agente_id ? 'Não consegui passar a conversa agora. Tente de novo.' : 'Não consegui tirar o atendente agora. Tente de novo.', 'atribuir')
+  }
+  console.log(`[conversas] conversa ${conversa.id}: atendente ${p.agente_id ?? 'ninguém'} por ${quem.id}`)
+  return certo({ agente_id: p.agente_id })
 }
