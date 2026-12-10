@@ -1,13 +1,12 @@
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowRight, FileText, Flag, User, X } from 'lucide-react'
-import SectionHeader from '@/components/shared/SectionHeader'
+import { ArrowRight, Phone, X } from 'lucide-react'
 import SeloStatus from '@/components/agente/SeloStatus'
 import SeloTemperatura from '@/components/agente/SeloTemperatura'
 import { normalizarTelefone, useCrmLeads, useOrcamentosIA, type CrmLead, type OrcamentoIA } from '@/hooks/useAgenteIA'
 import { nomeDaConversa, telefoneLegivel, type Conversa } from '@/lib/conversas/lista'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
-import { BotaoIcone } from './pecas'
+import { BotaoIcone, Iniciais } from './pecas'
 import { SeletorAtendente } from './Atendente'
 
 /**
@@ -36,10 +35,23 @@ function leadDaConversa(c: Conversa, leads: CrmLead[]): CrmLead | null {
 function Campo({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   if (children == null || children === '' || children === false) return null
   return (
-    <div className="min-w-0">
-      <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">{rotulo}</dt>
-      <dd className="mt-0.5 break-words text-sm font-medium">{children}</dd>
+    <div className="flex items-baseline justify-between gap-4 py-1.5">
+      <dt className="shrink-0 text-sm text-muted-foreground">{rotulo}</dt>
+      <dd className="min-w-0 break-words text-right text-sm font-medium">{children}</dd>
     </div>
+  )
+}
+
+/** seção no molde da MIP: título pequeno em caixa alta e uma linha separando da anterior */
+function Secao({ titulo, extra, children }: { titulo: string; extra?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="border-t border-border px-5 py-4 first:border-t-0">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{titulo}</h3>
+        {extra}
+      </div>
+      {children}
+    </section>
   )
 }
 
@@ -55,80 +67,94 @@ export default function DetalheLead({ conversa, fechar, provisoria = false }: { 
   }, [lead, orcamentos.data])
   const desfecho = lead?.desfecho ? DESFECHO[lead.desfecho.toLowerCase().trim()] ?? { rotulo: lead.desfecho, cor: DESFECHO.sumiu.cor } : null
 
+  const nome = lead?.nome?.trim() || nomeDaConversa(conversa)
+  const tel = telefoneLegivel(conversa.telefone)
+
   return (
     <aside className="flex h-full min-h-0 flex-col" aria-label="Detalhes do cliente">
-      <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border px-4">
-        <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate text-sm font-semibold">{lead?.nome?.trim() || nomeDaConversa(conversa)}</p>
-          <p className="truncate text-xs tabular-nums text-muted-foreground">{telefoneLegivel(conversa.telefone)}</p>
-        </div>
+      <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border px-5">
+        <h2 className="min-w-0 flex-1 truncate text-base font-semibold">Detalhes do cliente</h2>
         <BotaoIcone rotulo="Fechar detalhes" onClick={fechar}><X className="h-4 w-4" aria-hidden="true" /></BotaoIcone>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
-        {!provisoria && (
-          <section className="space-y-2">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Quem atende</h3>
-            <SeletorAtendente conversaId={conversa.conversa_id} variante="detalhe" />
-          </section>
-        )}
-        {leads.isLoading ? (
-          <div className="space-y-3" aria-busy="true" aria-label="Carregando o lead">
-            {[70, 90, 55].map(w => <div key={w} style={{ width: `${w}%` }} className="h-4 rounded skeleton-shimmer" />)}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex items-center gap-3 border-b border-border px-5 py-4">
+          <Iniciais nome={nome} className="h-12 w-12 text-base" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-base font-semibold">{nome}</p>
+            {lead?.origem && <span className="mt-1 inline-flex rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{lead.origem}</span>}
           </div>
-        ) : !lead ? (
-          <p className="text-sm text-muted-foreground">
-            {leads.isError
-              ? 'Não deu para ler os dados do lead agora.'
-              : 'Esta conversa ainda não tem lead no CRM da Amanda. Ele aparece aqui quando a IA registrar o atendimento.'}
+        </div>
+
+        {!provisoria && (
+          <Secao titulo="Quem atende">
+            <SeletorAtendente conversaId={conversa.conversa_id} variante="detalhe" />
+          </Secao>
+        )}
+
+        <Secao titulo="Contato">
+          <p className="flex items-center gap-2.5 text-sm tabular-nums">
+            <Phone className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />{tel || 'Sem telefone'}
           </p>
+        </Secao>
+
+        {leads.isLoading ? (
+          <Secao titulo="Lead">
+            <div className="space-y-3" aria-busy="true" aria-label="Carregando o lead">
+              {[70, 90, 55].map(w => <div key={w} style={{ width: `${w}%` }} className="h-4 rounded skeleton-shimmer" />)}
+            </div>
+          </Secao>
+        ) : !lead ? (
+          <Secao titulo="Lead">
+            <p className="text-sm text-muted-foreground">
+              {leads.isError
+                ? 'Não deu para ler os dados do lead agora.'
+                : 'A Amanda ainda não registrou este atendimento. O lead aparece aqui quando ela registrar.'}
+            </p>
+          </Secao>
         ) : (
           <>
-            <section className="space-y-3">
-              <SectionHeader step="1" icon={<User className="h-3.5 w-3.5" />} title="Lead" />
-              <div className="flex flex-wrap items-center gap-1.5">
+            <Secao titulo="Lead">
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
                 <SeloTemperatura temperatura={lead.lead_temperatura} score={lead.lead_score} />
                 <SeloStatus status={lead.status_lead} motivo={lead.status_motivo} />
               </div>
-              <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+              <dl className="divide-y divide-border/50">
                 <Campo rotulo="Interesse">{lead.modelo_interesse}</Campo>
                 <Campo rotulo="Ambiente">{lead.ambiente}</Campo>
                 <Campo rotulo="Medidas">{lead.medidas_coletadas}</Campo>
                 <Campo rotulo="Cidade">{lead.cidade}</Campo>
                 <Campo rotulo="Último valor">{lead.ultimo_valor_cotado}</Campo>
-                <Campo rotulo="Origem">{lead.origem}</Campo>
               </dl>
-              {lead.lead_motivo && <p className="text-xs text-muted-foreground">{lead.lead_motivo}</p>}
-            </section>
+              {lead.lead_motivo && <p className="mt-2 rounded-lg bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{lead.lead_motivo}</p>}
+            </Secao>
 
-            <section className="space-y-3">
-              <SectionHeader step="2" icon={<FileText className="h-3.5 w-3.5" />} title="Orçamentos" badge={doLead.length ? String(doLead.length) : undefined} />
+            <Secao titulo="Orçamentos da IA" extra={doLead.length ? <span className="text-xs tabular-nums text-muted-foreground">{doLead.length}</span> : undefined}>
               {orcamentos.isLoading ? (
                 <div className="h-4 w-3/5 rounded skeleton-shimmer" aria-busy="true" aria-label="Carregando orçamentos" />
               ) : !doLead.length ? (
-                <p className="text-sm text-muted-foreground">A IA ainda não gerou orçamento para este lead.</p>
+                <p className="text-sm text-muted-foreground">Nenhum orçamento ainda.</p>
               ) : (
-                <ul className="divide-y divide-border/60 rounded-lg border border-border">
+                <ul className="space-y-2">
                   {doLead.slice(0, 6).map(o => (
-                    <li key={o.id} className="flex items-baseline gap-2 px-3 py-2">
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{[o.modelo, o.tecido].filter(Boolean).join(' · ') || 'Orçamento'}</span>
-                        <span className="block truncate text-[11px] tabular-nums text-muted-foreground">
-                          {formatDate(o.created_at)}{o.largura && o.altura ? ` · ${o.largura} × ${o.altura} m` : ''}{o.ambiente ? ` · ${o.ambiente}` : ''}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-sm font-bold tabular-nums">{formatCurrency(totalDoOrcamento(o))}</span>
+                    <li key={o.id} className="rounded-xl border border-border px-3 py-2.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="min-w-0 truncate text-sm font-semibold">{[o.modelo, o.tecido].filter(Boolean).join(' · ') || 'Orçamento'}</span>
+                        <span className="shrink-0 text-sm font-bold tabular-nums">{formatCurrency(totalDoOrcamento(o))}</span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">
+                        {formatDate(o.created_at)}{o.largura && o.altura ? ` · ${o.largura} × ${o.altura} m` : ''}{o.ambiente ? ` · ${o.ambiente}` : ''}
+                      </p>
                     </li>
                   ))}
                 </ul>
               )}
-              {doLead.length > 6 && <p className="text-[11px] text-muted-foreground">Mostrando os 6 mais recentes de {doLead.length}.</p>}
-            </section>
+              {doLead.length > 6 && <p className="mt-2 text-[11px] text-muted-foreground">Mostrando os 6 mais recentes de {doLead.length}.</p>}
+            </Secao>
 
-            <section className="space-y-3">
-              <SectionHeader step="3" icon={<Flag className="h-3.5 w-3.5" />} title="Desfecho" />
+            <Secao titulo="Desfecho">
               {!desfecho ? (
-                <p className="text-sm text-muted-foreground">Ainda sem desfecho: a leitura acontece depois do atendimento da equipe.</p>
+                <p className="text-sm text-muted-foreground">Ainda sem desfecho.</p>
               ) : (
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -140,14 +166,16 @@ export default function DetalheLead({ conversa, fechar, provisoria = false }: { 
                   {lead.atendente && <p className="text-xs text-muted-foreground">Atendente: {lead.atendente}</p>}
                 </div>
               )}
-            </section>
+            </Secao>
 
-            <button
-              type="button" onClick={() => navegar('/agente-ia')}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            >
-              Ver o lead e os orçamentos no Agente IA <ArrowRight className="h-3 w-3" aria-hidden="true" />
-            </button>
+            <div className="border-t border-border px-5 py-4">
+              <button
+                type="button" onClick={() => navegar('/agente-ia')}
+                className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-border text-sm font-semibold transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                Abrir no Agente IA <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </>
         )}
       </div>
