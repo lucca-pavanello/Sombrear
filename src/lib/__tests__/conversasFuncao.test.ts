@@ -24,7 +24,7 @@ function chatwootFalso(o: {
   /** quem atende a conversa 356 (meta.assignee) */
   atendente?: number | null
   /** GET /inbox_members/:caixa */
-  membros?: Record<number, { id: number; name: string; available_name?: string }[]>
+  membros?: Record<number, { id: number; name: string; available_name?: string; email?: string }[]>
   /** GET /conversations?...assignee_type=assigned, por página */
   atribuidasPorPagina?: { id: number; meta: { assignee: { id: number; name: string } } }[][]
   /** o POST .../assignments responde mas não grava (Chatwoot fora do ar no meio) */
@@ -433,7 +433,7 @@ describe('etiquetas da equipe', () => {
 })
 
 describe('quem atende (agentes e atribuir)', () => {
-  const MEMBROS = { 5: [{ id: 5, name: 'Atendente Amanda' }, { id: 3, name: 'Stella' }, { id: 23, name: 'Thaís', available_name: 'Thaís' }] }
+  const MEMBROS = { 5: [{ id: 5, name: 'Atendente Amanda' }, { id: 3, name: 'Stella' }, { id: 23, name: 'Thaís', available_name: 'Thaís', email: 'Thais@Loja.com' }] }
   const conversaDe = (id: number, agente: number, nome: string) => ({ id, meta: { assignee: { id: agente, name: nome } } })
 
   it('lerPedido: atribuir pede o campo; null tira; agentes não pede conversa', () => {
@@ -452,8 +452,8 @@ describe('quem atende (agentes e atribuir)', () => {
     expect(r.status).toBe(200)
     expect(r.corpo.atribuidas).toMatchObject({ 100: 3, 124: 3, 400: 1 })
     // o Lucca atende uma, mas não é da caixa: aparece com o nome, fora da escolha
-    expect(r.corpo.agentes).toContainEqual({ id: 1, nome: 'Lucca', membro: false })
-    expect(r.corpo.agentes).toContainEqual({ id: 23, nome: 'Thaís', membro: true })
+    expect(r.corpo.agentes).toContainEqual({ id: 1, nome: 'Lucca', email: null, membro: false })
+    expect(r.corpo.agentes).toContainEqual({ id: 23, nome: 'Thaís', email: 'thais@loja.com', membro: true })
     expect(cw.chamadas.filter(c => c.startsWith('GET /conversations?'))).toHaveLength(2)
   })
 

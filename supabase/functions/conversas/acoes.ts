@@ -317,8 +317,11 @@ export async function apagarEtiqueta(d: Deps, p: Extract<Pedido, { acao: 'apagar
 
 // ── quem atende ──────────────────────────────────────────────────────────────
 
-/** um agente do Chatwoot; `membro` = está numa caixa da loja (só esses aparecem para escolher) */
-export type Agente = { id: number; nome: string; membro: boolean }
+/**
+ * Um agente do Chatwoot; `membro` = está numa caixa da loja (só esses aparecem para escolher).
+ * `email` deixa a tela achar "Minhas" pela conta de quem está logado.
+ */
+export type Agente = { id: number; nome: string; email: string | null; membro: boolean }
 
 /** os membros mudam raramente: 5 min de cache por instância da function */
 const VALIDADE_MEMBROS = 5 * 60_000
@@ -329,7 +332,8 @@ export const esquecerAgentes = () => { cacheMembros = null }
 const agenteDe = (a: any, membro: boolean): Agente | null => {
   const id = idDoAgente(a)
   const nome = String(a?.available_name || a?.name || '').trim()
-  return id && nome ? { id, nome, membro } : null
+  const email = typeof a?.email === 'string' && a.email.includes('@') ? a.email.trim().toLowerCase() : null
+  return id && nome ? { id, nome, email, membro } : null
 }
 
 /** os membros de cada caixa da loja (GET /inbox_members/:caixa); null = não conseguiu ler e não há cache */

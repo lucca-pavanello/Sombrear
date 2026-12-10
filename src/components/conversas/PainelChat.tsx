@@ -15,6 +15,10 @@ import { fraseErroMeta } from '@/lib/conversas/errosMeta'
 import Compositor from './Compositor'
 import { BotaoIcone, Confirmar, ImagemAmpliada, Iniciais } from './pecas'
 import { EtiquetarConversa } from './Etiquetas'
+import { SeletorAtendente } from './Atendente'
+
+/** o fundo pontilhado da conversa, como o da MIP: segue o tema pela cor do texto */
+const FUNDO_PONTILHADO = { backgroundImage: 'radial-gradient(hsl(var(--foreground) / 0.07) 1px, transparent 1px)', backgroundSize: '18px 18px' }
 
 /** o "baixar" ao lado de áudio e vídeo: navegador que não toca ogg/opus (Safari) ainda entrega o arquivo */
 function Baixar({ url, nome }: { url: string; nome: string | null }) {
@@ -152,7 +156,7 @@ export default function PainelChat({ conversa, voltar, marcarNaoLida, abrirDetal
     <section className="flex h-full min-h-0 min-w-0 flex-col" aria-label={`Conversa com ${nome}`}>
       <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border px-2 sm:px-4">
         <BotaoIcone rotulo="Voltar pra lista" onClick={voltar} className="-ml-1 lg:hidden"><ArrowLeft className="h-4 w-4" aria-hidden="true" /></BotaoIcone>
-        <Iniciais nome={nome} className="max-sm:hidden" />
+        <Iniciais nome={nome} className="h-10 w-10 max-sm:hidden" />
         <div className="min-w-0 flex-1 leading-tight">
           <p className="flex items-center gap-2">
             <span className="truncate text-sm font-semibold">{nome}</span>
@@ -161,6 +165,7 @@ export default function PainelChat({ conversa, voltar, marcarNaoLida, abrirDetal
           {conversa.nome && <p className="truncate text-xs tabular-nums text-muted-foreground">{telefoneLegivel(conversa.telefone)}</p>}
         </div>
 
+        {!provisoria && <SeletorAtendente conversaId={conversa.conversa_id} className="hidden md:block" />}
         <button
           type="button" role="switch" aria-checked={iaAtiva} onClick={() => setConfirmaIA(true)}
           title={iaAtiva ? 'A IA está respondendo esta conversa. Clique pra pausar.' : 'A IA está calada nesta conversa. Clique pra religar.'}
@@ -187,12 +192,12 @@ export default function PainelChat({ conversa, voltar, marcarNaoLida, abrirDetal
         )}
         {!provisoria && <EtiquetarConversa conversa={conversa} />}
         {marcarNaoLida && <BotaoIcone rotulo="Marcar como não lida" onClick={marcarNaoLida}><MailOpen className="h-4 w-4" aria-hidden="true" /></BotaoIcone>}
-        <BotaoIcone rotulo={detalhesAbertos ? 'Fechar detalhes do lead' : 'Detalhes do lead'} ativo={detalhesAbertos} onClick={abrirDetalhes} aria-pressed={detalhesAbertos}>
+        <BotaoIcone rotulo={detalhesAbertos ? 'Fechar detalhes do cliente' : 'Detalhes do cliente e quem atende'} ativo={detalhesAbertos} onClick={abrirDetalhes} aria-pressed={detalhesAbertos}>
           <Info className="h-4 w-4" aria-hidden="true" />
         </BotaoIcone>
       </header>
 
-      <div ref={rolagem} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto bg-muted/20 px-3 py-4 focus:outline-none sm:px-6">
+      <div ref={rolagem} tabIndex={-1} style={FUNDO_PONTILHADO} className="min-h-0 flex-1 overflow-y-auto bg-muted/20 px-3 py-4 focus:outline-none sm:px-6">
         {msgs.isLoading ? (
           <div className="flex flex-col gap-3" aria-busy="true" aria-label="Carregando mensagens">
             {[60, 40, 72, 35, 55].map((w, i) => (

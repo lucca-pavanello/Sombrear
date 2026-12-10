@@ -5,6 +5,7 @@ import { lerTudo } from '@/lib/lerTudo'
 import { conversasDasMensagens, type Conversa, type Mensagem } from '@/lib/conversas/lista'
 import type { ModeloConversa } from '@/lib/conversas/modelos'
 import { trocarEtiqueta, type Etiqueta } from '@/lib/conversas/etiquetas'
+import type { Atendimento } from '@/lib/conversas/atendentes'
 import { destravarSom, minhaVez, somLigado, tocarAviso } from '@/lib/conversas/som'
 
 /**
@@ -312,6 +313,49 @@ export function useEtiquetar() {
     },
     onError: (_e, _v, ctx) => { if (ctx?.antes) qc.setQueryData(CHAVE_LISTA, ctx.antes) },
     onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_LISTA }),
+  })
+}
+
+// ── quem atende: o "assignee" do Chatwoot, lido e trocado pela function ─────
+
+const CHAVE_AGENTES = ['conversas-agentes'] as const
+
+/** os agentes das caixas e quem atende cada conversa aberta; a function guarda os membros em cache */
+export function useAgentes({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: CHAVE_AGENTES,
+    enabled,
+    queryFn: async (): Promise<Atendimento> => {
+      const r = await chamar<Atendimento>({ acao: 'agentes' })
+      return { agentes: r.agentes ?? [], atribuidas: r.atribuidas ?? null }
+    },
+    retry: 1,
+    refetchOnWindowFocus: false,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  })
+}
+
+/** passa a conversa para um agente (ou para ninguém); a lista muda na hora e volta se o Chatwoot recusar */
+export function useAtribuir() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ conversaId, agenteId }: { conversaId: number; agenteId: number | null }) =>
+      chamar<{ agente_id: number | null }>({ acao: 'atribuir', conversa_id: conversaId, agente_id: agenteId }),
+    onMutate: async ({ conversaId, agenteId }) => {
+      await qc.cancelQueries({ queryKey: CHAVE_AGENTES })
+      const antes = qc.getQueryData<Atendimento>(CHAVE_AGENTES)
+      qc.setQueryData<Atendimento>(CHAVE_AGENTES, at => {
+        if (!at?.atribuidas) return at
+        const atribuidas = { ...at.atribuidas }
+        if (agenteId === null) delete atribuidas[String(conversaId)]
+        else atribuidas[String(conversaId)] = agenteId
+        return { ...at, atribuidas }
+      })
+      return { antes }
+    },
+    onError: (_e, _v, ctx) => { if (ctx?.antes) qc.setQueryData(CHAVE_AGENTES, ctx.antes) },
+    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_AGENTES }),
   })
 }
 

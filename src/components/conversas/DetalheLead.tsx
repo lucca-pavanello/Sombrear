@@ -8,6 +8,7 @@ import { normalizarTelefone, useCrmLeads, useOrcamentosIA, type CrmLead, type Or
 import { nomeDaConversa, telefoneLegivel, type Conversa } from '@/lib/conversas/lista'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
 import { BotaoIcone } from './pecas'
+import { SeletorAtendente } from './Atendente'
 
 /**
  * O que o dash já sabe de quem está do outro lado: temperatura, estágio, orçamentos da IA e o
@@ -42,7 +43,7 @@ function Campo({ rotulo, children }: { rotulo: string; children: React.ReactNode
   )
 }
 
-export default function DetalheLead({ conversa, fechar }: { conversa: Conversa; fechar: () => void }) {
+export default function DetalheLead({ conversa, fechar, provisoria = false }: { conversa: Conversa; fechar: () => void; provisoria?: boolean }) {
   const navegar = useNavigate()
   const leads = useCrmLeads()
   const orcamentos = useOrcamentosIA()
@@ -55,7 +56,7 @@ export default function DetalheLead({ conversa, fechar }: { conversa: Conversa; 
   const desfecho = lead?.desfecho ? DESFECHO[lead.desfecho.toLowerCase().trim()] ?? { rotulo: lead.desfecho, cor: DESFECHO.sumiu.cor } : null
 
   return (
-    <aside className="flex h-full min-h-0 flex-col" aria-label="Detalhes do lead">
+    <aside className="flex h-full min-h-0 flex-col" aria-label="Detalhes do cliente">
       <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border px-4">
         <div className="min-w-0 flex-1 leading-tight">
           <p className="truncate text-sm font-semibold">{lead?.nome?.trim() || nomeDaConversa(conversa)}</p>
@@ -65,6 +66,12 @@ export default function DetalheLead({ conversa, fechar }: { conversa: Conversa; 
       </header>
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+        {!provisoria && (
+          <section className="space-y-2">
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Quem atende</h3>
+            <SeletorAtendente conversaId={conversa.conversa_id} variante="detalhe" />
+          </section>
+        )}
         {leads.isLoading ? (
           <div className="space-y-3" aria-busy="true" aria-label="Carregando o lead">
             {[70, 90, 55].map(w => <div key={w} style={{ width: `${w}%` }} className="h-4 rounded skeleton-shimmer" />)}

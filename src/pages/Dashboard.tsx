@@ -210,6 +210,8 @@ export default function Dashboard() {
     && (!ORCAMENTO_TABS.includes(tabFromUrl) || canOrcamento || profileLoading)
     ? tabFromUrl
     : DEFAULT_TAB
+  // Conversas ocupa a tela inteira como o WhatsApp Web: sem barra de abas, sem largura máxima
+  const telaCheia = activeTab === 'conversas' && canConversas
   const others = usePresence(profile ?? null, activeTab)
 
   const focusedOrcamentos = useMemo(
@@ -703,7 +705,7 @@ export default function Dashboard() {
       </div>
     )}
 
-    <div className="min-h-dvh bg-background">
+    <div className={cn('bg-background', telaCheia ? 'flex h-dvh flex-col overflow-hidden' : 'min-h-dvh')}>
       {/* Background: dot grid + orbs de glassmorphism */}
       <div className="dot-grid fixed inset-0 -z-10 pointer-events-none" />
       <div
@@ -937,9 +939,9 @@ export default function Dashboard() {
         </div>
       )}
 
-      <main className="mx-auto max-w-[1600px] px-4 py-4 md:px-6 md:py-6">
-        {/* Tabs */}
-        <div ref={tabBarRef} className="mb-6 relative flex gap-1 rounded-xl bg-muted/60 p-1 overflow-x-auto scrollbar-none">
+      <main className={telaCheia ? 'flex min-h-0 w-full flex-1 flex-col' : 'mx-auto max-w-[1600px] px-4 py-4 md:px-6 md:py-6'}>
+        {/* Tabs (em Conversas some: o "← Início" fica no alto da lista) */}
+        <div ref={tabBarRef} className={cn('mb-6 relative flex gap-1 rounded-xl bg-muted/60 p-1 overflow-x-auto scrollbar-none', telaCheia && 'hidden')}>
           {/* Botão Início */}
           <button
             onClick={voltarInicio}
@@ -1120,7 +1122,7 @@ export default function Dashboard() {
           ))}
         </div>
 
-        <div>
+        <div className={telaCheia ? 'min-h-0 flex-1' : undefined}>
           {mountedTabs.has('calcular-orcamento') && (
             <Suspense fallback={<SkeletonForm />}>
               <div className={activeTab === 'calcular-orcamento' ? (tabDir === 'right' ? 'tab-active-right' : 'tab-active-left') : 'tab-hidden'}>
@@ -1145,8 +1147,8 @@ export default function Dashboard() {
           {/* canConversas de novo aqui: a URL direta já nasce em mountedTabs, antes de o perfil dizer se pode */}
           {mountedTabs.has('conversas') && canConversas && (
             <Suspense fallback={<SkeletonKPITable />}>
-              <div className={activeTab === 'conversas' ? (tabDir === 'right' ? 'tab-active-right' : 'tab-active-left') : 'tab-hidden'}>
-                <TabConversas />
+              <div className={activeTab === 'conversas' ? cn('h-full', tabDir === 'right' ? 'tab-active-right' : 'tab-active-left') : 'tab-hidden'}>
+                <TabConversas voltarInicio={voltarInicio} />
               </div>
             </Suspense>
           )}
