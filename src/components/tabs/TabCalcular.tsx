@@ -1,84 +1,66 @@
 import { Suspense, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { lazyComRecarga } from '@/lib/lazyComRecarga'
-import { cn } from '@/lib/utils'
-import { segmentado } from '@/components/shared/estilos'
 
 const TabSimulador = lazyComRecarga(() => import('@/components/tabs/TabSimulador'))
 const TabCotacao   = lazyComRecarga(() => import('@/components/tabs/TabCotacao'))
 
 /**
- * Orçamentos › Calcular: as duas formas de calcular num lugar só.
- *  - Preço na hora (antigo Simulador): conta na tela, para o balcão.
- *  - Orçamento completo (antigo Calcular): vários ambientes, vai pro n8n e pode ir no WhatsApp.
+ * Orçamentos › Calcular: uma tela principal, o orçamento completo (vários
+ * ambientes, persiana e cortina, total ao vivo). O Preço na hora virou consulta:
+ * abre por um link discreto, em `?modo=na-hora`, e não grava nada.
  *
- * O modo mora na URL (`?modo=na-hora|completo`). Cada lado só monta quando é
- * visitado e depois fica montado (escondido), para não perder o que foi digitado
- * ao alternar.
+ * Cada lado só monta quando é visitado e depois fica montado (escondido), para
+ * não perder o que foi digitado ao ir consultar um preço e voltar.
  */
 
-type Modo = 'na-hora' | 'completo'
-
-const MODOS: { id: Modo; rotulo: string; ajuda: string }[] = [
-  { id: 'na-hora',  rotulo: 'Preço na hora',      ajuda: 'Calcula na tela, na hora — pensado para o balcão.' },
-  { id: 'completo', rotulo: 'Orçamento completo', ajuda: 'Vários ambientes: envia para cálculo e pode mandar o orçamento no WhatsApp.' },
-]
-
-const MODO_KEY = 'sombrear-calcular-modo'
-
-function modoSalvo(): Modo {
-  try {
-    return localStorage.getItem(MODO_KEY) === 'na-hora' ? 'na-hora' : 'completo'
-  } catch { return 'completo' }
-}
+const link = 'inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60'
 
 export default function TabCalcular() {
   const [searchParams, setSearchParams] = useSearchParams()
-  // ?modo= explícito sempre vence; sem ele, vale o último modo que a pessoa escolheu
-  const daUrl = searchParams.get('modo')
-  const modo: Modo = daUrl === 'na-hora' || daUrl === 'completo' ? daUrl : modoSalvo()
-  const [visitados, setVisitados] = useState<Set<Modo>>(() => new Set([modo]))
+  const consulta = searchParams.get('modo') === 'na-hora'
+  const [consultaVisitada, setConsultaVisitada] = useState(consulta)
+  if (consulta && !consultaVisitada) setConsultaVisitada(true)
 
-  // visitar um modo (pelo seletor ou direto pela URL) o mantém montado
-  if (!visitados.has(modo)) setVisitados(prev => new Set([...prev, modo]))
-
-  function trocar(novo: Modo) {
-    try { localStorage.setItem(MODO_KEY, novo) } catch { /* sem armazenamento: só não lembra */ }
+  function ir(paraConsulta: boolean) {
     setSearchParams(prev => {
       const p = new URLSearchParams(prev)
-      p.set('modo', novo)
+      if (paraConsulta) p.set('modo', 'na-hora')
+      else p.delete('modo')
       return p
     }, { replace: true })
   }
 
   return (
     <div className="space-y-4">
-      <div className="space-y-1.5 text-center">
-        <div className={cn(segmentado.trilho, 'mx-auto w-fit')}>
-          {MODOS.map(({ id, rotulo }) => (
-            <button key={id} onClick={() => trocar(id)} aria-pressed={modo === id}
-              className={cn(segmentado.item, modo === id ? segmentado.ativo : segmentado.inativo)}>
-              {rotulo}
-            </button>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground">{MODOS.find(m => m.id === modo)?.ajuda}</p>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-display text-lg font-bold tracking-tight text-foreground">
+          {consulta ? 'Preço na hora' : 'Novo orçamento'}
+        </h2>
+        {consulta ? (
+          <button type="button" onClick={() => ir(false)} className={link}>
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />Voltar ao orçamento
+          </button>
+        ) : (
+          <button type="button" onClick={() => ir(true)} className={link}>
+            Só consultar preço<ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
-      {visitados.has('na-hora') && (
+      {consultaVisitada && (
         <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-muted/40" />}>
-          <div className={modo === 'na-hora' ? undefined : 'tab-hidden'}>
-            <TabSimulador />
+          <div className={consulta ? undefined : 'tab-hidden'}>
+            <TabSimulador soConsulta />
           </div>
         </Suspense>
       )}
-      {visitados.has('completo') && (
-        <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-muted/40" />}>
-          <div className={modo === 'completo' ? undefined : 'tab-hidden'}>
-            <TabCotacao />
-          </div>
-        </Suspense>
-      )}
+      <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-muted/40" />}>
+        <div className={consulta ? 'tab-hidden' : undefined}>
+          <TabCotacao />
+        </div>
+      </Suspense>
     </div>
   )
 }
