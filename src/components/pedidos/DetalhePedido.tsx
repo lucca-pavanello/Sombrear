@@ -67,30 +67,30 @@ export default function DetalhePedido({ pedido, admin, onEditar, onCopiado }: {
     ? `${String(o.largura).replace('.', ',')} × ${String(o.altura).replace('.', ',')} m`
     : '')
 
-  const th = 'px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground'
+  const th = 'px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wider text-muted-foreground'
   const colunas = admin ? 7 : 5
 
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] text-sm">
+        <table className="w-full min-w-[620px] table-fixed text-sm">
           <colgroup>
-            <col className="w-[18%]" />
-            <col />
-            <col className="w-16" />
-            <col className="w-32" />
-            {admin && <col className="w-32" />}
-            {admin && <col className="w-20" />}
-            <col className="w-20" />
+            <col className="w-[15%]" />
+            <col className={admin ? 'w-[31%]' : 'w-[45%]'} />
+            <col className="w-[9%]" />
+            <col className="w-[15%]" />
+            {admin && <col className="w-[14%]" />}
+            {admin && <col className="w-[9%]" />}
+            <col className="w-[7%]" />
           </colgroup>
           <thead>
-            <tr className="border-b border-border/60 bg-muted/20">
-              <th className={cn(th, 'text-left')}>Ambiente</th>
-              <th className={cn(th, 'text-left')}>Item</th>
-              <th className={cn(th, 'text-right')}>Peças</th>
-              <th className={cn(th, 'text-right')}>Valor</th>
-              {admin && <th className={cn(th, 'text-right')}>Custo</th>}
-              {admin && <th className={cn(th, 'text-right')}>Margem</th>}
+            <tr className="divide-x divide-border/60 border-b border-border/60 bg-muted/20">
+              <th className={th}>Ambiente</th>
+              <th className={th}>Item</th>
+              <th className={th}>Peças</th>
+              <th className={th}>Valor</th>
+              {admin && <th className={th}>Custo</th>}
+              {admin && <th className={th}>Margem</th>}
               <th className={th}><span className="sr-only">Ações</span></th>
             </tr>
           </thead>
@@ -100,7 +100,7 @@ export default function DetalhePedido({ pedido, admin, onEditar, onCopiado }: {
               return (
                 <Fragment key={o.id}>
                   <tr
-                    className={cn(admin && 'cursor-pointer transition-colors hover:bg-muted/20')}
+                    className={cn('divide-x divide-border/60 text-center', admin && 'cursor-pointer transition-colors hover:bg-muted/20')}
                     onClick={admin ? () => setAberto(a => (a === o.id ? null : o.id)) : undefined}
                     aria-expanded={admin ? expandido : undefined}
                   >
@@ -109,12 +109,12 @@ export default function DetalhePedido({ pedido, admin, onEditar, onCopiado }: {
                       <p className="font-medium text-foreground">{[o.modelo, o.tecido].filter(Boolean).join(' · ') || descricaoItem(o)}</p>
                       {medida(o) && <p className="text-xs tabular-nums text-muted-foreground">{medida(o)}</p>}
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{o.quantidade}</td>
-                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{formatCurrency(Number(o.valor_venda ?? 0))}</td>
-                    {admin && <td className="px-3 py-2.5 text-right tabular-nums text-foreground/75">{o.custo_tecido ? formatCurrency(Number(o.custo_tecido)) : '—'}</td>}
-                    {admin && <td className="px-3 py-2.5 text-right tabular-nums text-foreground/75">{pct(margemDe(o))}</td>}
-                    <td className="px-2 py-2.5">
-                      <div className="flex items-center justify-end gap-0.5">
+                    <td className="px-3 py-2.5 tabular-nums">{o.quantidade}</td>
+                    <td className="px-3 py-2.5 font-semibold tabular-nums">{formatCurrency(Number(o.valor_venda ?? 0))}</td>
+                    {admin && <td className="px-3 py-2.5 tabular-nums text-foreground/75">{o.custo_tecido ? formatCurrency(Number(o.custo_tecido)) : '—'}</td>}
+                    {admin && <td className="px-3 py-2.5 tabular-nums text-foreground/75">{pct(margemDe(o))}</td>}
+                    <td className="px-1 py-2.5">
+                      <div className="flex items-center justify-center gap-0.5">
                         <Button variant="ghost" size="sm" aria-label={`Editar ${descricaoItem(o)}`} title="Editar item"
                           onClick={(e) => { e.stopPropagation(); onEditar(o) }}>
                           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -139,28 +139,33 @@ export default function DetalhePedido({ pedido, admin, onEditar, onCopiado }: {
               )
             })}
           </tbody>
+          <tfoot>
+            <tr className="divide-x divide-border/60 border-t border-border bg-muted/20 text-center">
+              <td colSpan={3} className="px-2 py-2">
+                <div className="flex flex-wrap items-center justify-center gap-1">
+                  {telefone && (
+                    <Button variant="ghost" size="sm" onClick={copiar}>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      Copiar telefone
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => navigate('/fechamento')}>
+                    Ver no Semanário
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                  {instalacao > 0 && <span className="px-2 text-xs tabular-nums text-muted-foreground">Instalação {formatCurrency(instalacao)}</span>}
+                </div>
+              </td>
+              <td className="px-3 py-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Total</p>
+                <p className="text-base font-bold tabular-nums text-foreground">{formatCurrency(pedido.total)}</p>
+              </td>
+              {admin && <td className="px-3 py-2 font-semibold tabular-nums text-foreground/75">{custo > 0 ? formatCurrency(custo) : '—'}</td>}
+              {admin && <td className="px-3 py-2 font-semibold tabular-nums text-foreground/75">{pct(margem)}</td>}
+              <td />
+            </tr>
+          </tfoot>
         </table>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border bg-muted/20 px-3 py-2">
-        <div className="flex flex-wrap items-center gap-1">
-          {telefone && (
-            <Button variant="ghost" size="sm" onClick={copiar}>
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              Copiar telefone
-            </Button>
-          )}
-          <Button variant="ghost" size="sm" onClick={() => navigate('/fechamento')}>
-            Ver no Semanário
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Button>
-        </div>
-        <p className="flex flex-wrap items-baseline justify-end gap-x-4 gap-y-1 px-2 text-xs tabular-nums text-muted-foreground">
-          {instalacao > 0 && <span>Instalação <span className="text-foreground">{formatCurrency(instalacao)}</span></span>}
-          {admin && <span>Custo <span className="text-foreground">{custo > 0 ? formatCurrency(custo) : '—'}</span></span>}
-          {admin && <span>Margem <span className="text-foreground">{pct(margem)}</span></span>}
-          <span className="text-sm">Total <span className="text-base font-bold text-foreground">{formatCurrency(pedido.total)}</span></span>
-        </p>
       </div>
     </div>
   )
