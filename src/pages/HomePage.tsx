@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { ClipboardCheck, ArrowRight, BarChart2, Bot, Calculator, CircleDollarSign, Wallet, Package, ShieldCheck, FileText, CheckCircle2, Clock, TrendingUp, Command, MessagesSquare } from 'lucide-react'
+import { ClipboardCheck, ArrowRight, BarChart2, Bot, Calculator, CircleDollarSign, Wallet, Package, ShieldCheck, FileText, CheckCircle2, Clock, TrendingUp, Command, MessagesSquare, Users, UserRound } from 'lucide-react'
 import { useProfile } from '@/hooks/useProfile'
 import { useOrcamentos } from '@/hooks/useOrcamentos'
 import { useCrmLeads } from '@/hooks/useAgenteIA'
@@ -394,12 +394,12 @@ export default function HomePage() {
               viajando={viajante === 'relatorios'}
               onClick={() => irArea('relatorios', '/relatorios')} />
           )}
-          {isAdmin && (
-            <AreaCard titulo="Admin" icon={ShieldCheck} animIcone="icon-guard" delay={540}
-              descricao="Gerenciar usuários, aprovar acessos e configurar permissões do sistema."
-              viajando={viajante === 'admin'}
-              onClick={() => irArea('admin', '/admin')} />
-          )}
+          <AreaCard titulo="Usuários" icon={isAdmin ? Users : UserRound} animIcone="icon-guard" delay={540}
+            descricao={isAdmin
+              ? 'Sua conta, todos os usuários, aprovação de acessos e permissões do sistema.'
+              : 'Sua conta: nome, e-mail e senha de acesso.'}
+            viajando={viajante === 'usuarios'}
+            onClick={() => irArea('usuarios', '/usuarios')} />
         </div>
       )}
 

@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, Suspense, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { lazyComRecarga } from '@/lib/lazyComRecarga'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { FileText, Bot, Calculator, Wallet, Sun, Moon, LogOut, ShieldCheck, BarChart2, ClipboardList, Package, Volume2, VolumeX, Sparkles, Tv2, TrendingUp, Users, X, LayoutDashboard, PackagePlus, ShoppingCart, MapPin, Truck, Zap, Settings, AlertTriangle, CircleDollarSign, Scissors, Store, MessagesSquare } from 'lucide-react'
+import { FileText, Bot, Calculator, Wallet, Sun, Moon, LogOut, ShieldCheck, BarChart2, ClipboardList, Package, Volume2, VolumeX, Sparkles, Tv2, TrendingUp, Users, UserRound, X, LayoutDashboard, PackagePlus, ShoppingCart, MapPin, Truck, Zap, Settings, AlertTriangle, CircleDollarSign, Scissors, Store, MessagesSquare } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useTheme } from '@/hooks/useTheme'
 import { useOrcamentos } from '@/hooks/useOrcamentos'
@@ -14,7 +14,6 @@ import { useToast } from '@/hooks/useToast'
 import { useCommandPalette } from '@/hooks/useCommandPalette'
 import Toaster from '@/components/ui/Toaster'
 import CommandPalette from '@/components/shared/CommandPalette'
-import EditProfileModal from '@/components/profile/EditProfileModal'
 import AvatarInitials from '@/components/shared/AvatarInitials'
 import SkeletonCard from '@/components/shared/SkeletonCard'
 import TopLoadingBar from '@/components/shared/TopLoadingBar'
@@ -43,9 +42,11 @@ const TabRelatorios   = lazyComRecarga(() => import('@/components/tabs/TabRelato
 const TabEstoque      = lazyComRecarga(() => import('@/components/tabs/TabEstoque'))
 const PainelAdmin     = lazyComRecarga(() => import('@/components/admin/PainelAdmin'))
 const PermissoesView  = lazyComRecarga(() => import('@/components/admin/PermissoesView'))
+// Minha conta = a ficha do EditProfileModal embutida na área Usuários
+const EditProfileModal = lazyComRecarga(() => import('@/components/profile/EditProfileModal'))
 const TabPrecos       = lazyComRecarga(() => import('@/components/admin/TabPrecos'))
 
-const VALID_TABS = ['calcular-orcamento', 'planilha', 'agente-ia', 'admin', 'analises', 'estoque', 'relatorios', 'precos', 'fechamento', 'conversas']
+const VALID_TABS = ['calcular-orcamento', 'planilha', 'agente-ia', 'usuarios', 'analises', 'estoque', 'relatorios', 'precos', 'fechamento', 'conversas']
 const DEFAULT_TAB = 'calcular-orcamento'
 function AskIATabBtn({ onMouseDown, onClick, active }: {
   onMouseDown: (e: React.MouseEvent<HTMLButtonElement>) => void
@@ -76,6 +77,13 @@ function ChatIATabBtn({ onMouseDown }: { onMouseDown: (e: React.MouseEvent<HTMLB
   return <AskIATabBtn onMouseDown={onMouseDown} onClick={abrir} active={aberto} />
 }
 
+// "Lucca Pavanello" → "Lucca" (o e-mail entra quando não há nome)
+function nomeCurto(p: { full_name?: string | null; email?: string | null }): string {
+  const raw = p.full_name?.trim() || p.email?.split('@')[0] || ''
+  const nome = raw.split(/\s+/)[0]
+  return nome ? nome.charAt(0).toUpperCase() + nome.slice(1) : ''
+}
+
 const SECTION_LABELS: Record<string, string> = {
   'orcamento': 'Orçamentos',
   'calcular-orcamento': 'Orçamentos',
@@ -84,7 +92,7 @@ const SECTION_LABELS: Record<string, string> = {
   'analises': 'Relatórios',
   'relatorios': 'Relatórios',
   'estoque': 'Estoque',
-  'admin': 'Admin',
+  'usuarios': 'Usuários',
   'precos': 'Tabela de Preços',
   'fechamento': 'Semanário',
   'conversas': 'Conversas',
@@ -93,7 +101,6 @@ const SECTION_LABELS: Record<string, string> = {
 export default function Dashboard() {
   // — state primeiro, sempre, para conformidade com Rules of Hooks —
   const [unreadCount, setUnreadCount] = useState(0)
-  const [profileModalOpen, setProfileModalOpen] = useState(false)
   const [showSplash, setShowSplash] = useState(true)
   const [splashFading, setSplashFading] = useState(false)
   const [tabIndicator, setTabIndicator] = useState({ left: 0, width: 0 })
@@ -127,7 +134,7 @@ export default function Dashboard() {
   const [mountedTabs, setMountedTabs] = useState<Set<string>>(() => {
     const raw = window.location.pathname.replace(/^\//, '') || DEFAULT_TAB
     const initial = (raw === 'estoque' || raw.startsWith('estoque/')) ? 'estoque'
-      : (raw === 'admin' || raw.startsWith('admin/')) ? 'admin'
+      : (raw === 'usuarios' || raw.startsWith('usuarios/')) ? 'usuarios'
       : raw.startsWith('orcamentos/') ? (raw.split('/')[1] || DEFAULT_TAB)
       : VALID_TABS.includes(raw) ? raw
       : DEFAULT_TAB
@@ -187,20 +194,21 @@ export default function Dashboard() {
 
   const rawPath = location.pathname.replace(/^\//, '')
   const isEstoquePath = rawPath === 'estoque' || rawPath.startsWith('estoque/')
-  const isAdminPath = rawPath === 'admin' || rawPath.startsWith('admin/')
+  // Usuários: todo mundo vê a própria conta; o admin ainda tem a visão geral e as Permissões
+  const isUsuariosPath = rawPath === 'usuarios' || rawPath.startsWith('usuarios/')
   const estoqueSub = isEstoquePath ? (rawPath.split('/')[1] || 'visao-geral') : 'visao-geral'
-  const adminSub = isAdminPath ? (rawPath.split('/')[1] || 'usuarios') : 'usuarios'
+  const usuariosSub = !isAdmin ? 'minha-conta'
+    : isUsuariosPath ? (rawPath.split('/')[1] || 'usuarios') : 'usuarios'
   const isOrcamentoPath = rawPath === 'orcamentos' || rawPath.startsWith('orcamentos/')
   const orcamentoSub = isOrcamentoPath ? (rawPath.split('/')[1] || DEFAULT_TAB) : null
   const tabFromUrl = isEstoquePath ? 'estoque'
-    : isAdminPath ? 'admin'
+    : isUsuariosPath ? 'usuarios'
     : isOrcamentoPath ? (orcamentoSub ?? DEFAULT_TAB)
     : (rawPath || DEFAULT_TAB)
   const ORCAMENTO_TABS = ['calcular-orcamento', 'planilha']
   const RELATORIOS_TABS = ['relatorios', 'analises']
-  // Enquanto o perfil carrega, não redireciona — evita flash para admins acessando /admin diretamente
+  // Enquanto o perfil carrega, não redireciona — evita flash para quem abre uma área direto pela URL
   const activeTab = VALID_TABS.includes(tabFromUrl)
-    && (tabFromUrl !== 'admin' || isAdmin || profileLoading)
     && (tabFromUrl !== 'precos' || canPrecos || profileLoading)
     && (tabFromUrl !== 'estoque' || canEstoque || profileLoading)
     && (tabFromUrl !== 'agente-ia' || canAgenteIA || profileLoading)
@@ -242,13 +250,13 @@ export default function Dashboard() {
   }
 
   useEffect(() => {
-    const ADMIN_ORDER = ['usuarios', 'permissoes']
+    const ADMIN_ORDER = ['usuarios', 'permissoes', 'minha-conta']
     const prev = prevAdminSubRef.current
-    if (prev !== adminSub) {
-      setAdminSubDir(ADMIN_ORDER.indexOf(adminSub) > ADMIN_ORDER.indexOf(prev) ? 'right' : 'left')
-      prevAdminSubRef.current = adminSub
+    if (prev !== usuariosSub) {
+      setAdminSubDir(ADMIN_ORDER.indexOf(usuariosSub) > ADMIN_ORDER.indexOf(prev) ? 'right' : 'left')
+      prevAdminSubRef.current = usuariosSub
     }
-  }, [adminSub])
+  }, [usuariosSub])
 
   // Depois que o voo termina, solta o nome (evita shared element duplicado em transições futuras)
   useEffect(() => {
@@ -263,7 +271,7 @@ export default function Dashboard() {
 
   function voltarInicio() {
     const area = isEstoqueArea ? 'estoque'
-      : isAdminArea ? 'admin'
+      : isUsuariosPath ? 'usuarios'
       : activeTab === 'agente-ia' ? 'agente-ia'
       : activeTab === 'precos' ? 'precos'
       : activeTab === 'fechamento' ? 'fechamento'
@@ -367,13 +375,13 @@ export default function Dashboard() {
         setFocusOpen(v => !v)
       }
       // 'Escape' → sai do Modo Foco (se estiver ativo e sem outros modais abertos)
-      if (e.key === 'Escape' && focusResponsavel && !profileModalOpen && !copilotOpen && !presentationOpen) {
+      if (e.key === 'Escape' && focusResponsavel && !copilotOpen && !presentationOpen) {
         setFocus(null)
       }
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [activeTab, focusResponsavel, profileModalOpen, copilotOpen, presentationOpen])
+  }, [activeTab, focusResponsavel, copilotOpen, presentationOpen])
 
   useEffect(() => {
     function handler(e: MouseEvent) {
@@ -387,7 +395,7 @@ export default function Dashboard() {
     setMountedTabs(prev => {
       if (prev.has(activeTab)) return prev
       // Não monta abas restritas enquanto o perfil está carregando ou sem permissão
-      if (activeTab === 'admin' && (profileLoading || !isAdmin)) return prev
+      if (activeTab === 'usuarios' && profileLoading) return prev
       if (activeTab === 'precos' && (profileLoading || !canPrecos)) return prev
       if (activeTab === 'agente-ia' && (profileLoading || !canAgenteIA)) return prev
       if (activeTab === 'conversas' && (profileLoading || !canConversas)) return prev
@@ -406,6 +414,9 @@ export default function Dashboard() {
       navigate('/orcamentos/planilha?filtro=sem-resposta', { replace: true })
     if (rawPath === 'orcamentos/agente-ia') navigate('/agente-ia', { replace: true })
     if (rawPath === 'admin/precos') navigate('/precos', { replace: true })
+    // a antiga área Admin virou Usuários (/admin/permissoes → /usuarios/permissoes)
+    else if (rawPath === 'admin' || rawPath.startsWith('admin/'))
+      navigate(`/usuarios${rawPath.slice('admin'.length)}${location.search}`, { replace: true })
     if (rawPath === 'orcamentos/simulador' || rawPath === 'simulador')
       navigate('/orcamentos/calcular-orcamento?modo=na-hora', { replace: true })
     // as rotas abaixo dependem de quem é o usuário: espera o perfil
@@ -518,7 +529,7 @@ export default function Dashboard() {
     const bar = tabBarRef.current
     if (!bar) return
     requestAnimationFrame(() => {
-      const indicatorTab = isEstoquePath ? estoqueSub : isAdminPath ? adminSub : activeTab
+      const indicatorTab = isEstoquePath ? estoqueSub : (isUsuariosPath && isAdmin) ? usuariosSub : activeTab
       const activeBtn = bar.querySelector(`[data-tab="${indicatorTab}"]`) as HTMLButtonElement | null
       if (!activeBtn) return
       const barRect = bar.getBoundingClientRect()
@@ -532,12 +543,12 @@ export default function Dashboard() {
         activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
       }
     })
-  }, [activeTab, estoqueSub, isEstoquePath, adminSub, isAdminPath])
+  }, [activeTab, estoqueSub, isEstoquePath, usuariosSub, isUsuariosPath, isAdmin])
 
   const TABS = useMemo(() => [
     ...(canOrcamento ? [{ id: 'orcamento', label: 'Orçamentos', icon: FileText, badge: unreadCount }] : []),
     ...(canEstoque ? [{ id: 'estoque', label: 'Estoque', icon: Package, badge: estoqueAlertas.length }] : []),
-    ...(isAdmin ? [{ id: 'admin', label: 'Admin', icon: ShieldCheck, badge: pendingCount }] : []),
+    { id: 'usuarios', label: 'Usuários', icon: Users, badge: isAdmin ? pendingCount : 0 },
   ], [isAdmin, canOrcamento, canEstoque, pendingCount, estoqueAlertas.length, unreadCount])
 
   const RELATORIOS_SUBTABS = useMemo(() => [
@@ -548,6 +559,7 @@ export default function Dashboard() {
   const ADMIN_SUBTABS = useMemo(() => [
     { id: 'usuarios',   label: 'Usuários',   icon: Users },
     { id: 'permissoes', label: 'Permissões', icon: ShieldCheck },
+    { id: 'minha-conta', label: 'Minha conta', icon: UserRound },
   ], [])
 
   const ESTOQUE_SUBTABS = useMemo(() => [
@@ -570,7 +582,8 @@ export default function Dashboard() {
   ], [])
 
   const isEstoqueArea = isEstoquePath
-  const isAdminArea = isAdminPath && isAdmin
+  // só o admin tem sub-abas; o usuário comum cai na área solo "Minha conta"
+  const isUsuariosArea = isUsuariosPath && isAdmin
   const isOrcamentoArea = isOrcamentoPath || ORCAMENTO_TABS.includes(rawPath)
   const isRelatoriosArea = RELATORIOS_TABS.includes(activeTab) && !isOrcamentoPath
 
@@ -861,7 +874,7 @@ export default function Dashboard() {
             {/* ── Grupo 4: Usuário — Admin badge, Avatar, Sair ── */}
             {isAdmin && pendingCount > 0 && (
               <button
-                onClick={() => handleTabChange('admin')}
+                onClick={() => handleTabChange('usuarios')}
                 className="relative rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground hover:scale-110 transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                 title="Aprovações pendentes"
                 aria-label="Aprovações pendentes"
@@ -875,17 +888,22 @@ export default function Dashboard() {
 
             {profile && (
               <button
-                onClick={() => setProfileModalOpen(true)}
-                className="relative rounded-full hover:ring-2 hover:ring-primary/60 hover:ring-offset-2 hover:ring-offset-background transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                title="Meu perfil"
-                aria-label="Meu perfil"
+                onClick={() => { uiSound.play('tab'); haptic('light'); navigate('/usuarios/minha-conta') }}
+                className="group flex items-center gap-2 rounded-full pr-0 md:pr-2.5 hover:bg-muted transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                title="Minha conta"
+                aria-label="Minha conta"
               >
-                <AvatarInitials name={profile.full_name || profile.email} size="sm" />
-                {isAdmin && (
-                  <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary ring-1 ring-background">
-                    <ShieldCheck className="h-2 w-2 text-white" />
-                  </span>
-                )}
+                <span className="relative">
+                  <AvatarInitials name={profile.full_name || profile.email} size="sm" />
+                  {isAdmin && (
+                    <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary ring-1 ring-background">
+                      <ShieldCheck className="h-2 w-2 text-white" />
+                    </span>
+                  )}
+                </span>
+                <span className="hidden md:inline max-w-[9rem] truncate text-sm font-medium text-muted-foreground group-hover:text-foreground">
+                  {nomeCurto(profile)}
+                </span>
               </button>
             )}
 
@@ -989,26 +1007,26 @@ export default function Dashboard() {
           {isEstoqueArea && isAIEstoqueEnabled() && (
             <ChatIATabBtn onMouseDown={handleTabRipple} />
           )}
-          {isAdminArea && ADMIN_SUBTABS.map(({ id, label, icon: Icon }) => (
+          {isUsuariosArea && ADMIN_SUBTABS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               data-tab={id}
               onClick={() => {
                 uiSound.play('tab')
                 haptic('light')
-                navigate(`/admin/${id}`)
+                navigate(`/usuarios/${id}`)
                 window.scrollTo({ top: 0, behavior: 'smooth' })
               }}
               onMouseDown={handleTabRipple}
               title={label}
               className={cn(
                 'relative flex flex-1 min-w-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                adminSub === id
+                usuariosSub === id
                   ? 'bg-card text-primary shadow-elevated'
                   : 'text-muted-foreground hover:text-foreground hover:bg-card/50',
               )}
             >
-              <Icon className="h-4 w-4 shrink-0" style={vtStyle((vtIcone === 'admin' || vtVolta) && adminSub === id)} />
+              <Icon className="h-4 w-4 shrink-0" style={vtStyle((vtIcone === 'usuarios' || vtVolta) && usuariosSub === id)} />
               <span className="hidden sm:inline truncate">{label}</span>
             </button>
           ))}
@@ -1077,12 +1095,15 @@ export default function Dashboard() {
             </button>
           ))}
           {/* ÁREAS SOLO: dentro delas só existe a própria área — navegação entre áreas é pelo Início */}
-          {(activeTab === 'agente-ia' || activeTab === 'precos' || activeTab === 'fechamento' || activeTab === 'conversas') ? (
+          {(activeTab === 'agente-ia' || activeTab === 'precos' || activeTab === 'fechamento' || activeTab === 'conversas'
+            || (activeTab === 'usuarios' && !isUsuariosArea)) ? (
             <button
               data-tab={activeTab}
               className="relative flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap bg-card text-primary shadow-elevated cursor-default"
             >
-              {activeTab === 'fechamento'
+              {activeTab === 'usuarios'
+                ? <><UserRound className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'usuarios' || (vtVolta && activeTab === 'usuarios'))} />Minha conta</>
+                : activeTab === 'fechamento'
                 ? <><Wallet className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'fechamento' || (vtVolta && activeTab === 'fechamento'))} />Semanário</>
                 : activeTab === 'conversas'
                 ? <><MessagesSquare className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'conversas' || (vtVolta && activeTab === 'conversas'))} />Conversas</>
@@ -1092,7 +1113,7 @@ export default function Dashboard() {
             </button>
           ) : (
           /* SECTION TABS (fallback) */
-          !isOrcamentoArea && !isEstoqueArea && !isAdminArea && !isRelatoriosArea && (
+          !isOrcamentoArea && !isEstoqueArea && !isUsuariosArea && !isRelatoriosArea && (
             TABS.map(({ id, label, icon: Icon, badge }) => (
               <button
                 key={id}
@@ -1187,27 +1208,21 @@ export default function Dashboard() {
               </div>
             </Suspense>
           )}
-          {mountedTabs.has('admin') && isAdmin && (
+          {mountedTabs.has('usuarios') && profile && (
             <Suspense fallback={<TabSkeleton />}>
-              <div className={activeTab === 'admin' ? (tabDir === 'right' ? 'tab-active-right' : 'tab-active-left') : 'tab-hidden'}>
-                <div key={adminSub} className={adminSubDir === 'right' ? 'tab-active-right' : 'tab-active-left'}>
-                  {adminSub === 'usuarios'   && <PainelAdmin toast={toast} />}
-                  {adminSub === 'permissoes' && <PermissoesView toast={toast} />}
+              <div className={activeTab === 'usuarios' ? (tabDir === 'right' ? 'tab-active-right' : 'tab-active-left') : 'tab-hidden'}>
+                <div key={usuariosSub} className={adminSubDir === 'right' ? 'tab-active-right' : 'tab-active-left'}>
+                  {isAdmin && usuariosSub === 'usuarios'   && <PainelAdmin toast={toast} />}
+                  {isAdmin && usuariosSub === 'permissoes' && <PermissoesView toast={toast} />}
+                  {usuariosSub === 'minha-conta' && (
+                    <EditProfileModal key={profile.id} variant="pagina" mode="self" targetProfile={profile} onClose={() => {}} toast={toast} />
+                  )}
                 </div>
               </div>
             </Suspense>
           )}
         </div>
       </main>
-
-      {profileModalOpen && profile && (
-        <EditProfileModal
-          mode="self"
-          targetProfile={profile}
-          onClose={() => setProfileModalOpen(false)}
-          toast={toast}
-        />
-      )}
 
       <CommandPalette open={paletteOpen} onClose={closePalette} orcamentos={orcamentos} />
 

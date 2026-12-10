@@ -18,9 +18,12 @@ interface Props {
   targetProfile: Profile
   onClose: () => void
   toast: (type: 'success' | 'error', message: string) => void
+  /** 'pagina' = a mesma ficha embutida na área Usuários (Minha conta), sem overlay nem fechar */
+  variant?: 'modal' | 'pagina'
 }
 
-export default function EditProfileModal({ mode, targetProfile, onClose, toast }: Props) {
+export default function EditProfileModal({ mode, targetProfile, onClose, toast, variant = 'modal' }: Props) {
+  const isPagina = variant === 'pagina'
   const qc = useQueryClient()
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -46,14 +49,20 @@ export default function EditProfileModal({ mode, targetProfile, onClose, toast }
     password !== '' ||
     confirmPassword !== ''
 
+  function descartar() {
+    setFullName(initialName); setEmail(initialEmail)
+    setPassword(''); setConfirmPassword(''); setShowPassword(false)
+  }
+
   function handleClose() {
+    if (isPagina) { descartar(); return }
     if (isDirty && !window.confirm('Há alterações não salvas. Deseja descartar?')) return
     onClose()
   }
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') handleClose()
+      if (e.key === 'Escape' && !isPagina) handleClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -61,6 +70,7 @@ export default function EditProfileModal({ mode, targetProfile, onClose, toast }
   }, [isDirty])
 
   useEffect(() => {
+    if (isPagina) return
     const prev = document.activeElement as HTMLElement | null
     panelRef.current?.focus()
     return () => { prev?.focus() }
@@ -82,11 +92,14 @@ export default function EditProfileModal({ mode, targetProfile, onClose, toast }
     try {
       // Step 1: update full_name in profiles if changed
       if (fullName !== initialName) {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('profiles')
           .update({ full_name: fullName })
           .eq('id', targetProfile.id)
+          .select('id')
         if (error) throw new Error(`Nome: ${error.message}`)
+        // sem policy de UPDATE o banco não dá erro: só não muda nenhuma linha
+        if (!data?.length) throw new Error('Nome: sem permissão para alterar. Fale com o administrador.')
       }
 
       // Step 2 (self only): update email if changed
@@ -114,7 +127,8 @@ export default function EditProfileModal({ mode, targetProfile, onClose, toast }
       } else {
         toast('success', parts.length > 0 ? `${parts.join(', ')} atualizado${parts.length > 1 ? 's' : ''}!` : 'Sem alterações.')
       }
-      onClose()
+      if (isPagina) { setPassword(''); setConfirmPassword(''); setShowPassword(false); if (email !== initialEmail) setEmail(initialEmail) }
+      else onClose()
     } catch (err) {
       console.error('[EditProfileModal] submit error:', err)
       toast('error', err instanceof Error ? err.message : 'Erro ao salvar.')
@@ -140,18 +154,13 @@ export default function EditProfileModal({ mode, targetProfile, onClose, toast }
     }
   }
 
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="modal-title-profile"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-background/70 backdrop-blur-[2px]"
-      onClick={(e) => { if (e.target === e.currentTarget) handleClose() }}
-    >
+  const painel = (
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="w-full sm:max-w-md bg-card rounded-t-2xl sm:rounded-2xl shadow-elevated max-h-[92dvh] flex flex-col outline-none"
+        className={isPagina
+          ? 'mx-auto w-full max-w-xl bg-card rounded-2xl border shadow-sm flex flex-col outline-none'
+          : 'w-full sm:max-w-md bg-card rounded-t-2xl sm:rounded-2xl shadow-elevated max-h-[92dvh] flex flex-col outline-none'}
       >
         {/* Header */}
         <div className="flex items-center gap-3 border-b px-5 py-4 shrink-0">
@@ -159,7 +168,7 @@ export default function EditProfileModal({ mode, targetProfile, onClose, toast }
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2">
               <h2 id="modal-title-profile" className="font-display text-base font-semibold truncate">
-                {mode === 'self' ? 'Meu Perfil' : (targetProfile.full_name || targetProfile.email)}
+                {mode === 'self' ? (isPagina ? 'Minha conta' : 'Meu Perfil') : (targetProfile.full_name || targetProfile.email)}
               </h2>
               {isDirty && (
                 <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
@@ -169,16 +178,18 @@ export default function EditProfileModal({ mode, targetProfile, onClose, toast }
             </div>
             <p className="text-xs text-muted-foreground truncate">{targetProfile.email}</p>
           </div>
-          <button
-            onClick={handleClose}
-            className="shrink-0 rounded-lg p-1.5 hover:bg-muted transition-colors"
-            aria-label="Fechar"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {!isPagina && (
+            <button
+              onClick={handleClose}
+              className="shrink-0 rounded-lg p-1.5 hover:bg-muted transition-colors"
+              aria-label="Fechar"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
-        <form onSubmit={handleSubmit} className="overflow-y-auto flex-1 p-5 space-y-4">
+        <form onSubmit={handleSubmit} className={cn('flex-1 p-5 space-y-4', !isPagina && 'overflow-y-auto')}>
 
           {/* Dados pessoais */}
           <SectionDivider label="Dados pessoais" />
@@ -340,9 +351,10 @@ export default function EditProfileModal({ mode, targetProfile, onClose, toast }
             <button
               type="button"
               onClick={handleClose}
-              className="flex-1 rounded-lg border px-4 py-3 text-sm font-medium hover:bg-muted transition-colors"
+              disabled={isPagina && !isDirty}
+              className="flex-1 rounded-lg border px-4 py-3 text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
             >
-              Cancelar
+              {isPagina ? 'Descartar' : 'Cancelar'}
             </button>
             <button
               type="submit"
@@ -354,6 +366,19 @@ export default function EditProfileModal({ mode, targetProfile, onClose, toast }
           </div>
         </form>
       </div>
+  )
+
+  if (isPagina) return painel
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title-profile"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-background/70 backdrop-blur-[2px]"
+      onClick={(e) => { if (e.target === e.currentTarget) handleClose() }}
+    >
+      {painel}
     </div>
   )
 }
