@@ -12,6 +12,7 @@ describe('atendentes', () => {
     expect(ehIA(AMANDA)).toBe(true)
     expect(rotuloDoAgente(AMANDA)).toBe('Amanda (IA)')
     expect(rotuloDoAgente(THAIS)).toBe('Thaís')
+    expect(rotuloDoAgente({ nome: 'Atendente Stella' })).toBe('Stella')
   })
 
   it('quem atende cada conversa', () => {

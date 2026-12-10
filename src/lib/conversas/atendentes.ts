@@ -18,10 +18,11 @@ const semAcento = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLow
 /** a Amanda é a IA: o usuário dela no Chatwoot se chama "Atendente Amanda" */
 export const ehIA = (a: Pick<Agente, 'nome'>) => /\bamanda\b/.test(semAcento(a.nome))
 
-/** "Atendente Amanda" → "Amanda (IA)"; o resto, o primeiro nome */
+/** "Atendente Amanda" → "Amanda (IA)"; o resto, o primeiro nome sem o "Atendente" da assinatura ("Atendente Stella" → "Stella") */
 export function rotuloDoAgente(a: Pick<Agente, 'nome'>): string {
   if (ehIA(a)) return 'Amanda (IA)'
-  return a.nome.trim().split(/\s+/)[0] || a.nome
+  const nome = a.nome.trim().replace(/^atendente\s+/i, '')
+  return nome.split(/\s+/)[0] || a.nome
 }
 
 /** o id de quem atende a conversa; null = ninguém (ou não deu para ler) */
