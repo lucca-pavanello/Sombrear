@@ -59,23 +59,20 @@ describe('handoff (code_handoff | pedido_ou_pessoa vivo)', () => {
     const { h } = await ho('quero fazer a cotação no rolô. Deixando a cortina por enquanto')
     expect(h.handoff).toBe(false)
   })
-  it('pedido misto (cortina romana + persiana): o aviso vai pelo canal de avisos no ativo, nunca pela Uazapi da loja', async () => {
+  // v15 (10/12): trava de cortina desligada no n8n — a Amanda cota cortina; só serviço vai pra equipe
+  it('cortina romana + persiana: sem pedido misto e sem aviso, a Amanda cota as duas', async () => {
     const { h, avisosEnviados, p } = await ho('quero cortina romana na sala 2x1,5 e persiana rolô no quarto 1,2x1,4')
     expect(h.handoff).toBe(false)
-    expect(avisosEnviados.length).toBe(1)
-    expect(p.r.grupo.length).toBe(1)
-    expect(p.r.grupo[0]).toContain('Quer orçamento de cortina romana')
-    expect(h.contexto_ia).toContain('A cortina NÃO é com você')
-    // a memória do workflow ($getWorkflowStaticData) ficou gravada
-    expect(p.r.estado.get(chaveEstado(900))).toBeTruthy()
-  })
-  it('na sombra o aviso do pedido misto não sai', async () => {
-    const { avisosEnviados, p } = await ho('quero cortina romana na sala 2x1,5 e persiana rolô no quarto 1,2x1,4', { modo: 'sombra' })
-    expect(avisosEnviados.length).toBe(1)
+    expect(avisosEnviados.length).toBe(0)
     expect(p.r.grupo).toEqual([])
   })
-  it('cortina de tecido: pergunta o que falta pra equipe', async () => {
+  it('cortina de tecido: a Amanda cota, não passa pra equipe', async () => {
     const { h } = await ho('quero orçamento de cortina de linho com trilho')
+    expect(h.handoff).toBe(false)
+    expect(h.etapa).toBe('')
+  })
+  it('lavagem de cortina continua indo pra equipe', async () => {
+    const { h } = await ho('quero fazer a lavagem das cortinas da sala')
     expect(h.handoff).toBe(true)
     expect(['pedir_cortina', 'cortina_recebida']).toContain(h.etapa)
   })

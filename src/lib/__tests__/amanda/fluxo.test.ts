@@ -246,7 +246,8 @@ describe('ia_responde (config_automacoes) pelas portas de verdade', () => {
 describe('estado do handoff por conversa', () => {
   it('cada conversa grava a própria linha (n8n_global:<conversa>), sem disputar uma linha global', async () => {
     const p = portasFalsas({ modo: 'sombra' })
-    const msg = 'quero cortina romana na sala 2x1,5 e persiana rolô no quarto 1,2x1,4'
+    // lavagem de cortina grava o serviço na memória do workflow (o pedido misto de cortina saiu em 10/12)
+    const msg = 'quero fazer a lavagem das cortinas da sala'
     await rodada(p, corpo({ content: msg, conversation: { id: 900 } }))
     await rodada(p, corpo({ content: msg, sender: { id: 78, name: 'Ana Teste', phone_number: '+5511900000001' }, conversation: { id: 901 } }))
     expect([...p.r.estado.keys()].filter((k) => k.startsWith('n8n_global')).sort()).toEqual([chaveEstado(900), chaveEstado(901)])

@@ -48,9 +48,9 @@ const montarAviso = ({ nome, telefone, situacao, resumo, link }) => {
 // v5 (feedback da loja): quando o cliente cita a Stella, a Amanda NAO pergunta o que ele prefere — ela se apresenta
 // e AFIRMA que vai informar a Stella. Se o nome do cliente ja e conhecido, avisa o time na hora; se nao, pede o nome
 // e so avisa quando ele responder. O estado mora nas etiquetas da conversa (ja vem no payload do webhook).
-// ---- TEMPORARIO: cortina ainda nao esta pronta pra IA cotar (preco de venda dos tecidos em aberto).
-// Quando fechar, vire para false — a Amanda volta a cotar cortina normalmente.
-const CORTINA_PARA_EQUIPE = true;
+// ---- v15 (10/12, Lucca): trava de cortina DESLIGADA — a Amanda cota cortina pela calculadora.
+// So o SERVICO na cortina (lavagem, limpeza, conserto) continua indo pra equipe (ver querCortina).
+const CORTINA_PARA_EQUIPE = false;
 
 const si4 = $('setarInfo4').first().json.msg || {};
 const body = $('Webhook3').first().json.body || {};
@@ -162,7 +162,7 @@ const cortinaEhPersiana = cortinaGenerica && persianaNoCrm && !pedeCortina;
 const confirmarCortina = cortinaGenerica && !cortinaEhPersiana && !confirmando && !cortinaComEquipe;
 const querCortina = !respondeuPersiana && !naoSabe && !confirmarCortina && !cortinaComEquipe && (!!confirmando ||
   (cortinaNomeada && !persianaAParte) ||
-  (CORTINA_PARA_EQUIPE && citaCortina && !negaCortina && !adiaCortina && !trocarCortina && !citaPersiana && !cortinaEhPersiana));
+  ((CORTINA_PARA_EQUIPE || SERVICO.test(t)) && citaCortina && !negaCortina && !adiaCortina && !trocarCortina && !citaPersiana && !cortinaEhPersiana));
 // o que a Amanda precisa saber quando a resposta foi "persiana" (a pergunta e o pedido nao passaram por ela)
 let contexto_ia = respondeuPersiana || naoSabe ? '\n---\nCONTEXTO (sistema): o cliente tinha escrito "' + String(confirmando.msg || '').slice(0, 300)
   + '"; o sistema perguntou se era cortina de tecido ou persiana (Rolô, Romana, Double) e ele respondeu agora. '
