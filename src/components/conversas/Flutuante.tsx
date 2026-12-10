@@ -8,7 +8,7 @@ const FOLGA = 6  // entre o botão e o painel
 /**
  * Painel que abre colado num botão (menu de filtros, etiquetar a conversa). Vai num portal com
  * posição fixa: a coluna da lista corta o que passa da borda. Esc e clique fora fecham; sem
- * espaço embaixo, abre para cima. Mesmo jeito do MenuPerfil.
+ * espaço embaixo, abre para cima.
  */
 export default function Flutuante({ ancora, aberto, fechar, largura = 264, alinhar = 'fim', rotulo, className, children }: {
   ancora: RefObject<HTMLElement | null>

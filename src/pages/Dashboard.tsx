@@ -2,7 +2,8 @@ import { useEffect, useState, useRef, Suspense, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { lazyComRecarga } from '@/lib/lazyComRecarga'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { ClipboardCheck, FileText, Bot, Calculator, Wallet, Sun, Moon, ShieldCheck, BarChart2, ClipboardList, Package, Volume2, VolumeX, Sparkles, Tv2, TrendingUp, Users, X, LayoutDashboard, PackagePlus, ShoppingCart, MapPin, Truck, Zap, Settings, AlertTriangle, CircleDollarSign, Scissors, Store, MessagesSquare } from 'lucide-react'
+import { ClipboardCheck, FileText, Bot, Calculator, Wallet, Sun, Moon, LogOut, ShieldCheck, BarChart2, ClipboardList, Package, Volume2, VolumeX, Sparkles, Tv2, TrendingUp, Users, X, LayoutDashboard, PackagePlus, ShoppingCart, MapPin, Truck, Zap, Settings, AlertTriangle, CircleDollarSign, Scissors, Store, MessagesSquare } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
 import { useTheme } from '@/hooks/useTheme'
 import { useOrcamentos } from '@/hooks/useOrcamentos'
 import { useAgenteIARealtime } from '@/hooks/useAgenteIA'
@@ -14,7 +15,6 @@ import { useCommandPalette } from '@/hooks/useCommandPalette'
 import Toaster from '@/components/ui/Toaster'
 import CommandPalette from '@/components/shared/CommandPalette'
 import EditProfileModal from '@/components/profile/EditProfileModal'
-import MenuPerfil from '@/components/shared/MenuPerfil'
 import AvatarInitials from '@/components/shared/AvatarInitials'
 import SkeletonCard from '@/components/shared/SkeletonCard'
 import TopLoadingBar from '@/components/shared/TopLoadingBar'
@@ -46,9 +46,6 @@ const TabEstoque      = lazyComRecarga(() => import('@/components/tabs/TabEstoqu
 const PainelAdmin     = lazyComRecarga(() => import('@/components/admin/PainelAdmin'))
 const PermissoesView  = lazyComRecarga(() => import('@/components/admin/PermissoesView'))
 const TabPrecos       = lazyComRecarga(() => import('@/components/admin/TabPrecos'))
-
-/** a Tabela de Preços como aba da barra do Estoque */
-const PRECOS_SUBTAB = { id: 'precos', label: 'Preços', icon: CircleDollarSign }
 
 const VALID_TABS = ['calcular-orcamento', 'planilha', 'agente-ia', 'admin', 'analises', 'estoque', 'relatorios', 'precos', 'fechamento', 'acompanhar', 'conversas']
 const DEFAULT_TAB = 'calcular-orcamento'
@@ -268,7 +265,8 @@ export default function Dashboard() {
   function voltarInicio() {
     const area = isEstoqueArea ? 'estoque'
       : isAdminArea ? 'admin'
-      : activeTab === 'agente-ia' ? 'relatorios'
+      : activeTab === 'agente-ia' ? 'agente-ia'
+      : activeTab === 'precos' ? 'precos'
       : activeTab === 'fechamento' ? 'fechamento'
       : activeTab === 'conversas' ? 'conversas'
       : RELATORIOS_TABS.includes(activeTab) ? 'relatorios'
@@ -546,12 +544,9 @@ export default function Dashboard() {
   ], [isAdmin, canOrcamento, canEstoque, pendingCount, estoqueAlertas.length, unreadCount])
 
   const RELATORIOS_SUBTABS = useMemo(() => [
-    ...(canAgenteIA ? [{ id: 'agente-ia', label: 'Agente IA', icon: Bot }] : []),
-    ...(canOrcamento || canFechamento ? [
-      { id: 'relatorios', label: 'Por canal', icon: BarChart2  },
-      { id: 'analises',   label: 'Análises',  icon: TrendingUp },
-    ] : []),
-  ], [canAgenteIA, canOrcamento, canFechamento])
+    { id: 'relatorios', label: 'Por canal', icon: BarChart2  },
+    { id: 'analises',   label: 'Análises',  icon: TrendingUp },
+  ], [])
 
   const ADMIN_SUBTABS = useMemo(() => [
     { id: 'usuarios',   label: 'Usuários',   icon: Users },
@@ -585,12 +580,10 @@ export default function Dashboard() {
     { id: 'acompanhar',         label: 'Acompanhar', icon: ClipboardCheck, badge: aguardandoResposta },
   ], [aguardandoResposta])
 
-  // Tabela de Preços mora dentro do Estoque (Lucca, 29/11/2026): mesma barra, aba Preços
-  const isEstoqueArea = isEstoquePath || activeTab === 'precos'
+  const isEstoqueArea = isEstoquePath
   const isAdminArea = isAdminPath && isAdmin
   const isOrcamentoArea = isOrcamentoPath || ORCAMENTO_TABS.includes(rawPath)
-  // Agente IA mora dentro de Relatórios (Lucca, 29/11/2026)
-  const isRelatoriosArea = (RELATORIOS_TABS.includes(activeTab) || activeTab === 'agente-ia') && !isOrcamentoPath
+  const isRelatoriosArea = RELATORIOS_TABS.includes(activeTab) && !isOrcamentoPath
 
   function MagneticBtn({ children, style, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
     const [off, setOff] = useState({ x: 0, y: 0 })
@@ -876,8 +869,45 @@ export default function Dashboard() {
 
             <span className="h-4 w-px bg-border/50 mx-1.5" />
 
-            {/* ── Grupo 4: Usuário — o menu do perfil (Admin e Sair moram nele desde 29/11/2026) ── */}
-            <MenuPerfil aoAbrirPerfil={() => setProfileModalOpen(true)} />
+            {/* ── Grupo 4: Usuário — Admin badge, Avatar, Sair ── */}
+            {isAdmin && pendingCount > 0 && (
+              <button
+                onClick={() => handleTabChange('admin')}
+                className="relative rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground hover:scale-110 transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                title="Aprovações pendentes"
+                aria-label="Aprovações pendentes"
+              >
+                <ShieldCheck className="h-4 w-4" />
+                <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-white">
+                  {pendingCount}
+                </span>
+              </button>
+            )}
+
+            {profile && (
+              <button
+                onClick={() => setProfileModalOpen(true)}
+                className="relative rounded-full hover:ring-2 hover:ring-primary/60 hover:ring-offset-2 hover:ring-offset-background transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                title="Meu perfil"
+                aria-label="Meu perfil"
+              >
+                <AvatarInitials name={profile.full_name || profile.email} size="sm" />
+                {isAdmin && (
+                  <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary ring-1 ring-background">
+                    <ShieldCheck className="h-2 w-2 text-white" />
+                  </span>
+                )}
+              </button>
+            )}
+
+            <MagneticBtn
+              onClick={() => supabase.auth.signOut()}
+              className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              title="Sair"
+              aria-label="Sair"
+            >
+              <LogOut className="h-4 w-4" />
+            </MagneticBtn>
           </div>
         </div>
       </header>
@@ -943,35 +973,31 @@ export default function Dashboard() {
               }}
             />
           )}
-          {isEstoqueArea && ESTOQUE_SUBTABS
-            .filter(() => canEstoque)
-            .flatMap(t => t.id === 'produtos' && canPrecos ? [t, PRECOS_SUBTAB] : [t])
-            .concat(!canEstoque && canPrecos ? [PRECOS_SUBTAB] : [])
-            .map(({ id, label, icon: Icon }) => (
+          {isEstoqueArea && ESTOQUE_SUBTABS.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
                 data-tab={id}
                 onClick={() => {
                   uiSound.play('tab')
                   haptic('light')
-                  navigate(id === 'precos' ? '/precos' : `/estoque/${id}`)
+                  navigate(`/estoque/${id}`)
                   window.scrollTo({ top: 0, behavior: 'smooth' })
                 }}
                 onMouseDown={handleTabRipple}
                 title={label}
                 className={cn(
                   'relative flex shrink-0 min-w-[60px] md:flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                  (id === 'precos' ? activeTab === 'precos' : isEstoquePath && estoqueSub === id)
+                  estoqueSub === id
                     ? 'bg-card text-primary shadow-elevated'
                     : 'text-muted-foreground hover:text-foreground hover:bg-card/50',
                 )}
               >
-                <Icon className="h-4 w-4 shrink-0" style={vtStyle((vtIcone === 'estoque' || vtVolta) && (id === 'precos' ? activeTab === 'precos' : isEstoquePath && estoqueSub === id))} />
+                <Icon className="h-4 w-4 shrink-0" style={vtStyle((vtIcone === 'estoque' || vtVolta) && estoqueSub === id)} />
                 <span className="hidden sm:inline truncate">{label}</span>
               </button>
             ))
           }
-          {isEstoquePath && isAIEstoqueEnabled() && (
+          {isEstoqueArea && isAIEstoqueEnabled() && (
             <ChatIATabBtn onMouseDown={handleTabRipple} />
           )}
           {isAdminArea && ADMIN_SUBTABS.map(({ id, label, icon: Icon }) => (
@@ -1062,14 +1088,18 @@ export default function Dashboard() {
             </button>
           ))}
           {/* ÁREAS SOLO: dentro delas só existe a própria área — navegação entre áreas é pelo Início */}
-          {(activeTab === 'fechamento' || activeTab === 'conversas') ? (
+          {(activeTab === 'agente-ia' || activeTab === 'precos' || activeTab === 'fechamento' || activeTab === 'conversas') ? (
             <button
               data-tab={activeTab}
               className="relative flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap bg-card text-primary shadow-elevated cursor-default"
             >
               {activeTab === 'fechamento'
                 ? <><Wallet className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'fechamento' || (vtVolta && activeTab === 'fechamento'))} />Semanário</>
-                : <><MessagesSquare className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'conversas' || (vtVolta && activeTab === 'conversas'))} />Conversas</>}
+                : activeTab === 'conversas'
+                ? <><MessagesSquare className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'conversas' || (vtVolta && activeTab === 'conversas'))} />Conversas</>
+                : activeTab === 'agente-ia'
+                ? <><Bot className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'agente-ia' || (vtVolta && activeTab === 'agente-ia'))} />Agente IA</>
+                : <><CircleDollarSign className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'precos' || (vtVolta && activeTab === 'precos'))} />Tabela de Preços</>}
             </button>
           ) : (
           /* SECTION TABS (fallback) */

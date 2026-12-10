@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { ClipboardCheck, ArrowRight, BarChart2, Bot, Calculator, Wallet, Package, ShieldCheck, FileText, CheckCircle2, Clock, TrendingUp, Command, MessagesSquare } from 'lucide-react'
+import { ClipboardCheck, ArrowRight, BarChart2, Bot, Calculator, CircleDollarSign, Wallet, Package, ShieldCheck, FileText, CheckCircle2, Clock, TrendingUp, Command, MessagesSquare } from 'lucide-react'
 import { useProfile } from '@/hooks/useProfile'
 import { useOrcamentos } from '@/hooks/useOrcamentos'
 import { useCrmLeads } from '@/hooks/useAgenteIA'
@@ -10,10 +10,6 @@ import { useCommandPalette } from '@/hooks/useCommandPalette'
 import { useCountUp } from '@/hooks/useCountUp'
 import CommandPalette from '@/components/shared/CommandPalette'
 import AvatarInitials from '@/components/shared/AvatarInitials'
-import MenuPerfil from '@/components/shared/MenuPerfil'
-import EditProfileModal from '@/components/profile/EditProfileModal'
-import Toaster from '@/components/ui/Toaster'
-import { useToast } from '@/hooks/useToast'
 import { formatCurrency, cn } from '@/lib/utils'
 import { comTransicao } from '@/lib/viewTransition'
 import { ADMIN_EMAIL, ESTOQUE_EMAIL } from '@/lib/constants'
@@ -272,8 +268,6 @@ export default function HomePage() {
   const temAtividadeHoje = recentes.length > 0 &&
     (Date.now() - new Date(recentes[0].created_at).getTime()) < 24 * 60 * 60 * 1000
 
-  const [perfilAberto, setPerfilAberto] = useState(false)
-  const { toasts, toast, dismiss } = useToast()
   const nome = primeiroNome(profile)
   const dataLonga = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -284,11 +278,6 @@ export default function HomePage() {
         <div className="dot-grid absolute inset-0" />
         <div className="aurora-a absolute -top-44 -right-44 h-[560px] w-[560px] rounded-full bg-primary/[0.07] dark:bg-primary/[0.11] blur-3xl" />
         <div className="aurora-b absolute -bottom-48 -left-44 h-[640px] w-[640px] rounded-full bg-amber-400/[0.06] dark:bg-amber-400/[0.09] blur-3xl" />
-      </div>
-
-      {/* Menu do perfil no canto: Meu perfil, Administração (admin) e Sair */}
-      <div className="absolute right-4 top-4 md:right-6 md:top-6 z-10">
-        <MenuPerfil tamanho="md" aoAbrirPerfil={() => setPerfilAberto(true)} />
       </div>
 
       {/* Logo + saudação */}
@@ -368,14 +357,18 @@ export default function HomePage() {
               viajando={viajante === 'orcamento'}
               onClick={() => irArea('orcamento', '/orcamentos/calcular-orcamento')} />
           )}
-          {/* Estoque e Tabela de Preços viraram uma área só (Lucca, 29/11/2026) */}
-          {(canEstoque || canPrecos) && (
-            <AreaCard titulo={canEstoque ? 'Estoque e Preços' : 'Tabela de Preços'} icon={Package} animIcone="icon-sway" delay={330}
-              descricao={canEstoque
-                ? 'Materiais, fornecedores, entradas e vendas, e a tabela de preços que alimenta os orçamentos.'
-                : 'Preços, promoções, simulador e o assistente: a fonte central dos orçamentos.'}
+          {canEstoque && (
+            <AreaCard titulo="Estoque" icon={Package} animIcone="icon-sway" delay={330}
+              descricao="Gerenciar produtos, fornecedores, registrar entradas, vendas e analisar performance."
               viajando={viajante === 'estoque'}
-              onClick={() => irArea('estoque', canEstoque ? '/estoque' : '/precos')} />
+              onClick={() => irArea('estoque', '/estoque')} />
+          )}
+          {canAgenteIA && (
+            <AreaCard titulo="Agente IA" icon={Bot} animIcone="icon-peek" delay={400}
+              descricao="Acompanhar os leads do WhatsApp, conversas e orçamentos gerados pela IA."
+              badge={pulso.aguardando > 0 ? { label: `${pulso.aguardando} aguardando`, tone: 'amber' } : undefined}
+              viajando={viajante === 'agente-ia'}
+              onClick={() => irArea('agente-ia', '/agente-ia')} />
           )}
           {canConversas && (
             <AreaCard titulo="Conversas" icon={MessagesSquare} animIcone="icon-peek" delay={435}
@@ -383,22 +376,29 @@ export default function HomePage() {
               viajando={viajante === 'conversas'}
               onClick={() => irArea('conversas', '/conversas')} />
           )}
+          {canPrecos && (
+            <AreaCard titulo="Tabela de Preços" icon={CircleDollarSign} animIcone="icon-coin" delay={470}
+              descricao="Preços, promoções, simulador e o assistente — a fonte central dos orçamentos."
+              viajando={viajante === 'precos'}
+              onClick={() => irArea('precos', '/precos')} />
+          )}
           {canFechamento && (
             <AreaCard titulo="Semanário" icon={Wallet} animIcone="icon-coin" delay={505}
               descricao="Vendas efetivadas, quanto vai para a parceira e o que sobra para a loja."
               viajando={viajante === 'fechamento'}
               onClick={() => irArea('fechamento', '/fechamento')} />
           )}
-          {/* Agente IA dentro de Relatórios (Lucca, 29/11/2026); o Admin foi para o menu do perfil */}
-          {(canAgenteIA || canOrcamento || canFechamento) && (
-            <AreaCard titulo={canAgenteIA ? 'IA e Relatórios' : 'Relatórios'} icon={canAgenteIA ? Bot : BarChart2}
-              animIcone={canAgenteIA ? 'icon-peek' : 'icon-press'} delay={522}
-              descricao={canAgenteIA
-                ? 'Os leads que a Amanda atende no WhatsApp, o funil por canal e as análises do período.'
-                : 'Funil por canal, análises e os resumos escritos pela IA, da semana ou do período que você pedir.'}
-              badge={canAgenteIA && pulso.aguardando > 0 ? { label: `${pulso.aguardando} aguardando`, tone: 'amber' } : undefined}
+          {(canOrcamento || canFechamento) && (
+            <AreaCard titulo="Relatórios" icon={BarChart2} animIcone="icon-press" delay={522}
+              descricao="Funil por canal, análises e os resumos escritos pela IA — da semana ou do período que você pedir."
               viajando={viajante === 'relatorios'}
-              onClick={() => irArea('relatorios', canAgenteIA ? '/agente-ia' : '/relatorios')} />
+              onClick={() => irArea('relatorios', '/relatorios')} />
+          )}
+          {isAdmin && (
+            <AreaCard titulo="Admin" icon={ShieldCheck} animIcone="icon-guard" delay={540}
+              descricao="Gerenciar usuários, aprovar acessos e configurar permissões do sistema."
+              viajando={viajante === 'admin'}
+              onClick={() => irArea('admin', '/admin')} />
           )}
         </div>
       )}
@@ -455,14 +455,6 @@ export default function HomePage() {
       </p>
 
       <CommandPalette open={paletteOpen} onClose={closePalette} orcamentos={orcamentos} />
-
-      {perfilAberto && profile && (
-
-        <EditProfileModal mode="self" targetProfile={profile} onClose={() => setPerfilAberto(false)} toast={toast} />
-
-      )}
-
-      <Toaster toasts={toasts} onDismiss={dismiss} />
     </div>
   )
 }
