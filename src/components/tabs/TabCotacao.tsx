@@ -16,6 +16,7 @@ import { SUGESTOES_AMBIENTE, DEFAULT_RESPONSAVEL } from '@/lib/constants'
 import { useResponsaveis } from '@/hooks/useResponsaveis'
 import { supabase } from '@/lib/supabase'
 import { campo, rotulo } from '@/components/shared/estilos'
+import { precisaDePedido } from '@/lib/orcamentoCompleto'
 
 /* ─── Constants ─────────────────────────────────────────── */
 const CORES_FERRAGEM = ['Sem', 'Branca', 'Preta']
@@ -422,6 +423,18 @@ export default function TabCotacao() {
     setIsLoading(true)
     const { data: sessionData } = await supabase.auth.getSession()
     const userId = sessionData.session?.user?.id ?? null
+
+    /* Mais de uma persiana = um pedido só. O n8n grava uma linha por persiana;
+       o pedido nasce aqui e o n8n só copia o pedido_id em cada linha. Se a
+       criação falhar, o orçamento segue sem vínculo — calcular vem primeiro. */
+    let pedidoId: string | null = null
+    if (precisaDePedido(ambientes)) {
+      const { data: ped, error: pedErr } = await supabase
+        .from('pedidos').insert({ origem: null, user_id: userId }).select('id').single()
+      if (pedErr) console.warn('[TabCotacao] pedido não criado:', pedErr.message)
+      else pedidoId = ped.id
+    }
+
     const payload = {
       responsavel: form.responsavel,
       whatsapp: form.whatsapp,
@@ -429,6 +442,7 @@ export default function TabCotacao() {
       telefone: form.telefone.replace(/\D/g, '') || null,
       fonte: 'planilha',
       user_id: userId,
+      pedido_id: pedidoId,
       ambientes: ambientes.map((a, aIdx) => ({
         ambiente: a.ambiente.trim(),
         persianas: a.persianas.flatMap((p, pIdx) =>

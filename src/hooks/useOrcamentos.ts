@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { supabase, type Orcamento, type Pedido } from '@/lib/supabase'
 import { inicioDaJanela, useJanela } from '@/lib/janelaDados'
+import { ehTeste } from '@/lib/analises/venda'
 
 export type RealtimeStatus = 'connecting' | 'connected' | 'error'
 
@@ -121,8 +122,9 @@ export function useOrcamentos(
       /* O harness de QA grava 8 orçamentos de mentira (cliente QA_HARNESS)
          toda vez que roda — 7h todo dia — e só apaga uns 4 minutos depois,
          quando termina de conferir. Nessa janela eles apareceriam na fila do
-         Acompanhar, nos KPIs e no faturamento como se fossem clientes. */
-      return todos.filter(o => o.cliente !== 'QA_HARNESS')
+         Acompanhar, nos KPIs e no faturamento como se fossem clientes.
+         Mesma regra para os testes de custo antigos (fonte supervisor-custo). */
+      return todos.filter(o => !ehTeste(o))
     },
     // Polling de fallback. A publication supabase_realtime já inclui
     // `orcamentos` (conferido em 13/08/2026), então com o canal conectado o

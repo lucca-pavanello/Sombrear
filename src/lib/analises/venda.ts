@@ -20,6 +20,7 @@ export type VendaMinima = {
   data_pedido?: string | null
   created_at?: string
   pedido_id?: string | null
+  fonte?: string | null
 }
 
 /**
@@ -57,9 +58,13 @@ export function dataVenda(o: VendaMinima): string {
 /**
  * O harness de QA do n8n cria 8 orçamentos falsos todo dia às 7h e apaga
  * depois. Se a leitura pegar a janela aberta, eles entram na conta.
+ *
+ * `fonte = 'supervisor-custo'` é o fallback do n8n quando o payload chegava
+ * sem `fonte` (bug do `.body`, agosto/2026): ~490 linhas de teste de custo que
+ * ficam no banco como histórico, mas não são orçamento de cliente nenhum.
  */
 export function ehTeste(o: VendaMinima): boolean {
-  return o.cliente === 'QA_HARNESS'
+  return o.cliente === 'QA_HARNESS' || o.fonte === 'supervisor-custo'
 }
 
 /** itens do mesmo pedido são uma venda só */
