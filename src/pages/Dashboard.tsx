@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, Suspense, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { lazyComRecarga } from '@/lib/lazyComRecarga'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { ClipboardCheck, FileText, Bot, Calculator, Wallet, Sun, Moon, LogOut, ShieldCheck, BarChart2, ClipboardList, Package, Volume2, VolumeX, Sparkles, Tv2, TrendingUp, Users, X, LayoutDashboard, PackagePlus, ShoppingCart, MapPin, Truck, Zap, Settings, AlertTriangle, CircleDollarSign, Scissors, Store, MessagesSquare } from 'lucide-react'
+import { FileText, Bot, Calculator, Wallet, Sun, Moon, LogOut, ShieldCheck, BarChart2, ClipboardList, Package, Volume2, VolumeX, Sparkles, Tv2, TrendingUp, Users, X, LayoutDashboard, PackagePlus, ShoppingCart, MapPin, Truck, Zap, Settings, AlertTriangle, CircleDollarSign, Scissors, Store, MessagesSquare } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useTheme } from '@/hooks/useTheme'
 import { useOrcamentos } from '@/hooks/useOrcamentos'
@@ -20,7 +20,6 @@ import SkeletonCard from '@/components/shared/SkeletonCard'
 import TopLoadingBar from '@/components/shared/TopLoadingBar'
 import { cn } from '@/lib/utils'
 import { comTransicao } from '@/lib/viewTransition'
-import { contarNovos } from '@/lib/acompanhar'
 import { ADMIN_EMAIL, ESTOQUE_EMAIL } from '@/lib/constants'
 import { useUiSound } from '@/hooks/useUiSound'
 import { usePresence } from '@/hooks/usePresence'
@@ -41,13 +40,12 @@ const TabFechamento   = lazyComRecarga(() => import('@/components/tabs/TabFecham
 // o WhatsApp da loja atendido pelo dash (lista, conversa e detalhes do lead)
 const TabConversas    = lazyComRecarga(() => import('@/components/tabs/TabConversas'))
 const TabRelatorios   = lazyComRecarga(() => import('@/components/tabs/TabRelatorios'))
-const TabAcompanhar   = lazyComRecarga(() => import('@/components/tabs/TabAcompanhar'))
 const TabEstoque      = lazyComRecarga(() => import('@/components/tabs/TabEstoque'))
 const PainelAdmin     = lazyComRecarga(() => import('@/components/admin/PainelAdmin'))
 const PermissoesView  = lazyComRecarga(() => import('@/components/admin/PermissoesView'))
 const TabPrecos       = lazyComRecarga(() => import('@/components/admin/TabPrecos'))
 
-const VALID_TABS = ['calcular-orcamento', 'planilha', 'agente-ia', 'admin', 'analises', 'estoque', 'relatorios', 'precos', 'fechamento', 'acompanhar', 'conversas']
+const VALID_TABS = ['calcular-orcamento', 'planilha', 'agente-ia', 'admin', 'analises', 'estoque', 'relatorios', 'precos', 'fechamento', 'conversas']
 const DEFAULT_TAB = 'calcular-orcamento'
 function AskIATabBtn({ onMouseDown, onClick, active }: {
   onMouseDown: (e: React.MouseEvent<HTMLButtonElement>) => void
@@ -85,7 +83,6 @@ const SECTION_LABELS: Record<string, string> = {
   'agente-ia': 'Agente IA',
   'analises': 'Relatórios',
   'relatorios': 'Relatórios',
-  'acompanhar': 'Orçamentos',
   'estoque': 'Estoque',
   'admin': 'Admin',
   'precos': 'Tabela de Preços',
@@ -199,7 +196,7 @@ export default function Dashboard() {
     : isAdminPath ? 'admin'
     : isOrcamentoPath ? (orcamentoSub ?? DEFAULT_TAB)
     : (rawPath || DEFAULT_TAB)
-  const ORCAMENTO_TABS = ['calcular-orcamento', 'planilha', 'acompanhar']
+  const ORCAMENTO_TABS = ['calcular-orcamento', 'planilha']
   const RELATORIOS_TABS = ['relatorios', 'analises']
   // Enquanto o perfil carrega, não redireciona — evita flash para admins acessando /admin diretamente
   const activeTab = VALID_TABS.includes(tabFromUrl)
@@ -359,11 +356,6 @@ export default function Dashboard() {
         el?.focus()
         el?.select()
       }
-      // 'n' → abre novo orçamento (apenas na aba Orçamentos, onde está o botão)
-      if ((e.key === 'n' || e.key === 'N') && activeTab === 'planilha') {
-        const btn = document.getElementById('novo-orcamento-btn') as HTMLButtonElement | null
-        btn?.click()
-      }
       // 'p' → modo apresentação
       if (e.key === 'p' || e.key === 'P') {
         setPresentationOpen(v => !v)
@@ -405,8 +397,11 @@ export default function Dashboard() {
 
   // URLs antigas continuam funcionando: Agente IA e Tabela de Preços viraram áreas próprias,
   // e o custo dos materiais saiu do Estoque para a Tabela de Preços › Custo de materiais.
-  // Orçamentos virou Calcular · Orçamentos · Acompanhar (Simulador, Lista e Custos foram absorvidos).
+  // Orçamentos virou Calcular · Orçamentos (Simulador, Lista e Custos foram absorvidos).
+  // O Acompanhar virou o filtro "Sem resposta" da lista de pedidos.
   useEffect(() => {
+    if (rawPath === 'orcamentos/acompanhar' || rawPath === 'acompanhar')
+      navigate('/orcamentos/planilha?filtro=sem-resposta', { replace: true })
     if (rawPath === 'orcamentos/agente-ia') navigate('/agente-ia', { replace: true })
     if (rawPath === 'admin/precos') navigate('/precos', { replace: true })
     if (rawPath === 'orcamentos/simulador' || rawPath === 'simulador')
@@ -567,18 +562,10 @@ export default function Dashboard() {
     { id: 'mercado-livre', label: 'Mercado Livre', icon: Store          },
   ], [])
 
-  /* Quantos orçamentos recentes ainda esperam resposta. De propósito só os
-     dos últimos 7 dias: com 492 em aberto, um contador do total viraria um
-     "9+" permanente — ruído. Assim o número é sempre o que dá pra recuperar. */
-  const aguardandoResposta = useMemo(
-    () => contarNovos(focusedOrcamentos),
-    [focusedOrcamentos])
-
-  const ORCAMENTO_SUBTABS = useMemo(() => [
+  const ORCAMENTO_SUBTABS: { id: string; label: string; icon: typeof Calculator; badge?: number }[] = useMemo(() => [
     { id: 'calcular-orcamento', label: 'Calcular',   icon: Calculator    },
     { id: 'planilha',           label: 'Orçamentos', icon: ClipboardList },
-    { id: 'acompanhar',         label: 'Acompanhar', icon: ClipboardCheck, badge: aguardandoResposta },
-  ], [aguardandoResposta])
+  ], [])
 
   const isEstoqueArea = isEstoquePath
   const isAdminArea = isAdminPath && isAdmin
@@ -1144,7 +1131,7 @@ export default function Dashboard() {
           {mountedTabs.has('planilha') && (
             <Suspense fallback={<SkeletonTable />}>
               <div className={activeTab === 'planilha' ? (tabDir === 'right' ? 'tab-active-right' : 'tab-active-left') : 'tab-hidden'}>
-                <TabPlanilha data={focusedOrcamentos} loading={isLoading} error={isError} toast={toast} />
+                <TabPlanilha data={focusedOrcamentos} loading={isLoading} error={isError} onRefetch={() => { void refetch() }} toast={toast} />
               </div>
             </Suspense>
           )}
@@ -1167,13 +1154,6 @@ export default function Dashboard() {
             <Suspense fallback={<SkeletonKPITable />}>
               <div className={activeTab === 'fechamento' ? (tabDir === 'right' ? 'tab-active-right' : 'tab-active-left') : 'tab-hidden'}>
                 <TabFechamento />
-              </div>
-            </Suspense>
-          )}
-          {mountedTabs.has('acompanhar') && (
-            <Suspense fallback={<SkeletonKPITable />}>
-              <div className={activeTab === 'acompanhar' ? (tabDir === 'right' ? 'tab-active-right' : 'tab-active-left') : 'tab-hidden'}>
-                <TabAcompanhar data={focusedOrcamentos} loading={isLoading} error={isError} onRefetch={() => { void refetch() }} toast={toast} focoResponsavel={focusResponsavel} />
               </div>
             </Suspense>
           )}
