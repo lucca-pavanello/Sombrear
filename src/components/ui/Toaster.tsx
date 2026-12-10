@@ -46,6 +46,15 @@ function ToastItem({ t, onDismiss }: { t: Toast; onDismiss: (id: number) => void
 
       <span className="flex-1 leading-snug">{t.message}</span>
 
+      {t.acao && (
+        <button
+          onClick={() => { t.acao!.onClick(); onDismiss(t.id) }}
+          className="shrink-0 rounded-md px-2 py-1 text-xs font-semibold underline underline-offset-2 hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+        >
+          {t.acao.rotulo}
+        </button>
+      )}
+
       {t.undoAction && (
         <button
           onClick={() => { t.undoAction!(); onDismiss(t.id) }}
