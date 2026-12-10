@@ -5,7 +5,7 @@
  * Semanário, e o status desta tela é lido de lá (`ehVenda`). Custo e margem
  * só para o admin; clicar no item mostra a quebra "custo item a item".
  */
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, ChevronDown, Copy, Pencil } from 'lucide-react'
@@ -16,7 +16,6 @@ import { receita } from '@/lib/analises/venda'
 import { formatarTelefone } from '@/lib/acompanhar'
 import type { Pedido } from '@/lib/pedidos'
 import { Button } from '@/components/ui/primitives'
-import { tabela } from '@/components/shared/estilos'
 import { TabelaCustoItem, descricaoItem } from '@/components/orcamentos/CustoItemAItem'
 
 const margemDe = (o: Orcamento) =>
@@ -64,83 +63,84 @@ export default function DetalhePedido({ pedido, admin, onEditar, onCopiado }: {
     } catch { /* sem permissão de área de transferência: nada a fazer */ }
   }
 
-  const colunas = admin ? 7 : 5
+  const medida = (o: Orcamento) => (o.largura && o.altura
+    ? `${String(o.largura).replace('.', ',')} × ${String(o.altura).replace('.', ',')} m`
+    : '')
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-background/60 p-3 sm:p-4">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-sm">
-          <thead>
-            <tr className={tabela.theadRow}>
-              <th className={cn(tabela.th, 'text-center')}>Ambiente</th>
-              <th className={cn(tabela.th, 'text-center')}>Item</th>
-              <th className={cn(tabela.th, 'text-center')}>Qtd</th>
-              <th className={cn(tabela.th, 'text-center')}>Valor</th>
-              {admin && <th className={cn(tabela.th, 'text-center')}>Custo</th>}
-              {admin && <th className={cn(tabela.th, 'text-center')}>Margem</th>}
-              <th className={cn(tabela.th, 'w-10')}><span className="sr-only">Editar</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {pedido.itens.map((o) => {
-              const expandido = admin && aberto === o.id
-              return (
-                <Fragment key={o.id}>
-                  <tr
-                    className={cn(tabela.tr, admin && 'cursor-pointer')}
-                    onClick={admin ? () => setAberto(a => (a === o.id ? null : o.id)) : undefined}
-                    aria-expanded={admin ? expandido : undefined}
-                  >
-                    <td className={cn(tabela.tdApagado, 'text-center')}>{o.ambiente || '—'}</td>
-                    <td className={cn(tabela.td, 'text-center')}>
-                      <span className="inline-flex items-center gap-1.5">
-                        {admin && <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-200', expandido && 'rotate-180')} aria-hidden="true" />}
-                        {descricaoItem(o)}
-                      </span>
-                    </td>
-                    <td className={cn(tabela.td, 'text-center tabular-nums')}>{o.quantidade}</td>
-                    <td className={cn(tabela.td, 'text-center tabular-nums')}>{formatCurrency(Number(o.valor_venda ?? 0))}</td>
-                    {admin && <td className={cn(tabela.td, 'text-center tabular-nums text-foreground/75')}>{o.custo_tecido ? formatCurrency(Number(o.custo_tecido)) : '—'}</td>}
-                    {admin && <td className={cn(tabela.td, 'text-center tabular-nums text-foreground/75')}>{pct(margemDe(o))}</td>}
-                    <td className="px-2 py-2 text-center">
-                      <Button variant="ghost" size="sm" aria-label={`Editar ${descricaoItem(o)}`} title="Editar item"
-                        onClick={(e) => { e.stopPropagation(); onEditar(o) }}>
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Button>
-                    </td>
-                  </tr>
-                  {expandido && (
-                    <tr className="border-b border-border/60">
-                      <td colSpan={colunas} className="px-4 py-3">
-                        <TabelaCustoItem orcamento={o} contexto="item"
-                          reconstruindo={reconstruindo === o.id} erro={erros[o.id]}
-                          onReconstruir={() => reconstruir(o.id)} />
-                      </td>
-                    </tr>
+    <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <ul className="divide-y divide-border/60">
+        {pedido.itens.map((o) => {
+          const expandido = admin && aberto === o.id
+          const qtd = Number(o.quantidade) || 1
+          return (
+            <li key={o.id}>
+              <div
+                className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]',
+                  admin && 'cursor-pointer transition-colors hover:bg-muted/20')}
+                onClick={admin ? () => setAberto(a => (a === o.id ? null : o.id)) : undefined}
+                aria-expanded={admin ? expandido : undefined}
+              >
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{o.ambiente || 'Sem ambiente'}</p>
+                  <p className="truncate text-sm font-semibold text-foreground">
+                    {[o.modelo, o.tecido].filter(Boolean).join(' · ') || descricaoItem(o)}
+                  </p>
+                  <p className="text-xs tabular-nums text-muted-foreground">
+                    {[medida(o), `${qtd} ${qtd === 1 ? 'peça' : 'peças'}`].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-semibold tabular-nums">{formatCurrency(Number(o.valor_venda ?? 0))}</p>
+                  {admin && (
+                    <p className="text-xs tabular-nums text-muted-foreground">
+                      custo {o.custo_tecido ? formatCurrency(Number(o.custo_tecido)) : '—'} · {pct(margemDe(o))}
+                    </p>
                   )}
-                </Fragment>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+                </div>
+                <div className="col-span-2 flex items-center justify-end gap-1 sm:col-span-1">
+                  <Button variant="ghost" size="sm" aria-label={`Editar ${descricaoItem(o)}`} title="Editar item"
+                    onClick={(e) => { e.stopPropagation(); onEditar(o) }}>
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                  {admin && (
+                    <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200', expandido && 'rotate-180')}
+                      aria-label={expandido ? 'Fechar custo item a item' : 'Ver custo item a item'} />
+                  )}
+                </div>
+              </div>
+              {expandido && (
+                <div className="border-t border-border/60 bg-muted/20 px-4 py-3">
+                  <TabelaCustoItem orcamento={o} contexto="item"
+                    reconstruindo={reconstruindo === o.id} erro={erros[o.id]}
+                    onReconstruir={() => reconstruir(o.id)} />
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
 
-      <p className="text-center text-xs tabular-nums text-muted-foreground">
-        Instalação {formatCurrency(instalacao)} · <span className="font-semibold text-foreground">Total {formatCurrency(pedido.total)}</span>
-        {admin && <> · Custo {custo > 0 ? formatCurrency(custo) : '—'} · Margem {pct(margem)}</>}
-      </p>
-
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        {telefone && (
-          <Button variant="outline" size="sm" onClick={copiar}>
-            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-            Copiar telefone
+      <div className="flex flex-col gap-3 border-t border-border bg-muted/20 px-4 py-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          {telefone && (
+            <Button variant="ghost" size="sm" onClick={copiar}>
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              Copiar telefone
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => navigate('/fechamento')}>
+            Ver no Semanário
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
-        )}
-        <Button variant="outline" size="sm" onClick={() => navigate('/fechamento')}>
-          Ver no Semanário
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </Button>
+        </div>
+        <dl className="grid grid-cols-[auto_auto] gap-x-6 gap-y-0.5 text-right text-xs tabular-nums sm:min-w-[220px]">
+          {instalacao > 0 && <><dt className="text-left text-muted-foreground">Instalação</dt><dd>{formatCurrency(instalacao)}</dd></>}
+          {admin && <><dt className="text-left text-muted-foreground">Custo</dt><dd>{custo > 0 ? formatCurrency(custo) : '—'}</dd></>}
+          {admin && <><dt className="text-left text-muted-foreground">Margem</dt><dd>{pct(margem)}</dd></>}
+          <dt className="pt-1 text-left text-sm font-semibold text-foreground">Total</dt>
+          <dd className="pt-1 text-base font-bold text-foreground">{formatCurrency(pedido.total)}</dd>
+        </dl>
       </div>
     </div>
   )

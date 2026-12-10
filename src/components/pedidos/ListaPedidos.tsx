@@ -177,7 +177,7 @@ export default function ListaPedidos({ data, loading, error, onRefetch, toast, o
   const cabecalhoTabela = (
     <thead>
       <tr className={tabela.theadRow}>
-        <th className={cn(tabela.th, 'text-center')}>Cliente</th>
+        <th className={cn(tabela.th, 'pl-10 text-left')}>Cliente</th>
         <th className={cn(tabela.th, 'text-center')}>Itens</th>
         <th className={cn(tabela.th, tabela.thOrdenavel, 'text-center')} aria-sort={ariaSort('total')}>
           <button type="button" onClick={() => ordenarPor('total')} className="uppercase tracking-wider">Total{seta('total')}</button>

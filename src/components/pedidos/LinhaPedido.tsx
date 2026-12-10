@@ -49,7 +49,7 @@ export function LinhaPedido({ pedido: p, aberto, onAlternar, onSemTelefone, chil
   return (
     <>
       <tr className={cn(tabela.tr, 'cursor-pointer', aberto && 'border-b-0')} onClick={onAlternar}>
-        <td className={cn(tabela.td, 'text-center')}>
+        <td className={cn(tabela.td, 'text-left')}>
           <button type="button" aria-expanded={aberto} aria-label={`${aberto ? 'Fechar' : 'Abrir'} o pedido de ${nome}`}
             onClick={(e) => { e.stopPropagation(); onAlternar() }}
             className="inline-flex items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
