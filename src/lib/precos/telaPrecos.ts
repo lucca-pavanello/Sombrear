@@ -103,17 +103,34 @@ export function lerParametro(parametros: { chave: string; valor: unknown }[] | u
   }
 }
 
-export interface FraseAba { oQueE: string; clientePaga?: string; simulador: boolean }
+/**
+ * Cabeçalho fixo de cada aba. `comoFunciona` guarda as explicações que antes
+ * ficavam soltas entre a busca e a grade; a tela mostra recolhido.
+ */
+export interface FraseAba { oQueE: string; clientePaga?: string; simulador: boolean; comoFunciona?: string[] }
 
-export function fraseDaAba(id: AbaPrecosId, param: LerParam): FraseAba | null {
+/** Dicas das colunas da grade de tecidos de cortina (ⓘ no cabeçalho e "Como funciona"). */
+export const DICAS_CORTINA = {
+  venda: 'Preço de venda por metro de consumo.',
+  uso: 'Use tecido para o pano da frente e forro para forro comum e blackouts.',
+  fator: 'O fator franzido só vale para forro que vai franzido atrás: BK 100% = 1,5, os demais = 1,8 (vazio usa 1,8).',
+  compra: 'Compra e Margem vêm do catálogo de custos e não se editam aqui: é o preço da loja marcada com ✓, e a coluna “Onde compra” diz qual. Para corrigir, use a aba Custo de compra.',
+} as const
+
+export function fraseDaAba(id: AbaPrecosId, param: LerParam): FraseAba {
   const taxa = num(param('taxa_parcelamento', 1.06))
   const dupla = (mk: number) => `este custo × ${num(mk)} (margem) × ${taxa} × ${taxa} (taxa do parcelado)`
   switch (id) {
     case 'ia':
-      return null
+      return { oQueE: 'peça a mudança de preço por texto ou por voz. O assistente propõe e você confirma.', simulador: false }
     case 'tecidos':
       return { oQueE: 'custo do tecido por m², em cada largura de rolo.',
-        clientePaga: `${dupla(param('markup_venda', 2.8))}, junto com a ferragem.`, simulador: true }
+        clientePaga: `${dupla(param('markup_venda', 2.8))}, junto com a ferragem.`, simulador: true,
+        comoFunciona: [
+          'Cada largura de rolo tem seu custo. O orçamento usa o menor rolo que cobre a medida.',
+          'O tipo serve para buscas como “blackout mais barato”.',
+          'O ícone % no fim da linha cria uma promoção já com o tecido escolhido.',
+        ] }
     case 'promocoes':
       return { oQueE: 'desconto no custo de um tecido, por um período. Entra e sai sozinha nas datas.',
         clientePaga: 'o preço do tecido cai junto com o custo enquanto a promoção vale.', simulador: true }
@@ -123,27 +140,47 @@ export function fraseDaAba(id: AbaPrecosId, param: LerParam): FraseAba | null {
     case 'ph50':
       return { oQueE: 'custo por m² do PH 50mm (com cadarço ou com fita) e dos extras.',
         clientePaga: `este custo × ${num(param('markup_venda_ph50', 1.95))} (margem) × ${num(param('taxa_ph50', 1.07))} (taxa própria, uma vez só). O bandô tem conta própria.`,
-        simulador: true }
+        simulador: true,
+        comoFunciona: [
+          'A persiana sai com cadarço ou com fita (o cliente escolhe uma).',
+          'Bandô e aba são extras. Vazio = não tem.',
+        ] }
     case 'ferragens':
       return { oQueE: 'custo da ferragem de Rolô, Double e Romana.',
-        clientePaga: `${dupla(param('markup_venda', 2.8))}, junto com o tecido.`, simulador: true }
+        clientePaga: `${dupla(param('markup_venda', 2.8))}, junto com o tecido.`, simulador: true,
+        comoFunciona: [
+          'Mude uma peça e a tabela inteira se refaz.',
+          'Peças “Extra” são cobradas à parte e ficam fora da soma.',
+          'Romana: clique num valor para mudar; Enter salva, Esc cancela. A medida usa o valor mais próximo para cima.',
+        ] }
     case 'motor':
       return { oQueE: 'custo da estrutura motorizada, dos motores, controles e peças.',
         clientePaga: `este custo × ${num(param('markup_motorizacao', 2.24))} (margem), sem a taxa do parcelado. O tecido segue a conta da persiana.`,
         simulador: true }
     case 'bandos':
       return { oQueE: 'custo do bandô de Rolô e Double, por largura.',
-        clientePaga: `${dupla(param('markup_acabamento', 2.2))}.`, simulador: true }
+        clientePaga: `${dupla(param('markup_acabamento', 2.2))}.`, simulador: true,
+        comoFunciona: [
+          'Conta do custo: largura × valor por metro + cadarços × (cadarço 1 + cadarço 2) + par.',
+          'Mude um valor e as duas tabelas se refazem.',
+        ] }
     case 'barra':
       return { oQueE: 'custo da barra niveladora, por largura.',
         clientePaga: `${dupla(param('markup_acabamento', 2.2))}.`, simulador: true }
     case 'colocacao':
       return { oQueE: 'valor da instalação por faixa de metros.',
-        clientePaga: 'este valor, sem margem.', simulador: true }
+        clientePaga: 'este valor, sem margem.', simulador: true,
+        comoFunciona: [
+          'Metros = largura × quantidade de peças do item.',
+          'Acima da última faixa o orçamento sai com a instalação “sob consulta”, para combinar à parte.',
+        ] }
     case 'cortinas':
-      return { oQueE: 'em cortinas os valores já são o preço do cliente.', simulador: true }
+      return { oQueE: 'em cortinas os valores já são o preço do cliente.',
+        clientePaga: 'o valor da tabela, sem passar por margem.', simulador: true,
+        comoFunciona: [DICAS_CORTINA.venda, DICAS_CORTINA.uso, DICAS_CORTINA.fator, DICAS_CORTINA.compra] }
     case 'parametros':
-      return { oQueE: 'as margens e taxas que transformam custo em preço. Mudou aqui, muda todo orçamento.', simulador: true }
+      return { oQueE: 'as margens e taxas que transformam custo em preço. Mudou aqui, muda todo orçamento.', simulador: true,
+        comoFunciona: ['Errou? Dá para desfazer em Assistente › Últimas alterações.'] }
     case 'custos':
       return { oQueE: 'quanto a loja paga ao fornecedor. Não muda preço de cliente; alimenta a margem das cortinas.', simulador: false }
   }

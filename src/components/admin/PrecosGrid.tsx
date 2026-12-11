@@ -2,6 +2,7 @@ import { Fragment, ReactNode, useState } from 'react'
 import { Check, Loader2, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CustomSelect } from '@/components/ui/CustomSelect'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { numeroParaCampo, validarNumero, type RegraNumero } from '@/lib/precos/telaPrecos'
 
 export interface ColunaDef {
@@ -16,6 +17,8 @@ export interface ColunaDef {
   regra?: RegraNumero
   /** mostra o valor apagado quando repete o da linha de cima (ex.: nome do tecido) */
   apagarRepetido?: boolean
+  /** explicação da coluna: vira um ⓘ ao lado do título */
+  dica?: string
 }
 
 interface Props<T extends object> {
@@ -147,7 +150,7 @@ export default function PrecosGrid<T extends object>({
             <tr className="bg-muted/40">
               {colunas.map(c => (
                 <th key={c.key} className={cn('border border-border/60 px-3 py-2.5 text-center font-semibold text-muted-foreground whitespace-nowrap', c.largura)}>
-                  {c.label}
+                  {c.dica ? <InfoTooltip label={c.label} tip={c.dica} /> : c.label}
                 </th>
               ))}
               <th className="w-24 border border-border/60 px-3 py-2.5" />

@@ -99,7 +99,8 @@ describe('frase "o cliente paga" segue o motor (simulador.ts)', () => {
   it('instalação e cortinas não levam margem', () => {
     expect(fraseDaAba('colocacao', param)?.clientePaga).toBe('este valor, sem margem.')
     expect(fraseDaAba('cortinas', param)?.oQueE).toContain('já são o preço do cliente')
-    expect(fraseDaAba('ia', param)).toBeNull()
+    expect(fraseDaAba('cortinas', param).clientePaga).toBe('o valor da tabela, sem passar por margem.')
+    expect(fraseDaAba('ia', param).clientePaga).toBeUndefined()
   })
 })
 

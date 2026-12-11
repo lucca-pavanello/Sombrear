@@ -1,11 +1,11 @@
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { lazyComRecarga } from '@/lib/lazyComRecarga'
 import { useProfile } from '@/hooks/useProfile'
 import { ADMIN_EMAIL } from '@/lib/constants'
 import { tabela } from '@/components/shared/estilos'
 import {
-  Blinds, Calculator, ChevronDown, CircleDollarSign, Cog, Download, FileSpreadsheet, FileText, Layers, Loader2, Lock, Pencil, Percent, Printer, Ruler, Search, Settings2, Sparkles, Tag, TriangleAlert, Wrench,
+  Blinds, Calculator, ChevronDown, Cog, Download, FileSpreadsheet, FileText, Layers, Loader2, Lock, Pencil, Percent, Printer, Ruler, Search, Settings2, Sparkles, Tag, TriangleAlert, Wrench,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import PrecosGrid, { ColunaDef } from './PrecosGrid'
@@ -24,8 +24,8 @@ import {
 import { useCustoTecidoCortina } from '@/hooks/useCustoTecidoCortina'
 import { margemDoTecido } from '@/lib/catalogo/margem'
 import {
-  ABAS_PRECOS, abasEmGrupos, fraseDaAba, lerNumero, lerParametro, nomeValorCortina, numeroParaCampo, separarValoresCortina,
-  tecidosSemModelo, valorMaisComum, type AbaPrecosId,
+  ABAS_PRECOS, DICAS_CORTINA, abasEmGrupos, fraseDaAba, lerNumero, lerParametro, nomeValorCortina, numeroParaCampo, separarValoresCortina,
+  tecidosSemModelo, valorMaisComum, type AbaPrecosId, type FraseAba,
 } from '@/lib/precos/telaPrecos'
 
 interface Props { toast: (type: 'success' | 'error' | 'info', message: string) => void }
@@ -85,28 +85,31 @@ export default function TabPrecos({ toast }: Props) {
   }
 
 
-  return (
-    <div className="space-y-5">
-      {/* topo enxuto: baixar tabelas à direita (o simulador foi para a frase de cada aba) */}
-      <div className="flex justify-end">
-        <BotaoBaixarTabelas toast={toast} />
-      </div>
+  // rolagem horizontal (mobile/tela estreita): a aba escolhida nunca fica escondida
+  const barraRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    barraRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [secao])
 
-      <div className="space-y-2">
-        <nav aria-label="Seções da tabela de preços" className="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-xl bg-muted/50 p-1.5">
-          {grupos.map(g => (
-            <div key={g.grupo} className="flex flex-col gap-0.5">
-              <span className="px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">{g.grupo}</span>
-              <div className="flex flex-wrap gap-1">
+  return (
+    <div className="space-y-4">
+      {/* barra única: grupos numa linha só (rola de lado se não couber) + baixar tabelas no canto */}
+      <div className="flex items-end gap-1.5 rounded-xl border border-border/60 bg-muted/50 p-1.5">
+        <nav ref={barraRef} aria-label="Seções da tabela de preços" className="flex min-w-0 flex-1 items-end overflow-x-auto">
+          {grupos.map((g, i) => (
+            <div key={g.grupo} className={cn('flex shrink-0 flex-col gap-1', i > 0 && 'ml-2 border-l border-border pl-2 xl:ml-1 xl:pl-1 2xl:ml-2 2xl:pl-2')}>
+              <span className="whitespace-nowrap px-2 text-[10px] font-semibold uppercase leading-none tracking-wider text-muted-foreground/70">{g.grupo}</span>
+              <div className="flex gap-0.5 xl:gap-0 2xl:gap-0.5">
                 {g.abas.map(({ id, label }) => {
                   const Icon = ICONE_ABA[id]
                   return (
                     <button key={id} onClick={() => setSecao(id)} aria-current={secao === id ? 'page' : undefined}
                       className={cn(
-                        'relative flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                        secao === id ? 'bg-card text-primary shadow-elevated' : 'text-muted-foreground hover:text-foreground hover:bg-card/50',
+                        'flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] font-semibold transition-colors duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 xl:px-1.5 2xl:px-2.5',
+                        secao === id ? 'bg-card text-primary shadow-elevated' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground',
                       )}>
-                      <Icon className="h-4 w-4 shrink-0" />{label}
+                      {/* no desktop o ícone some para os 5 grupos caberem numa linha; ele fica só na barra que rola */}
+                      <Icon className="h-4 w-4 shrink-0 xl:hidden" />{label}
                     </button>
                   )
                 })}
@@ -114,22 +117,13 @@ export default function TabPrecos({ toast }: Props) {
             </div>
           ))}
         </nav>
-
-        {frase && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-sm text-muted-foreground">
-            <p className="min-w-0 flex-1">
-              <b className="font-semibold text-foreground">O que é:</b> {frase.oQueE}
-              {frase.clientePaga && <> <b className="font-semibold text-foreground">O cliente paga:</b> {frase.clientePaga}</>}
-            </p>
-            {frase.simulador && (
-              <button onClick={() => navigate('/orcamentos/calcular-orcamento?modo=na-hora')}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
-                <Calculator className="h-4 w-4" /> Testar no simulador →
-              </button>
-            )}
-          </div>
-        )}
+        <div className="shrink-0 border-l border-border pl-1.5">
+          <BotaoBaixarTabelas toast={toast} />
+        </div>
       </div>
+
+      <CabecalhoAba key={secao} id={secao} titulo={ABAS_PRECOS.find(a => a.id === secao)!.label} frase={frase}
+        onSimulador={() => navigate('/orcamentos/calcular-orcamento?modo=na-hora')} />
 
       {secao === 'ia' && <PrecosIA toast={toast} />}
       {secao === 'tecidos' && (
@@ -160,6 +154,60 @@ type SalvarFn = (table: string) => (match: Record<string, unknown>, patch: Recor
 type ExcluirFn = (table: string) => (match: Record<string, unknown>, antes?: Record<string, unknown>) => Promise<void>
 type AdicionarFn = (table: string) => (row: Record<string, unknown>) => Promise<void>
 interface SecaoProps { salvar: SalvarFn; excluir?: ExcluirFn; adicionar?: AdicionarFn }
+
+/**
+ * O lugar fixo da descrição: título da aba, uma frase "o que é", a conta do
+ * cliente numa linha e o resto das explicações recolhido em "Como funciona".
+ * Nenhuma seção escreve parágrafo solto fora daqui.
+ */
+function CabecalhoAba({ id, titulo, frase, onSimulador }: {
+  id: AbaPrecosId; titulo: string; frase: FraseAba; onSimulador: () => void
+}) {
+  const [aberto, setAberto] = useState(false)
+  const Icon = ICONE_ABA[id]
+  const link = 'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60'
+  return (
+    <header className="rounded-xl border-2 bg-card px-4 py-3 shadow-sm">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-1.5">
+        <div className="min-w-0 flex-1 basis-72">
+          <h2 className="flex items-center gap-2 font-display text-base font-semibold text-foreground">
+            <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{titulo}
+          </h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">{frase.oQueE.charAt(0).toUpperCase() + frase.oQueE.slice(1)}</p>
+        </div>
+        <div className="-mr-2 flex shrink-0 items-center gap-1">
+          {frase.comoFunciona && (
+            <button type="button" onClick={() => setAberto(a => !a)} aria-expanded={aberto}
+              className={cn(link, 'text-muted-foreground hover:text-foreground')}>
+              Como funciona <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', aberto && 'rotate-180')} />
+            </button>
+          )}
+          {frase.simulador && (
+            <button type="button" onClick={onSimulador} className={cn(link, 'text-primary hover:underline')}>
+              <Calculator className="h-4 w-4" /> Testar no simulador →
+            </button>
+          )}
+        </div>
+      </div>
+      {frase.clientePaga && (
+        <p className="mt-2.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">O cliente paga</span>
+          <span className="font-medium tabular-nums text-foreground">{frase.clientePaga}</span>
+        </p>
+      )}
+      {aberto && frase.comoFunciona && (
+        <ul className="mt-2.5 list-disc space-y-1 border-t pl-4 pt-2.5 text-xs text-muted-foreground marker:text-muted-foreground/50">
+          {frase.comoFunciona.map(t => <li key={t}>{t}</li>)}
+        </ul>
+      )}
+    </header>
+  )
+}
+
+/** Título de uma grade dentro da aba (quando a aba tem mais de uma). */
+function RotuloGrade({ children }: { children: React.ReactNode }) {
+  return <p className="mb-2 flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">{children}</p>
+}
 
 function Carregando() {
   return <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
@@ -249,10 +297,6 @@ function SecaoTecidos({ salvar, excluir, adicionar, onCriarPromocao }: SecaoProp
           })}
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Cada largura de rolo tem seu custo. O orçamento usa o menor rolo que cobre a medida.
-        O tipo serve para buscas como “blackout mais barato”. O ícone <Percent className="inline h-3 w-3" /> cria uma promoção já com o tecido escolhido.
-      </p>
       <PrecosGrid colunas={colunas} linhas={linhas} chave={r => ({ id: r.id })}
         onSalvar={salvar('precos_tecidos')} onExcluir={excluir!('precos_tecidos')}
         onAdicionar={adicionar!('precos_tecidos')}
@@ -455,13 +499,8 @@ function SecaoPh50({ salvar, excluir, adicionar }: SecaoProps) {
   ]
   if (isLoading) return <Carregando />
   return (
-    <div className="space-y-2">
-      <p className="text-xs text-muted-foreground">
-        A persiana sai com cadarço <b>ou</b> com fita (o cliente escolhe uma). Bandô e aba são extras. Vazio = não tem.
-      </p>
-      <PrecosGrid colunas={colunas} linhas={data ?? []} chave={r => ({ id: r.id })}
-        onSalvar={salvar('precos_ph50')} onExcluir={excluir!('precos_ph50')} onAdicionar={adicionar!('precos_ph50')} />
-    </div>
+    <PrecosGrid colunas={colunas} linhas={data ?? []} chave={r => ({ id: r.id })}
+      onSalvar={salvar('precos_ph50')} onExcluir={excluir!('precos_ph50')} onAdicionar={adicionar!('precos_ph50')} />
   )
 }
 
@@ -511,9 +550,6 @@ function SecaoFerragens({ salvar }: SecaoProps) {
           <EscadaCalculada titulo="Custo da ferragem por largura (calculado)"
             linhas={escadaCalculada(familias?.find(f => `${f.familia}|${f.cor}|${f.espessura}` === atual), somaMl, somaFixo)} />
           <PainelAjustes titulo="Mudar o valor de uma peça">
-            <p className="text-xs text-muted-foreground">
-              Mude uma peça e a tabela inteira se refaz. Peças “Extra” são cobradas à parte e ficam fora da soma.
-            </p>
             <PrecosGrid colunas={colunas} linhas={comps} chave={r => ({ id: r.id })}
               onSalvar={salvar('precos_ferragem_componentes')} />
           </PainelAjustes>
@@ -610,10 +646,6 @@ function SecaoCortinas({ salvar, excluir, adicionar }: SecaoProps) {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center gap-2 rounded-xl border-2 border-border bg-card px-4 py-3 text-sm font-semibold">
-        <Tag className="h-4 w-4 shrink-0 text-primary" />
-        Em cortinas os valores já são o preço do cliente (não passam por margem).
-      </div>
       {pendentes.length > 0 && (
         <div className="rounded-xl border-2 border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
           <p className="font-semibold text-amber-700 dark:text-amber-400">
@@ -627,41 +659,28 @@ function SecaoCortinas({ salvar, excluir, adicionar }: SecaoProps) {
       )}
 
       <div>
-        <p className="mb-1 text-xs font-bold uppercase tracking-widest text-muted-foreground">
+        <RotuloGrade>
           Tecidos e forros de cortina
-        </p>
-        <p className="mb-2 text-xs text-muted-foreground">
-          Preço de venda por metro de consumo. Use{' '}
-          <b>tecido</b> para o pano da frente e <b>forro</b> para forro comum e blackouts.
-          O <b>fator franzido</b> só vale para forro que vai franzido atrás: BK 100% = 1,5,
-          os demais = 1,8 (vazio usa 1,8).
-        </p>
-        <p className="mb-2 text-xs text-muted-foreground">
-          <b>Compra</b> e <b>Margem</b> vêm do catálogo de custos e não se editam aqui — é
-          o preço da loja marcada com ✓, e a coluna diz qual. Para corrigir, use a aba{' '}
-          <b>Custo de compra</b>.
           {semLigacao > 0 && (
-            <>
-              {' '}
-              {semLigacao} tecido{semLigacao > 1 ? 's' : ''} ainda sem material ligado
-              aparece{semLigacao > 1 ? 'm' : ''} com a compra em branco.
-            </>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold normal-case tracking-normal">
+              {semLigacao} sem material ligado (compra em branco)
+            </span>
           )}
-        </p>
+        </RotuloGrade>
         <PrecosGrid
           colunas={[
             { key: 'nome', label: 'Nome', tipo: 'texto' },
             { key: 'tipo', label: 'Uso', tipo: 'select', options: [
-              { value: 'tecido', label: 'Tecido' }, { value: 'forro', label: 'Forro / blackout' }] },
-            { key: 'preco', label: 'Venda por metro', tipo: 'numero', formato: fmtBRL, regra: 'preco' },
-            { key: 'custo_real', label: 'Compra por metro', tipo: 'numero', readonly: true,
+              { value: 'tecido', label: 'Tecido' }, { value: 'forro', label: 'Forro / blackout' }], dica: DICAS_CORTINA.uso },
+            { key: 'preco', label: 'Venda por metro', tipo: 'numero', formato: fmtBRL, regra: 'preco', dica: DICAS_CORTINA.venda },
+            { key: 'custo_real', label: 'Compra por metro', tipo: 'numero', readonly: true, dica: DICAS_CORTINA.compra,
               formato: v => (v == null ? '—' : fmtBRL(v)) },
             { key: 'margem_real', label: 'Margem', tipo: 'numero', readonly: true,
               formato: v => (v == null ? '—' : `${(Number(v) * 100).toFixed(1).replace('.', ',')}%`) },
             { key: 'custo_loja', label: 'Onde compra', tipo: 'texto', readonly: true,
               formato: v => (v == null ? '—' : String(v)) },
             { key: 'largura_rolo', label: 'Largura do rolo', tipo: 'numero', formato: fmtNum },
-            { key: 'fator_franzido', label: 'Fator franzido', tipo: 'numero', formato: v => (v == null ? '—' : fmtNum(v)), regra: 'opcional' },
+            { key: 'fator_franzido', label: 'Fator franzido', tipo: 'numero', formato: v => (v == null ? '—' : fmtNum(v)), regra: 'opcional', dica: DICAS_CORTINA.fator },
           ]}
           linhas={linhasTecidos}
           chave={r => ({ id: r.id })}
@@ -671,9 +690,7 @@ function SecaoCortinas({ salvar, excluir, adicionar }: SecaoProps) {
       </div>
 
       <div>
-        <p className="mb-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-          Preços de cortina
-        </p>
+        <RotuloGrade>Preços de cortina</RotuloGrade>
         {gradeValores(blocos.precos)}
       </div>
 
@@ -742,9 +759,10 @@ function BotaoBaixarTabelas({ toast }: { toast: Props['toast'] }) {
   return (
     <div className="relative">
       <button onClick={() => setAberto(a => !a)} disabled={baixando != null}
-        className="flex items-center gap-1.5 rounded-lg border-2 px-3 py-2 text-sm font-semibold transition-colors hover:bg-muted disabled:opacity-60">
+        title="Baixar tabelas" aria-label="Baixar tabelas"
+        className="flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] font-semibold text-muted-foreground transition-colors hover:bg-card/60 hover:text-foreground disabled:opacity-60 2xl:px-2.5">
         {baixando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-        Baixar tabelas
+        <span className="hidden sm:inline xl:hidden 2xl:inline">Baixar tabelas</span>
         <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', aberto && 'rotate-180')} />
       </button>
       {aberto && (
@@ -897,9 +915,6 @@ function MatrizRomana({ salvar }: { salvar: SalvarFn }) {
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             Custo da Romana: largura (em cima) × altura (do lado)
           </p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground/80">
-            Clique num valor para mudar · Enter salva, Esc cancela · a medida usa o valor mais próximo <i>para cima</i>
-          </p>
         </div>
         <div className="overflow-x-auto" style={{ maxHeight: 480, overflowY: 'auto' }}>
         <table className="text-xs tabular-nums" style={{ borderCollapse: 'separate', borderSpacing: 0 }}>
@@ -968,10 +983,6 @@ function SecaoBandos({ salvar, excluir, adicionar }: SecaoProps) {
         <EscadaCalculada titulo="Bandô preto — custo por largura (calculado)" linhas={escadaDe('PRETO')} />
       </div>
       <PainelAjustes titulo="Mudar o valor de uma peça">
-        <p className="text-xs text-muted-foreground">
-          Conta do custo: <b>largura × valor por metro + cadarços × (cadarço 1 + cadarço 2) + par</b>.
-          Mude um valor e as duas tabelas se refazem.
-        </p>
         <PrecosGrid
           colunas={[
             { key: 'cor', label: 'Cor', tipo: 'texto', readonly: true },
@@ -981,10 +992,8 @@ function SecaoBandos({ salvar, excluir, adicionar }: SecaoProps) {
             { key: 'cd2', label: 'Cadarço 2', tipo: 'numero', formato: fmtBRL },
           ]}
           linhas={params} chave={r => ({ cor: r.cor })} onSalvar={salvar('precos_bandos_params')} />
-        <div className="space-y-2">
-          <p className="text-xs text-muted-foreground">
-            Quantos cadarços em cada largura (o custo sai da conta acima):
-          </p>
+        <div>
+          <RotuloGrade>Quantos cadarços em cada largura</RotuloGrade>
           <PrecosGrid
             colunas={[
               { key: 'cor', label: 'Cor', tipo: 'select', options: [
@@ -1031,8 +1040,8 @@ function SecaoBarra({ salvar }: SecaoProps) {
             { key: 'valor', label: 'Custo', tipo: 'numero', formato: fmtBRL, regra: 'preco' },
           ]}
           linhas={barra} chave={r => ({ chave: r.chave })} onSalvar={salvar('precos_parametros')} />
-        <div className="space-y-2">
-          <p className="text-xs text-muted-foreground">Quantidade de presilhas por faixa de largura (a partir de):</p>
+        <div>
+          <RotuloGrade>Presilhas por faixa de largura</RotuloGrade>
           <PrecosGrid
             colunas={[
               { key: 'largura_min', label: 'A partir de (m)', tipo: 'numero', readonly: true, formato: fmtNum },
@@ -1054,13 +1063,8 @@ function SecaoColocacao({ salvar, excluir, adicionar }: SecaoProps) {
   ]
   if (isLoading) return <Carregando />
   return (
-    <div className="space-y-2">
-      <p className="text-xs text-muted-foreground">
-        Metros = largura × quantidade de peças do item. Acima da última faixa o orçamento sai com a instalação “sob consulta”, para combinar à parte.
-      </p>
-      <PrecosGrid colunas={colunas} linhas={data ?? []} chave={r => ({ id: r.id })}
-        onSalvar={salvar('precos_colocacao')} onExcluir={excluir!('precos_colocacao')} onAdicionar={adicionar!('precos_colocacao')} />
-    </div>
+    <PrecosGrid colunas={colunas} linhas={data ?? []} chave={r => ({ id: r.id })}
+      onSalvar={salvar('precos_colocacao')} onExcluir={excluir!('precos_colocacao')} onAdicionar={adicionar!('precos_colocacao')} />
   )
 }
 
@@ -1071,7 +1075,7 @@ function SecaoMotor({ salvar }: SecaoProps) {
   return (
     <div className="space-y-4">
       <div>
-        <p className="mb-2 text-sm font-semibold text-foreground">Custo da estrutura motorizada, por largura</p>
+        <RotuloGrade>Custo da estrutura motorizada, por largura</RotuloGrade>
         <PrecosGrid
           colunas={[
             { key: 'largura', label: 'Largura (m)', tipo: 'numero', readonly: true, formato: fmtNum },
@@ -1082,7 +1086,7 @@ function SecaoMotor({ salvar }: SecaoProps) {
           linhas={estrutura ?? []} chave={r => ({ id: r.id })} onSalvar={salvar('precos_motor_estrutura')} />
       </div>
       <div>
-        <p className="mb-2 text-sm font-semibold text-foreground">Motores, controles e peças</p>
+        <RotuloGrade>Motores, controles e peças</RotuloGrade>
         <PrecosGrid
           colunas={[
             { key: 'item', label: 'Item', tipo: 'texto', readonly: true },
@@ -1207,10 +1211,6 @@ function SecaoParametros({ salvar }: SecaoProps) {
   const guardados = GRUPOS_PARAMETROS.filter(g => !g.ativo && linhasDe(g).length > 0)
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-foreground">
-        <CircleDollarSign className="mr-1.5 inline h-4 w-4 text-amber-500" />
-        Cuidado: estes números afetam TODOS os orçamentos. Mexa com certeza. Errou? Dá para desfazer em Assistente › Últimas alterações.
-      </div>
       {usados.map(g => {
         const linhas = linhasDe(g)
         if (linhas.length === 0) return null
