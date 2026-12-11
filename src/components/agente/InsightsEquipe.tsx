@@ -180,11 +180,7 @@ Não cite nome de atendente.`
     <div>
       {/* de onde vem o número: sem isto, "12 conversas" não se sabe sobre o quê */}
       <p className="mb-4 text-xs text-muted-foreground">
-        <span className="font-semibold tabular-nums text-foreground">{r.conversas.length}</span> conversas com a equipe no período
-        {' · '}{r.venda} venda · {r.posVenda} pós-venda
-        {' · '}<span className="font-semibold tabular-nums text-foreground">{r.lidas.length}</span> lidas pela IA
-        {r.naoCliente > 0 && <> · {r.naoCliente} fora por ser fornecedor ou parceiro</>}
-        {r.pendentes > 0 && <> · {r.pendentes} esperando leitura (roda sozinha a cada 20 minutos)</>}
+        <span className="font-semibold tabular-nums text-foreground">{r.lidas.length}</span> de {r.conversas.length} conversas com a equipe lidas
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">

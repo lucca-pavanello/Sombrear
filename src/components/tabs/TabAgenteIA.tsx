@@ -188,9 +188,11 @@ function PeriodTabs({
   )
 }
 
-function KpiCard({ label, value, icon: Icon, sub, attention, destaque, delay }: {
+function KpiCard({ label, value, icon: Icon, sub, attention, destaque, delay, forca = 'fraca' }: {
   label: string; value: string | number; icon: React.ElementType
   alcance?: boolean; attention?: boolean; destaque?: boolean; sub?: string; delay: number
+  /** 11/12 (Lucca): a página começa forte e vai clareando — Operacional forte, Alcance fraco */
+  forca?: 'forte' | 'fraca'
 }) {
   // mesma composição do card da Lista de orçamentos: centrado, chip em cima.
   // Cartão neutro e número escuro: com 10 cards, fundo e número laranja em todos viravam
@@ -199,11 +201,14 @@ function KpiCard({ label, value, icon: Icon, sub, attention, destaque, delay }: 
   return (
     <div
       className={cn('animate-in fade-in-0 slide-in-from-bottom-4 duration-500 hover:shadow-md cursor-default',
-        kpi.cartao, kpi.acento.neutro)}
+        kpi.cartao,
+        forca === 'forte'
+          ? 'border-primary/35 bg-primary/[0.09] dark:bg-primary/[0.14]'
+          : 'border-primary/20 bg-primary/[0.045] dark:bg-primary/[0.07]')}
       style={{ animationFillMode: 'both', animationDelay: `${delay}ms` }}
     >
       <div className="flex flex-col items-center text-center gap-0.5">
-        <div className={cn(kpi.chip, kpi.chipCor[tom])}><Icon className="h-4 w-4" /></div>
+        <div className={cn(kpi.chip, forca === 'forte' && !attention ? 'bg-primary text-primary-foreground' : kpi.chipCor[tom])}><Icon className="h-4 w-4" /></div>
         <p className={cn(kpi.rotulo, 'w-full')}>{label}</p>
         <p className={cn(kpi.valor, attention ? kpi.valorCor.amber : destaque ? kpi.valorCor.primario : kpi.valorCor.neutro, 'truncate')}>{value}</p>
         {sub && <p className={cn(kpi.sub, 'w-full')}>{sub}</p>}
@@ -839,9 +844,6 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
             <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">
               {aguardando.length} lead{aguardando.length !== 1 ? 's' : ''} aguardando atendimento humano
             </p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              A IA passou o orçamento e o cliente quer falar com um atendente. Aparecem no topo da lista de leads.
-            </p>
           </div>
         </div>
       )}
@@ -853,7 +855,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
         <div className="kpi-cascade grid grid-cols-2 gap-3 lg:grid-cols-5">
           {opKpis.map(({ label, value, icon, destaque, sub }, i) => (
             <KpiCard key={label} label={label} value={value} icon={icon}
-              destaque={destaque} sub={sub} delay={i * 80} />
+              destaque={destaque} sub={sub} delay={i * 80} forca="forte" />
           ))}
         </div>
         <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 px-0.5 pt-1">Alcance do Agente</p>

@@ -250,8 +250,6 @@ A Sombrear FAZ limpeza e manutenção em alguns modelos — nunca proponha regra
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <Brain className="h-4 w-4 text-primary" aria-hidden="true" />
         <h2 className="font-display text-sm font-semibold tracking-wide">Insights do atendimento</h2>
-        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">beta</span>
-        <span className="text-xs text-muted-foreground">contado conversa a conversa, com a IA e a equipe separadas</span>
       </div>
 
       {/* A conversa é partida na passagem para a equipe (02/10): cada lado vê só o seu trecho. */}
@@ -271,12 +269,7 @@ A Sombrear FAZ limpeza e manutenção em alguns modelos — nunca proponha regra
       <>
       {/* Cobertura: de onde vem o número. Sem isto, "12 conversas" não se sabe sobre o quê. */}
       <p className="mb-4 text-xs text-muted-foreground">
-        <span className="font-semibold text-foreground tabular-nums">{base.conversas.length}</span> conversas no período
-        {' · '}
-        <span className="font-semibold text-foreground tabular-nums">{base.analisadas.length}</span> com o trecho da Amanda lido ({cobertura}%)
-        {base.semIa > 0 && <> · {base.semIa} sem a Amanda (a equipe atendeu direto)</>}
-        {base.naoCliente.length > 0 && <> · {base.naoCliente.length} fora por não ser cliente</>}
-        {base.pendentes > 0 && <> · {base.pendentes} esperando leitura (roda sozinha a cada 20 minutos)</>}
+        <span className="font-semibold text-foreground tabular-nums">{base.analisadas.length}</span> de {base.conversas.length} conversas lidas ({cobertura}%)
       </p>
 
       {base.analisadas.length < MIN_ANALISADAS ? (
