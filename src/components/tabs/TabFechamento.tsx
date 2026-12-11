@@ -5,10 +5,10 @@
  * Mostra o que o cliente pagou, quanto vai para a empresa parceira e o que
  * sobra para a loja — com totais do período para fechar o mês.
  */
-import { Fragment, Suspense, useMemo, useState } from 'react'
+import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { lazyComRecarga } from '@/lib/lazyComRecarga'
 import {
-  Check, CheckCircle2, ChevronDown, ChevronRight, Download, HandCoins, Layers, Link2, Loader2,
+  Check, CheckCircle2, ChevronDown, Download, HandCoins, Layers, Link2, Loader2,
   PencilLine, Plus, Trash2, Wallet, X,
 } from 'lucide-react'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
@@ -17,6 +17,7 @@ import {
 } from '@/hooks/useOrcamentos'
 import { filterByPeriod, ondeAVendaFoiParar } from '@/hooks/usePeriodFilter'
 import { ratear } from '@/lib/rateio'
+import { periodoInicialSemanario, mostrarSeria } from '@/lib/semanarioTela'
 import { CustomSelect } from '@/components/ui/CustomSelect'
 import DatePicker from '@/components/ui/DatePicker'
 import { useCountUp } from '@/hooks/useCountUp'
@@ -106,25 +107,20 @@ const pgtoReal = (o: Orcamento): { forma: string; parcelas: number | null } => {
   return { forma: '—', parcelas: null }
 }
 
-/** "R$ 792,50 (R$ 750,00)" — calculado com o realmente pago entre parênteses */
+/** Mostra só o que realmente foi pago; o calculado, quando diferente, fica no title */
 function ValorComReal({ calc, real, classe }: { calc: number; real: number; classe?: string }) {
   if (!ajustado(calc, real)) return <span className={classe}>{formatCurrency(calc)}</span>
-  return (
-    <span className={classe}>
-      <span className="text-muted-foreground/60 line-through decoration-1">{formatCurrency(calc)}</span>{' '}
-      <strong>({formatCurrency(real)})</strong>
-    </span>
-  )
+  return <span className={classe} title={`Calculado: ${formatCurrency(calc)}`}>{formatCurrency(real)}</span>
 }
 
 function Kpi({ rotulo, valor, hint, destaque, contar }: {
-  rotulo: string; valor: number; hint?: string; destaque?: 'primary' | 'emerald' | 'amber'; contar: boolean
+  rotulo: string; valor: number; hint?: string; destaque?: 'emerald'; contar: boolean
 }) {
   const anim = useCountUp(valor, 700, contar)
-  // mesma composição do card da Lista de orçamentos
-  const tom = destaque === 'primary' ? 'primario' : destaque ?? 'neutro'
+  // mesma composição do card da Lista de orçamentos; cartão sempre neutro, cor só no número
+  const tom = destaque ?? 'neutro'
   return (
-    <div className={cn(kpi.cartao, kpi.acento[tom])}>
+    <div className={cn(kpi.cartao, kpi.acento.neutro)}>
       <div className="flex flex-col items-center text-center gap-0.5">
         <p className={cn(kpi.rotulo, 'w-full')}>{rotulo}</p>
         <p className={cn(kpi.valor, kpi.valorCor[tom])}>{formatCurrency(anim)}</p>
@@ -170,6 +166,16 @@ export default function TabFechamento() {
   const [excluindo, setExcluindo] = useState<string | null>(null)
   const [erroExcluir, setErroExcluir] = useState<string | null>(null)
   const [erroReconstruir, setErroReconstruir] = useState<Record<string, string>>({})
+
+  /* "Este mês" vazio parece que as vendas sumiram: na primeira carga, se o mês
+     atual não tem venda, abre no mês da última venda (uma vez só — depois manda a loja) */
+  const periodoEscolhido = useRef(false)
+  useEffect(() => {
+    if (isLoading || periodoEscolhido.current) return
+    periodoEscolhido.current = true
+    const inicial = periodoInicialSemanario(todos.filter(o => o.fechado === true).map(dataDe))
+    if (inicial.periodo === 'custom') { setPeriodo('custom'); setDe(inicial.de); setAte(inicial.ate) }
+  }, [isLoading, todos])
 
   // ── grupos de pedido (itens com o mesmo pedido_id viram um pedido só) ──
   const [abertos, setAbertos] = useState<Set<string>>(new Set())
@@ -336,12 +342,11 @@ export default function TabFechamento() {
     const bruto = vendas.reduce((s, o) => s + pago(o), 0)
     const parceira = vendas.reduce((s, o) => s + pagoParceira(o), 0)
     const custo = vendas.reduce((s, o) => s + (o.valor_parceiro_pago != null ? Number(o.valor_parceiro_pago) : custoReal(o)), 0)
-    const ajustes = vendas.filter(o => o.valor_cobrado != null || o.valor_parceiro_pago != null).length
     // o que teria sido sem desconto/acréscimo dado na mão — serve de régua na negociação
     const brutoCalc = vendas.reduce((s, o) => s + receita(o), 0)
     const custoCalc = vendas.reduce((s, o) => s + custoReal(o), 0)
     return {
-      bruto, parceira, custo, sobra: bruto - custo, ajustes,
+      bruto, parceira, custo, sobra: bruto - custo,
       sobraCalc: brutoCalc - custoCalc,
       pctReal: bruto > 0 ? ((bruto - custo) / bruto) * 100 : 0,
       pctCalc: brutoCalc > 0 ? ((brutoCalc - custoCalc) / brutoCalc) * 100 : 0,
@@ -548,8 +553,8 @@ export default function TabFechamento() {
     return (
       <Fragment key={o.id}>
       <tr className={cn(tabela.tr, opts?.sub && 'bg-muted/5', emEdicao && 'bg-primary/[0.04]')}>
-        <td className="whitespace-nowrap px-3 py-3 text-center text-xs text-muted-foreground tabular-nums">
-          <span className="flex items-center justify-center gap-2">
+        <td className="whitespace-nowrap px-3 py-3 text-left text-xs text-muted-foreground tabular-nums">
+          <span className="flex items-center gap-2">
             {selecionando && (
               <input type="checkbox" className="h-3.5 w-3.5 accent-primary"
                 checked={selecionados.has(o.id)} onChange={() => toggleSelecionado(o.id)} />
@@ -557,27 +562,27 @@ export default function TabFechamento() {
             <span>{formatDate(o.data_pedido ? `${o.data_pedido}T12:00:00` : o.created_at)}</span>
           </span>
         </td>
-        <td className="whitespace-nowrap px-3 py-3 text-center text-xs font-semibold text-foreground/70 tabular-nums">
+        <td className="whitespace-nowrap px-3 py-3 text-left text-xs font-semibold text-foreground/70 tabular-nums">
           {o.numero_pedido ?? <span className="font-normal text-muted-foreground/40">—</span>}
         </td>
-        <td className="min-w-[8rem] px-3 py-3 text-center font-medium text-foreground">
-          <span className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+        <td className="min-w-[8rem] px-3 py-3 text-left font-medium text-foreground">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className={cn(opts?.sub && 'pl-3')}>{o.cliente ?? '—'}</span>
             {o.origem && <SeloOrigem origem={o.origem} />}
           </span>
         </td>
-        <td className={cn('min-w-[9rem] px-3 py-3 text-center text-muted-foreground', opts?.sub && 'pl-7')}>
+        <td className={cn('min-w-[9rem] px-3 py-3 text-left text-muted-foreground', opts?.sub && 'pl-7')}>
           <span className="block text-foreground">{o.modelo ?? '—'}</span>
           {o.tecido && <span className="text-xs">{o.tecido}</span>}
         </td>
-        <td className="whitespace-nowrap px-3 py-3 text-center text-xs text-muted-foreground tabular-nums">
+        <td className="whitespace-nowrap px-3 py-3 text-left text-xs text-muted-foreground tabular-nums">
           {o.largura && o.altura ? `${o.largura}×${o.altura}m` : '—'}
           {Number(o.quantidade) > 1 && <span className="ml-1">× {o.quantidade}</span>}
         </td>
-        <td className={cn('whitespace-nowrap px-3 py-3 text-center font-semibold tabular-nums text-foreground')}>
+        <td className={cn('whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-foreground')}>
           <ValorComReal calc={bruto} real={pago(o)} />
         </td>
-        <td className="whitespace-nowrap px-3 py-3 text-center">
+        <td className="whitespace-nowrap px-3 py-3 text-left">
           {(o.forma_pagamento_real || o.forma_pagamento) ? (
             <span className={cn('text-xs font-medium',
               pgtoCurto(o).includes('/') ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}
@@ -586,20 +591,20 @@ export default function TabFechamento() {
             </span>
           ) : <span className="text-muted-foreground/40">—</span>}
         </td>
-        <td className={cn('whitespace-nowrap px-3 py-3 text-center tabular-nums text-amber-600 dark:text-amber-400')}>
+        <td className={cn('whitespace-nowrap px-3 py-3 text-right tabular-nums text-foreground')}>
           {parceira > 0 || o.valor_parceiro_pago != null
             ? <ValorComReal calc={parceira} real={pagoParceira(o)} />
             : <span className="text-muted-foreground/40">—</span>}
         </td>
-        <td className="whitespace-nowrap px-3 py-3 text-center font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+        <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-emerald-600 dark:text-emerald-400">
           {formatCurrency(sobra)}
         </td>
-        <td className="whitespace-nowrap px-3 py-3 text-center tabular-nums">
+        <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
           {(() => {
             const sobraCalc = bruto - custoReal(o)
             const pctReal = pago(o) > 0 ? (sobra / pago(o)) * 100 : 0
             const pctCalc = bruto > 0 ? (sobraCalc / bruto) * 100 : 0
-            const mudou = Math.abs(pctReal - pctCalc) >= 0.5
+            const mudou = mostrarSeria(pctReal, pctCalc)
             return (
               <span className={cn('block text-xs', mudou ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
                 {pctReal.toFixed(0)}%{mudou && <span className="block text-[10px]">seria {pctCalc.toFixed(0)}%</span>}
@@ -648,12 +653,22 @@ export default function TabFechamento() {
                     <input className={cn(campoCompacto, 'mt-0.5 text-center text-sm tabular-nums')}
                       inputMode="decimal" value={rascunho.cobrado}
                       onChange={e => setRascunho(r => ({ ...r, cobrado: e.target.value }))} />
+                    {ajustado(bruto, pago(o)) && (
+                      <span className="mt-0.5 block text-center text-[11px] text-muted-foreground tabular-nums">
+                        Calculado: {formatCurrency(bruto)}
+                      </span>
+                    )}
                   </label>
                   <label className="block">
                     <span className="block text-center text-[11px] text-muted-foreground">À parceira</span>
                     <input className={cn(campoCompacto, 'mt-0.5 text-center text-sm tabular-nums')}
                       inputMode="decimal" value={rascunho.parceira}
                       onChange={e => setRascunho(r => ({ ...r, parceira: e.target.value }))} />
+                    {ajustado(parceira, pagoParceira(o)) && (
+                      <span className="mt-0.5 block text-center text-[11px] text-muted-foreground tabular-nums">
+                        Calculado: {formatCurrency(parceira)}
+                      </span>
+                    )}
                   </label>
                   <label className="block">
                     <span className="block text-center text-[11px] text-muted-foreground">De onde veio este cliente</span>
@@ -752,27 +767,17 @@ export default function TabFechamento() {
   return (
     <>
       {/* Cabeçalho */}
-      <div className="mb-6 flex flex-col items-center text-center gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-medium text-foreground/40">Dashboard</span>
-          <ChevronRight className="h-3 w-3 text-foreground/30" />
-          <span className="text-xs font-medium text-primary">Semanário</span>
-        </div>
-        <div>
-          <h2 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Semanário</h2>
-          <p className="mt-0.5 text-sm text-foreground/50">
-            As vendas efetivadas, quanto vai para a parceira e o que sobra para a loja.
-          </p>
-        </div>
+      <div className="mb-6 flex flex-col items-center text-center">
+        <h2 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Semanário</h2>
       </div>
 
       {/* Filtros + ações */}
       <div className="mb-4 flex flex-wrap items-center justify-center gap-2 rounded-xl border bg-card px-3 py-2.5 shadow-sm">
         <CustomSelect className="w-44 py-2" value={periodo}
-          onChange={v => { setPeriodo(v); setVendaSumiu(null); if (v !== 'custom') { setDe(''); setAte('') } }} options={PERIODOS} />
-        <DatePicker value={de} onChange={v => { setDe(v); if (v) setPeriodo('custom') }}
+          onChange={v => { periodoEscolhido.current = true; setPeriodo(v); setVendaSumiu(null); if (v !== 'custom') { setDe(''); setAte('') } }} options={PERIODOS} />
+        <DatePicker value={de} onChange={v => { periodoEscolhido.current = true; setDe(v); if (v) setPeriodo('custom') }}
           placeholder="De" triggerClassName="py-2" className="w-36" />
-        <DatePicker value={ate} onChange={v => { setAte(v); if (v) setPeriodo('custom') }}
+        <DatePicker value={ate} onChange={v => { periodoEscolhido.current = true; setAte(v); if (v) setPeriodo('custom') }}
           placeholder="Até" min={de || undefined} triggerClassName="py-2" className="w-36" />
         <Button variant="brand" onClick={() => setCalculando(v => !v)}>
           <Plus className={cn('h-4 w-4 transition-transform duration-200', calculando && 'rotate-45')}
@@ -888,19 +893,13 @@ export default function TabFechamento() {
       )}
 
       {/* Totais */}
-      <div className="kpi-cascade mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="kpi-cascade mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Kpi rotulo="Vendas no período" valor={totais.bruto} contar={!isLoading}
-          hint={`${vendas.length} venda${vendas.length !== 1 ? 's' : ''} fechada${vendas.length !== 1 ? 's' : ''}` +
-            (totais.ajustes ? ` · ${totais.ajustes} com ajuste manual` : '')} destaque="primary" />
+          hint={`${vendas.length} venda${vendas.length !== 1 ? 's' : ''} fechada${vendas.length !== 1 ? 's' : ''}`} />
         <Kpi rotulo="A pagar à parceira" valor={totais.parceira} contar={!isLoading}
-          hint="produção das persianas de tecido" destaque="amber" />
-        <Kpi rotulo="Custo total" valor={totais.custo} contar={!isLoading}
-          hint="inclui itens fora da parceira" />
+          hint="produção das persianas de tecido" />
         <Kpi rotulo="Sobra para a loja" valor={totais.sobra} contar={!isLoading}
-          hint={totais.bruto > 0
-            ? `${totais.pctReal.toFixed(0)}% do faturamento` +
-              (Math.abs(totais.pctReal - totais.pctCalc) >= 0.5 ? ` · sem os ajustes seria ${totais.pctCalc.toFixed(0)}%` : '')
-            : undefined}
+          hint={totais.bruto > 0 ? `${totais.pctReal.toFixed(0)}% do faturamento` : undefined}
           destaque="emerald" />
       </div>
 
@@ -916,19 +915,19 @@ export default function TabFechamento() {
             className="px-6 py-14" />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] text-sm [&_td+td]:border-l [&_th+th]:border-l [&_td]:border-border/40 [&_th]:border-border/40">
+            <table className="w-full min-w-[960px] text-sm">
               <thead>
                 <tr className={tabela.theadRow}>
-                  <th className={cn(tabela.th, 'px-3', 'text-center')}>Data</th>
-                  <th className={cn(tabela.th, 'px-3', 'text-center')}>Pedido</th>
-                  <th className={cn(tabela.th, 'px-3', 'text-center')}>Cliente</th>
-                  <th className={cn(tabela.th, 'px-3', 'text-center')}>Produto</th>
-                  <th className={cn(tabela.th, 'px-3', 'text-center')}>Medidas</th>
-                  <th className={cn(tabela.th, 'px-3', 'text-center')}>Cliente pagou</th>
-                  <th className={cn(tabela.th, 'px-3', 'text-center')}>Pagamento</th>
-                  <th className={cn(tabela.th, 'px-3', 'text-center')}>À parceira</th>
-                  <th className={cn(tabela.th, 'px-3', 'text-center')}>Sobra</th>
-                  <th className={cn(tabela.th, 'px-3', 'text-center')}>%</th>
+                  <th className={cn(tabela.th, 'px-3', 'text-left')}>Data</th>
+                  <th className={cn(tabela.th, 'px-3', 'text-left')}>Pedido</th>
+                  <th className={cn(tabela.th, 'px-3', 'text-left')}>Cliente</th>
+                  <th className={cn(tabela.th, 'px-3', 'text-left')}>Produto</th>
+                  <th className={cn(tabela.th, 'px-3', 'text-left')}>Medidas</th>
+                  <th className={cn(tabela.th, 'px-3', 'text-right')}>Cliente pagou</th>
+                  <th className={cn(tabela.th, 'px-3', 'text-left')}>Pagamento</th>
+                  <th className={cn(tabela.th, 'px-3', 'text-right')}>À parceira</th>
+                  <th className={cn(tabela.th, 'px-3', 'text-right')}>Sobra</th>
+                  <th className={cn(tabela.th, 'px-3', 'text-right')}>%</th>
                   <th className="px-1 py-3 text-right"><span className="sr-only">Ações</span></th>
                 </tr>
               </thead>
@@ -943,26 +942,26 @@ export default function TabFechamento() {
                   return (
                     <Fragment key={g.chave}>
                       <tr className={cn(tabela.tr, 'bg-muted/10', emEdicaoPedido && 'bg-primary/[0.04]')}>
-                        <td className="whitespace-nowrap px-3 py-3 text-center text-xs text-muted-foreground tabular-nums">
+                        <td className="whitespace-nowrap px-3 py-3 text-left text-xs text-muted-foreground tabular-nums">
                           {formatDate(g.pedido?.data_pedido ? `${g.pedido.data_pedido}T12:00:00` : dataDe(primeiro))}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-center text-xs font-semibold text-foreground/70 tabular-nums">
+                        <td className="whitespace-nowrap px-3 py-3 text-left text-xs font-semibold text-foreground/70 tabular-nums">
                           {g.pedido?.numero_pedido ?? primeiro.numero_pedido ?? '—'}
                         </td>
-                        <td className="min-w-[8rem] px-3 py-3 text-center font-medium text-foreground">
-                          <span className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+                        <td className="min-w-[8rem] px-3 py-3 text-left font-medium text-foreground">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span>{primeiro.cliente ?? '—'}</span>
                             {origemGrupo && <SeloOrigem origem={origemGrupo} />}
                           </span>
                         </td>
-                        <td className="min-w-[9rem] px-3 py-3 text-center text-muted-foreground">
+                        <td className="min-w-[9rem] px-3 py-3 text-left text-muted-foreground">
                           <button type="button"
                             onClick={() => setAbertos(prev => {
                               const novo = new Set(prev)
                               if (novo.has(g.chave)) novo.delete(g.chave); else novo.add(g.chave)
                               return novo
                             })}
-                            className="mx-auto flex items-center gap-1 font-semibold text-foreground transition-colors hover:text-primary">
+                            className="flex items-center gap-1 font-semibold text-foreground transition-colors hover:text-primary">
                             <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 transition-transform', abertoG && 'rotate-180')} aria-hidden="true" />
                             {g.itens.length} itens
                           </button>
@@ -970,11 +969,11 @@ export default function TabFechamento() {
                             {[...new Set(g.itens.map(i => i.modelo).filter(Boolean))].join(', ')}
                           </span>
                         </td>
-                        <td className="px-3 py-3 text-center text-xs text-muted-foreground">—</td>
-                        <td className={cn('whitespace-nowrap px-3 py-3 text-center font-semibold tabular-nums text-foreground')}>
+                        <td className="px-3 py-3 text-left text-xs text-muted-foreground">—</td>
+                        <td className={cn('whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-foreground')}>
                           {formatCurrency(t.bruto)}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-center">
+                        <td className="whitespace-nowrap px-3 py-3 text-left">
                           {(() => {
                             const formas = [...new Set(g.itens
                               .filter(i => i.forma_pagamento_real || i.forma_pagamento)
@@ -987,15 +986,15 @@ export default function TabFechamento() {
                             return <span className="text-xs font-medium text-amber-600 dark:text-amber-400" title={formas.join(' · ')}>Misto</span>
                           })()}
                         </td>
-                        <td className={cn('whitespace-nowrap px-3 py-3 text-center tabular-nums text-amber-600 dark:text-amber-400')}>
+                        <td className={cn('whitespace-nowrap px-3 py-3 text-right tabular-nums text-foreground')}>
                           {formatCurrency(t.parceira)}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-center font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                        <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-emerald-600 dark:text-emerald-400">
                           {formatCurrency(t.sobra)}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-center tabular-nums">
+                        <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
                           {(() => {
-                            const mudouG = Math.abs(t.pctReal - t.pctCalc) >= 0.5
+                            const mudouG = mostrarSeria(t.pctReal, t.pctCalc)
                             return (
                               <span className={cn('block text-xs', mudouG ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
                                 {t.pctReal.toFixed(0)}%{mudouG && <span className="block text-[10px]">seria {t.pctCalc.toFixed(0)}%</span>}
@@ -1054,7 +1053,7 @@ export default function TabFechamento() {
                                 <span className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
                                   {formatCurrency(t.sobra)}{' '}
                                   {(() => {
-                                    const mudouG = Math.abs(t.pctReal - t.pctCalc) >= 0.5
+                                    const mudouG = mostrarSeria(t.pctReal, t.pctCalc)
                                     return (
                                       <span className={cn('text-[11px] font-semibold',
                                         mudouG ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
@@ -1150,15 +1149,15 @@ export default function TabFechamento() {
                   <td colSpan={5} className="px-3 py-3 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
                     Total do período
                   </td>
-                  <td className={cn('whitespace-nowrap px-3 py-3 text-center tabular-nums text-foreground')}>{formatCurrency(totais.bruto)}</td>
+                  <td className={cn('whitespace-nowrap px-3 py-3 text-right tabular-nums text-foreground')}>{formatCurrency(totais.bruto)}</td>
                   <td className="px-3 py-3" />
-                  <td className={cn('whitespace-nowrap px-3 py-3 text-center tabular-nums text-amber-600 dark:text-amber-400')}>{formatCurrency(totais.parceira)}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-center tabular-nums text-emerald-600 dark:text-emerald-400">{formatCurrency(totais.sobra)}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-center tabular-nums">
+                  <td className={cn('whitespace-nowrap px-3 py-3 text-right tabular-nums text-foreground')}>{formatCurrency(totais.parceira)}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-emerald-600 dark:text-emerald-400">{formatCurrency(totais.sobra)}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
                     <span className={cn('block text-xs font-semibold',
-                      Math.abs(totais.pctReal - totais.pctCalc) >= 0.5 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
+                      mostrarSeria(totais.pctReal, totais.pctCalc) ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground')}>
                       {totais.pctReal.toFixed(0)}%
-                      {Math.abs(totais.pctReal - totais.pctCalc) >= 0.5 && <span className="block text-[10px] font-medium">seria {totais.pctCalc.toFixed(0)}%</span>}
+                      {mostrarSeria(totais.pctReal, totais.pctCalc) && <span className="block text-[10px] font-medium">seria {totais.pctCalc.toFixed(0)}%</span>}
                     </span>
                   </td>
                   <td className="px-1 py-3" />
@@ -1171,7 +1170,7 @@ export default function TabFechamento() {
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-1"><Wallet className="h-3 w-3" /> "Cliente pagou" inclui a instalação quando houver.</span>
-        <span className="inline-flex items-center gap-1"><PencilLine className="h-3 w-3" /> Deu desconto ou acréscimo na mão? Clique no lápis da linha: o valor calculado fica riscado e o realmente pago aparece entre parênteses — os totais usam o real.</span>
+        <span className="inline-flex items-center gap-1"><PencilLine className="h-3 w-3" /> Deu desconto ou acréscimo na mão? Clique no lápis da linha: a tabela mostra o realmente pago (o calculado aparece ao passar o mouse e no painel) — os totais usam o real.</span>
         <span className="inline-flex items-center gap-1"><HandCoins className="h-3 w-3" /> "À parceira" é o custo de produção das persianas de tecido (PV, PH Alumínio e PH 50mm não passam por ela).</span>
       </div>
 
