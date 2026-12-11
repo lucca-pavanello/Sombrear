@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, Suspense, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { lazyComRecarga } from '@/lib/lazyComRecarga'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { FileText, Bot, Calculator, Wallet, Sun, Moon, LogOut, ShieldCheck, BarChart2, ClipboardList, Package, Volume2, VolumeX, Sparkles, Tv2, TrendingUp, Users, UserRound, X, PackagePlus, Truck, AlertTriangle, CircleDollarSign, Scissors, Store, MessagesSquare } from 'lucide-react'
+import { FileText, Bot, Calculator, Wallet, Sun, Moon, LogOut, ShieldCheck, BarChart2, ClipboardList, Package, Volume2, VolumeX, Sparkles, Tv2, Users, UserRound, X, PackagePlus, Truck, AlertTriangle, CircleDollarSign, Scissors, Store, MessagesSquare } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useTheme } from '@/hooks/useTheme'
 import { useOrcamentos } from '@/hooks/useOrcamentos'
@@ -35,11 +35,11 @@ const TabAgenteIA     = lazyComRecarga(() => import('@/components/agente/AbaAgen
 // Calcular = Preço na hora (Simulador) + Orçamento completo (Cotação), com seletor de modo
 const TabCalcular     = lazyComRecarga(() => import('@/components/tabs/TabCalcular'))
 
-const TabAnalises     = lazyComRecarga(() => import('@/components/tabs/TabAnalises'))
+// Relatórios: a página única que juntou "Por canal" e "Análises" (12/2026)
+const TabRelatorios   = lazyComRecarga(() => import('@/components/tabs/TabRelatorios'))
 const TabFechamento   = lazyComRecarga(() => import('@/components/tabs/TabFechamento'))
 // o WhatsApp da loja atendido pelo dash (lista, conversa e detalhes do lead)
 const TabConversas    = lazyComRecarga(() => import('@/components/tabs/TabConversas'))
-const TabRelatorios   = lazyComRecarga(() => import('@/components/tabs/TabRelatorios'))
 const TabEstoque      = lazyComRecarga(() => import('@/components/tabs/TabEstoque'))
 const PainelAdmin     = lazyComRecarga(() => import('@/components/admin/PainelAdmin'))
 const PermissoesView  = lazyComRecarga(() => import('@/components/admin/PermissoesView'))
@@ -47,7 +47,7 @@ const PermissoesView  = lazyComRecarga(() => import('@/components/admin/Permisso
 const EditProfileModal = lazyComRecarga(() => import('@/components/profile/EditProfileModal'))
 const TabPrecos       = lazyComRecarga(() => import('@/components/admin/TabPrecos'))
 
-const VALID_TABS = ['calcular-orcamento', 'planilha', 'agente-ia', 'usuarios', 'analises', 'estoque', 'relatorios', 'precos', 'fechamento', 'conversas']
+const VALID_TABS = ['calcular-orcamento', 'planilha', 'agente-ia', 'usuarios', 'estoque', 'relatorios', 'precos', 'fechamento', 'conversas']
 const DEFAULT_TAB = 'calcular-orcamento'
 function AskIATabBtn({ onMouseDown, onClick, active }: {
   onMouseDown: (e: React.MouseEvent<HTMLButtonElement>) => void
@@ -90,7 +90,6 @@ const SECTION_LABELS: Record<string, string> = {
   'calcular-orcamento': 'Orçamentos',
   'planilha': 'Orçamentos',
   'agente-ia': 'Agente IA',
-  'analises': 'Relatórios',
   'relatorios': 'Relatórios',
   'estoque': 'Estoque',
   'usuarios': 'Usuários',
@@ -137,6 +136,7 @@ export default function Dashboard() {
     const initial = (raw === 'estoque' || raw.startsWith('estoque/')) ? 'estoque'
       : (raw === 'usuarios' || raw.startsWith('usuarios/')) ? 'usuarios'
       : raw.startsWith('orcamentos/') ? (raw.split('/')[1] || DEFAULT_TAB)
+      : raw === 'analises' ? 'relatorios'
       : VALID_TABS.includes(raw) ? raw
       : DEFAULT_TAB
     return new Set([initial])
@@ -204,9 +204,10 @@ export default function Dashboard() {
   const tabFromUrl = isEstoquePath ? 'estoque'
     : isUsuariosPath ? 'usuarios'
     : isOrcamentoPath ? (orcamentoSub ?? DEFAULT_TAB)
+    // `/analises` era a sub-aba irmã de "Por canal"; as duas viraram a página única de Relatórios
+    : rawPath === 'analises' ? 'relatorios'
     : (rawPath || DEFAULT_TAB)
   const ORCAMENTO_TABS = ['calcular-orcamento', 'planilha']
-  const RELATORIOS_TABS = ['relatorios', 'analises']
   // Enquanto o perfil carrega, não redireciona — evita flash para quem abre uma área direto pela URL
   const activeTab = VALID_TABS.includes(tabFromUrl)
     && (tabFromUrl !== 'precos' || canPrecos || profileLoading)
@@ -214,7 +215,7 @@ export default function Dashboard() {
     && (tabFromUrl !== 'agente-ia' || canAgenteIA || profileLoading)
     && (tabFromUrl !== 'fechamento' || canFechamento || profileLoading)
     && (tabFromUrl !== 'conversas' || canConversas || profileLoading)
-    && (!RELATORIOS_TABS.includes(tabFromUrl) || canOrcamento || canFechamento || profileLoading)
+    && (tabFromUrl !== 'relatorios' || canOrcamento || canFechamento || profileLoading)
     && (!ORCAMENTO_TABS.includes(tabFromUrl) || canOrcamento || profileLoading)
     ? tabFromUrl
     : DEFAULT_TAB
@@ -276,7 +277,7 @@ export default function Dashboard() {
       : activeTab === 'precos' ? 'precos'
       : activeTab === 'fechamento' ? 'fechamento'
       : activeTab === 'conversas' ? 'conversas'
-      : RELATORIOS_TABS.includes(activeTab) ? 'relatorios'
+      : activeTab === 'relatorios' ? 'relatorios'
       : isOrcamentoArea ? 'orcamento' : null
     if (area) {
       try { sessionStorage.setItem('sombrear-vt-icone', area) } catch { /* voa sem aviso */ }
@@ -414,6 +415,8 @@ export default function Dashboard() {
       navigate('/orcamentos/planilha?filtro=sem-resposta', { replace: true })
     if (rawPath === 'orcamentos/agente-ia') navigate('/agente-ia', { replace: true })
     if (rawPath === 'admin/precos') navigate('/precos', { replace: true })
+    // a antiga sub-aba Análises agora é a página única de Relatórios
+    if (rawPath === 'analises') navigate(`/relatorios${location.search}`, { replace: true })
     // a antiga área Admin virou Usuários (/admin/permissoes → /usuarios/permissoes)
     else if (rawPath === 'admin' || rawPath.startsWith('admin/'))
       navigate(`/usuarios${rawPath.slice('admin'.length)}${location.search}`, { replace: true })
@@ -422,7 +425,7 @@ export default function Dashboard() {
     // as rotas abaixo dependem de quem é o usuário: espera o perfil
     if (profileLoading) return
     if (rawPath === 'orcamentos/orcamentos')
-      navigate(canOrcamento || canFechamento ? '/analises' : '/orcamentos/planilha', { replace: true })
+      navigate(canOrcamento || canFechamento ? '/relatorios' : '/orcamentos/planilha', { replace: true })
     if (rawPath === 'orcamentos/calculo-custo' || rawPath === 'calculo-custo' || rawPath === 'estoque/custos')
       navigate(isAdmin ? '/precos?secao=custos' : '/orcamentos/planilha', { replace: true })
   }, [rawPath, navigate, profileLoading, isAdmin, canOrcamento, canFechamento])
@@ -436,7 +439,7 @@ export default function Dashboard() {
         import('@/components/tabs/TabPlanilha')
         import('@/components/tabs/TabCalcular')
         import('@/components/tabs/TabCotacao')
-        import('@/components/tabs/TabAnalises')
+        import('@/components/tabs/TabRelatorios')
       }
       if (canAgenteIA) import('@/components/agente/AbaAgente')
       if (canConversas) import('@/components/tabs/TabConversas')
@@ -552,11 +555,6 @@ export default function Dashboard() {
     { id: 'usuarios', label: 'Usuários', icon: Users, badge: isAdmin ? pendingCount : 0 },
   ], [isAdmin, canOrcamento, canEstoque, pendingCount, unreadCount])
 
-  const RELATORIOS_SUBTABS = useMemo(() => [
-    { id: 'relatorios', label: 'Por canal', icon: BarChart2  },
-    { id: 'analises',   label: 'Análises',  icon: TrendingUp },
-  ], [])
-
   const ADMIN_SUBTABS = useMemo(() => [
     { id: 'usuarios',   label: 'Usuários',   icon: Users },
     { id: 'permissoes', label: 'Permissões', icon: ShieldCheck },
@@ -580,7 +578,7 @@ export default function Dashboard() {
   // só o admin tem sub-abas; o usuário comum cai na área solo "Minha conta"
   const isUsuariosArea = isUsuariosPath && isAdmin
   const isOrcamentoArea = isOrcamentoPath || ORCAMENTO_TABS.includes(rawPath)
-  const isRelatoriosArea = RELATORIOS_TABS.includes(activeTab) && !isOrcamentoPath
+  const isRelatoriosArea = activeTab === 'relatorios' && !isOrcamentoPath
 
   function MagneticBtn({ children, style, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
     const [off, setOff] = useState({ x: 0, y: 0 })
@@ -1086,30 +1084,16 @@ export default function Dashboard() {
             />
           )}
 
-          {/* RELATÓRIOS SUBTABS */}
-          {isRelatoriosArea && RELATORIOS_SUBTABS.map(({ id, label, icon: Icon }) => (
+          {/* RELATÓRIOS: página única (Por canal e Análises viraram uma só), então área solo */}
+          {isRelatoriosArea && (
             <button
-              key={id}
-              data-tab={id}
-              onClick={() => {
-                uiSound.play('tab')
-                haptic('light')
-                navigate(`/${id}`)
-                window.scrollTo({ top: 0, behavior: 'smooth' })
-              }}
-              onMouseDown={handleTabRipple}
-              title={label}
-              className={cn(
-                'relative flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                activeTab === id
-                  ? 'bg-card text-primary shadow-elevated'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-card/50',
-              )}
+              data-tab="relatorios"
+              className="relative flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap bg-card text-primary shadow-elevated cursor-default"
             >
-              <Icon className="h-4 w-4 shrink-0" style={vtStyle((vtIcone === 'relatorios' || vtVolta) && activeTab === id)} />
-              <span className="hidden sm:inline truncate">{label}</span>
+              <BarChart2 className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'relatorios' || vtVolta)} />
+              Relatórios
             </button>
-          ))}
+          )}
           {/* ÁREAS SOLO: dentro delas só existe a própria área — navegação entre áreas é pelo Início */}
           {(activeTab === 'agente-ia' || activeTab === 'precos' || activeTab === 'fechamento' || activeTab === 'conversas'
             || (activeTab === 'usuarios' && !isUsuariosArea)) ? (
@@ -1211,16 +1195,9 @@ export default function Dashboard() {
             </Suspense>
           )}
           {mountedTabs.has('relatorios') && (
-            <Suspense fallback={<SkeletonKPITable />}>
-              <div className={activeTab === 'relatorios' ? (tabDir === 'right' ? 'tab-active-right' : 'tab-active-left') : 'tab-hidden'}>
-                <TabRelatorios />
-              </div>
-            </Suspense>
-          )}
-          {mountedTabs.has('analises') && (
             <Suspense fallback={<SkeletonCharts />}>
-              <div className={activeTab === 'analises' ? (tabDir === 'right' ? 'tab-active-right' : 'tab-active-left') : 'tab-hidden'}>
-                <TabAnalises data={focusedOrcamentos} isLoading={isLoading} error={isError} resetKey={tabVersions['analises']} focoResponsavel={focusResponsavel ?? undefined} />
+              <div className={activeTab === 'relatorios' ? (tabDir === 'right' ? 'tab-active-right' : 'tab-active-left') : 'tab-hidden'}>
+                <TabRelatorios data={focusedOrcamentos} isLoading={isLoading} error={isError} resetKey={tabVersions['relatorios']} focoResponsavel={focusResponsavel ?? undefined} />
               </div>
             </Suspense>
           )}

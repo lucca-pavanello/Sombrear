@@ -118,7 +118,11 @@ function CardsKpi({ kpis }: { kpis: KpisRelatorio }) {
   )
 }
 
-export default function ResumosIA() {
+/** 12/2026 (Lucca): os 5 mais recentes, e "ver mais 10" — igual às listas de conversas */
+const RESUMOS_VISIVEIS = 5
+const RESUMOS_POR_VEZ = 10
+
+export default function ResumosIA({ className }: { className?: string }) {
   const { data: relatorios = [], isPending: isLoading, isError, refetch } = useRelatoriosIA()
   const { data: pendentes = [] } = usePedidosPendentes()
   const pedir = usePedirRelatorio()
@@ -128,6 +132,7 @@ export default function ResumosIA() {
   const [de, setDe] = useState('')
   const [ate, setAte] = useState('')
   const [aviso, setAviso] = useState<string | null>(null)
+  const [qtd, setQtd] = useState(RESUMOS_VISIVEIS)
 
   const gerando = pendentes.length > 0
 
@@ -141,6 +146,9 @@ export default function ResumosIA() {
     if (ate < de) { setAviso('A data final vem antes da inicial.'); return }
     if (jaExiste) {
       setAberto(jaExiste.id)
+      // o resumo pedido pode estar além dos que aparecem: abre a lista até ele
+      const pos = relatorios.indexOf(jaExiste)
+      setQtd(q => Math.max(q, pos + 1))
       setPedindo(false)
       setAviso(null)
       return
@@ -155,7 +163,7 @@ export default function ResumosIA() {
   }
 
   return (
-    <div className="mt-4 overflow-hidden rounded-xl border bg-card shadow-sm">
+    <div className={cn('overflow-hidden rounded-xl border bg-card shadow-sm', className)}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5">
         <div className="flex items-center gap-2 leading-none">
           <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
@@ -219,8 +227,9 @@ export default function ResumosIA() {
           dica="Os semanais entram sozinhos toda segunda de manhã. Se quiser um agora, peça um período acima."
           className="px-6 py-10" />
       ) : (
+        <>
         <ul className="divide-y divide-border/50">
-          {relatorios.map(r => {
+          {relatorios.slice(0, qtd).map(r => {
             const cfg = TIPO[r.tipo] ?? TIPO.custom
             const expandido = aberto === r.id
             const primeiraLinha = (r.texto ?? '').split('\n')[0]
@@ -270,6 +279,24 @@ export default function ResumosIA() {
             )
           })}
         </ul>
+        {relatorios.length > RESUMOS_VISIVEIS && (
+          <div className="flex items-center gap-4 border-t px-5 py-2.5 text-xs font-medium">
+            {relatorios.length > qtd && (
+              <button type="button" onClick={() => setQtd(q => q + RESUMOS_POR_VEZ)}
+                className="text-primary hover:underline">
+                Ver mais {Math.min(RESUMOS_POR_VEZ, relatorios.length - qtd)}
+              </button>
+            )}
+            <span className="text-muted-foreground">{Math.min(qtd, relatorios.length)} de {relatorios.length}</span>
+            {qtd > RESUMOS_VISIVEIS && (
+              <button type="button" onClick={() => setQtd(RESUMOS_VISIVEIS)}
+                className="text-muted-foreground hover:text-foreground">
+                Mostrar menos
+              </button>
+            )}
+          </div>
+        )}
+        </>
       )}
     </div>
   )

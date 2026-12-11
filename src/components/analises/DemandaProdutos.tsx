@@ -1,31 +1,19 @@
 /**
- * O que pedem × o que fecha.
+ * Produtos — o que pedem × o que fecha.
  *
- * As duas medidas têm unidades diferentes — conversas de um lado, reais do outro. A
- * saída fácil seria um gráfico de dois eixos; a saída honesta é converter as duas em
- * participação no próprio total e deixar as duas dividirem uma escala de 0 a 100%. Dois
- * eixos deixam quem desenha escolher onde as linhas se cruzam, o que é o mesmo que
- * escolher a conclusão.
+ * 12/2026 (Lucca): virou o mesmo ranking do Agente IA (`RankingEtiquetas`) — uma linha por
+ * produto, a barra é a fatia das conversas (relativa à maior, forte → fraca pela posição)
+ * e à direita "N conversas · R$ receita". Antes eram duas barras por produto (procura e
+ * receita em participação), e a leitura pedia legenda e explicação.
  *
- * As cores das séries são `--serie-1`/`--serie-2`, validadas para daltonismo e contraste
- * em claro e escuro (ver `src/index.css`). A legenda está sempre presente e cada barra
- * carrega o rótulo direto, então a identidade nunca depende só da cor.
+ * A ordem vem de `demandaVsReceita`: mais procurado primeiro, "Não identificado" no fim
+ * (é ausência de dado, não uma família de produto).
  */
 import { PackageSearch } from 'lucide-react'
 import type { LinhaDemanda } from '@/lib/analises'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { formatCurrency, cn } from '@/lib/utils'
-import { SecaoAnalise, Cobertura } from './base'
-
-function Barra({ pct, cor, titulo }: { pct: number; cor: string; titulo: string }) {
-  return (
-    <div className="h-3.5 flex-1 overflow-hidden rounded-full bg-muted/70" title={titulo}>
-      <div
-        className={cn('h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none', cor)}
-        style={{ width: `${Math.max(pct > 0 ? 2 : 0, pct)}%` }}
-      />
-    </div>
-  )
-}
+import { SecaoAnalise, intensidadeDaPosicao } from './base'
 
 export default function DemandaProdutos({
   linhas, totalConversas, totalReceita,
@@ -35,72 +23,54 @@ export default function DemandaProdutos({
   totalReceita: number
 }) {
   const uteis = linhas.filter((l) => l.conversas > 0 || l.receita > 0)
+  const maior = Math.max(1, ...uteis.map((l) => l.conversas))
 
   return (
     <SecaoAnalise
       icone={PackageSearch}
       titulo="O que pedem × o que fecha"
-      pergunta="O produto que puxa conversa é o mesmo que gera receita?"
-      direita={<Cobertura>{totalConversas} conversas · {formatCurrency(totalReceita)}</Cobertura>}
+      direita={
+        <span className="text-[11px] tabular-nums text-muted-foreground">
+          <InfoTooltip
+            label={`${totalConversas} conversas · ${formatCurrency(totalReceita)}`}
+            tip={'A barra é a parte das conversas lidas pela IA que pediu cada produto; à direita, a receita fechada do produto no período. "Não identificado" é conversa em que a IA não reconheceu o produto — ausência de dado, por isso fica no fim.'} />
+        </span>
+      }
     >
       {uteis.length === 0 ? (
         <p className="py-6 text-center text-sm text-foreground/50">
-          Sem produto identificado no período. A família vem da conversa lida pela IA e do
-          modelo do pedido.
+          Sem produto identificado no período.
         </p>
       ) : (
-        <>
-          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-              <span className="h-3 w-3 rounded-sm bg-serie-2" aria-hidden="true" />
-              Procura (conversas)
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-              <span className="h-3 w-3 rounded-sm bg-serie-1" aria-hidden="true" />
-              Receita fechada
-            </span>
-            <span className="ml-auto text-[11px] text-muted-foreground">
-              participação de cada lado no seu próprio total
-            </span>
-          </div>
-
-          <ul className="space-y-3">
-            {uteis.map((l) => (
-              <li key={l.id}>
-                <div className="flex items-baseline gap-2">
-                  <span className={cn('truncate text-sm font-semibold',
-                    l.identificado ? 'text-foreground/85' : 'text-muted-foreground')}>
-                    {l.rotulo}
-                  </span>
-                  <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                    {l.conversas} conversa{l.conversas === 1 ? '' : 's'}
-                    {l.receita > 0 && ` · ${formatCurrency(l.receita)}`}
-                  </span>
-                </div>
-                {/* gap de 2px entre as duas barras: sem ele as faixas encostam e leem como uma só */}
-                <div className="mt-1.5 space-y-[3px]">
-                  <div className="flex items-center gap-2">
-                    <Barra pct={l.pctDemanda} cor="bg-serie-2" titulo={`${l.pctDemanda.toFixed(0)}% da procura`} />
-                    <span className="w-9 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
-                      {l.pctDemanda.toFixed(0)}%
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Barra pct={l.pctReceita} cor="bg-serie-1" titulo={`${l.pctReceita.toFixed(0)}% da receita`} />
-                    <span className="w-9 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
-                      {l.pctReceita.toFixed(0)}%
-                    </span>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          <p className="mt-4 border-t border-border/60 pt-3 text-[11px] leading-relaxed text-muted-foreground">
-            "Não identificado" é conversa em que a IA não reconheceu o produto — não é
-            chute, é ausência de dado, e por isso fica no fim da lista.
-          </p>
-        </>
+        <ul className="divide-y divide-border/50">
+          {uteis.map((l, i) => (
+            <li key={l.id}
+              className="grid grid-cols-[minmax(0,13rem)_1fr_auto] items-center gap-4 px-2 py-2.5">
+              <span className={cn('truncate text-sm font-medium',
+                !l.identificado && 'text-muted-foreground')}>
+                {l.rotulo}
+              </span>
+              <span className="h-2 w-full overflow-hidden rounded-full bg-muted/60"
+                title={`${l.pctDemanda.toFixed(0)}% das conversas`}>
+                <span
+                  className={cn('block h-full rounded-full transition-all duration-500',
+                    l.identificado ? 'bg-primary' : 'bg-muted-foreground/40')}
+                  style={{
+                    width: `${l.conversas > 0 ? Math.max((l.conversas / maior) * 100, 3) : 0}%`,
+                    opacity: l.identificado ? intensidadeDaPosicao(i) : undefined,
+                  }}
+                />
+              </span>
+              <span className="whitespace-nowrap text-right text-sm tabular-nums">
+                <span className="font-semibold">{l.conversas}</span>
+                <span className="text-xs text-muted-foreground"> conversa{l.conversas === 1 ? '' : 's'} · </span>
+                {l.receita > 0
+                  ? <span className="font-semibold">{formatCurrency(l.receita)}</span>
+                  : <span className="text-muted-foreground/50">—</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </SecaoAnalise>
   )

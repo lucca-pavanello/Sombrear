@@ -1,22 +1,21 @@
 /**
  * Quanto das conversas a IA já leu — e o botão para ler o resto, aqui mesmo.
  *
- * Por que isto é uma peça de primeira classe e não um rodapé: a leitura das conversas
- * (`classificar-conversas`) só roda quando alguém clica. Ela parou em 07/09/2026 e
- * ninguém percebeu por quinze dias. Nesse período, a seção de objeções mostrava "nenhuma
- * objeção nova" — que quem lê entende como "está tudo bem", quando o certo era "ninguém
- * leu". Um painel que não sabe dizer o que ainda não sabe engana com números certos.
+ * Por que isto existe: a leitura das conversas (`classificar-conversas`) só roda quando
+ * alguém clica. Ela parou em 07/09/2026 e ninguém percebeu por quinze dias; nesse tempo
+ * "O que trava a venda" mostrava "nenhuma objeção nova", que se lê como "está tudo bem"
+ * quando o certo era "ninguém leu".
  *
- * O retorno fica inline, ao lado do botão, em vez de toast: o resultado pertence ao
- * lugar onde a ação aconteceu, e a seção logo abaixo muda sozinha quando o cache cai.
+ * 12/2026: deixou de ser um cartão próprio e virou uma linha no cabeçalho da seção que
+ * depende dela ("93 de 94 lidas · Ler as 1 agora"). O atraso continua avisando em âmbar,
+ * e o resultado da leitura aparece ao lado do botão.
  */
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Brain, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import type { CoberturaIA as Cobertura } from '@/lib/analises'
 import { classificarPendentes } from '@/lib/analises/classificar'
 import { formatDate, cn } from '@/lib/utils'
-import { Medidor } from './base'
 
 export default function CoberturaIA({ cobertura }: { cobertura: Cobertura }) {
   const qc = useQueryClient()
@@ -36,8 +35,7 @@ export default function CoberturaIA({ cobertura }: { cobertura: Cobertura }) {
       setRecado(
         r.total === 0
           ? (r.mensagem ?? 'Nada novo pra ler.')
-          : `${r.total} conversa${r.total > 1 ? 's' : ''} lida${r.total > 1 ? 's' : ''}.` +
-            (r.restantes ? ` Faltam ${r.restantes} — clique de novo.` : ''),
+          : `${r.total} lida${r.total > 1 ? 's' : ''}.` + (r.restantes ? ` Faltam ${r.restantes}.` : ''),
       )
     } catch (err) {
       setRecado(err instanceof Error ? err.message : 'Não consegui ler agora.')
@@ -46,60 +44,40 @@ export default function CoberturaIA({ cobertura }: { cobertura: Cobertura }) {
     }
   }
 
+  const titulo = cobertura.pendentes === 0
+    ? 'Tudo lido — as contagens cobrem todas as conversas do período.'
+    : `${cobertura.pendentes} conversas ainda fora das contagens.`
+      + (atrasada ? ` A leitura está parada há ${cobertura.diasParado} dias.` : '')
+      + (cobertura.ultimaEm ? ` Última leitura em ${formatDate(cobertura.ultimaEm)}.` : '')
+
   return (
-    <div className={cn(
-      'rounded-xl border bg-card p-4 shadow-sm',
-      // o atraso avisa pela borda e pelo texto; banho de cor no cartão inteiro só
-      // competiria com o acento da receita, que é o único da tela
-      atrasada ? 'border-amber-500/40' : 'border-border',
-    )}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Brain className={cn('h-3.5 w-3.5 shrink-0', atrasada ? 'text-amber-600 dark:text-amber-400' : 'text-primary')} aria-hidden="true" />
-        <p className="text-[11px] font-bold uppercase tracking-wider text-foreground/50">
-          Leitura das conversas pela IA
-        </p>
-        <p className="ml-auto text-xs tabular-nums text-muted-foreground">
-          <span className="font-semibold text-foreground">{cobertura.analisadas}</span>
-          {' de '}{cobertura.conversas} lidas
-          {cobertura.ultimaEm && ` · última em ${formatDate(cobertura.ultimaEm)}`}
-        </p>
-      </div>
-
-      <Medidor pct={cobertura.pct} tom={atrasada ? 'atencao' : 'neutro'} />
-
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <p className={cn('text-xs', atrasada ? 'text-amber-700 dark:text-amber-400' : 'text-foreground/60')}>
-          {cobertura.pendentes === 0
-            ? 'Tudo lido — as contagens abaixo cobrem todas as conversas do período.'
-            : atrasada
-              ? `A leitura está parada há ${cobertura.diasParado} dias. ${cobertura.pendentes} conversas estão fora das contagens abaixo.`
-              : `${cobertura.pendentes} conversas ainda não entraram nas contagens abaixo.`}
-        </p>
-
-        {cobertura.pendentes > 0 && (
-          <button
-            type="button"
-            onClick={ler}
-            disabled={lendo}
-            className={cn(
-              'ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5',
-              'text-xs font-semibold transition-all duration-150 active:scale-95',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-              'disabled:cursor-not-allowed disabled:opacity-60',
-              atrasada
-                ? 'border-amber-500/40 text-amber-700 hover:bg-amber-500/10 dark:text-amber-400'
-                : 'border-primary/40 text-primary hover:bg-primary/5',
-            )}
-          >
-            <RefreshCw className={cn('h-3.5 w-3.5', lendo && 'animate-spin')} aria-hidden="true" />
-            {lendo
-              ? (feitas > 0 ? `Lendo… ${feitas} prontas` : 'Lendo…')
-              : `Ler as ${cobertura.pendentes} agora`}
-          </button>
-        )}
-      </div>
-
-      {recado && <p className="mt-2 text-xs text-foreground/70">{recado}</p>}
-    </div>
+    <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-[11px] tabular-nums">
+      <span title={titulo}
+        className={cn(atrasada ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
+        {cobertura.analisadas} de {cobertura.conversas} lidas
+        {atrasada && ` · parada há ${cobertura.diasParado} dias`}
+      </span>
+      {cobertura.pendentes > 0 && (
+        <button
+          type="button"
+          onClick={ler}
+          disabled={lendo}
+          className={cn(
+            'inline-flex items-center gap-1 rounded-md font-semibold transition-colors',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+            'disabled:cursor-not-allowed disabled:opacity-60',
+            atrasada
+              ? 'text-amber-700 hover:text-amber-800 dark:text-amber-400'
+              : 'text-primary hover:text-primary/80',
+          )}
+        >
+          <RefreshCw className={cn('h-3 w-3', lendo && 'animate-spin')} aria-hidden="true" />
+          {lendo
+            ? (feitas > 0 ? `Lendo… ${feitas} prontas` : 'Lendo…')
+            : `Ler as ${cobertura.pendentes} agora`}
+        </button>
+      )}
+      {recado && <span className="text-foreground/70" role="status">{recado}</span>}
+    </span>
   )
 }

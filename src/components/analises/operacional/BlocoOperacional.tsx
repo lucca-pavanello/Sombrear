@@ -11,10 +11,9 @@
  * linear sobre dois meses de fechamento e apresentava o resultado como previsão, com
  * banda de confiança e tudo. Dois pontos não preveem nada.
  */
-import { useMemo, useState } from 'react'
-import { ChevronDown, Clock } from 'lucide-react'
+import { useMemo } from 'react'
 import type { Orcamento } from '@/lib/supabase'
-import { formatCurrency, cn } from '@/lib/utils'
+import { formatCurrency } from '@/lib/utils'
 
 
 function DemandaPorModelo({ data }: { data: Orcamento[] }) {
@@ -360,39 +359,19 @@ function ActivityHeatmap({ data }: { data: Orcamento[] }) {
  * A gaveta. Monta o conteúdo só quando abre — `ResponsiveContainer` e qualquer medida de
  * largura leem 0 dentro de um container com `display:none`, e o gráfico nasce achatado.
  */
+/**
+ * Desde 12/2026 o recolher mora no card "Vendas por vendedor e operação" de Relatórios,
+ * que já começa fechado — aqui fica só o conteúdo, sem uma segunda sanfona dentro da primeira.
+ */
 export default function BlocoOperacional({ data }: { data: Orcamento[] }) {
-  const [aberto, setAberto] = useState(false)
-
   return (
-    <section className="rounded-xl border border-border bg-card shadow-sm">
-      <button
-        type="button"
-        onClick={() => setAberto((v) => !v)}
-        aria-expanded={aberto}
-        className="flex w-full items-center gap-2.5 rounded-xl px-5 py-4 text-left transition-colors hover:bg-muted/30"
-      >
-        <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-        <span className="font-display text-sm font-semibold tracking-wide">A operação da loja</span>
-        <span className="hidden text-xs text-muted-foreground sm:inline">
-          modelos mais cotados, vendedores, horários e atividade
-        </span>
-        <ChevronDown
-          className={cn('ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200',
-            aberto && 'rotate-180')}
-          aria-hidden="true"
-        />
-      </button>
-
-      {aberto && (
-        <div className="space-y-4 border-t border-border/60 p-4 sm:p-5">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <VendasPorResponsavel data={data} />
-            <DemandaPorModelo data={data} />
-          </div>
-          <PeakHourClock data={data} />
-          <ActivityHeatmap data={data} />
-        </div>
-      )}
-    </section>
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <VendasPorResponsavel data={data} />
+        <DemandaPorModelo data={data} />
+      </div>
+      <PeakHourClock data={data} />
+      <ActivityHeatmap data={data} />
+    </div>
   )
 }
