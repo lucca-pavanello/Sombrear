@@ -30,7 +30,6 @@ import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import NovoOrcamentoForm from '@/components/orcamentos/NovoOrcamentoForm'
 import InsightsAmanda from '@/components/agente/InsightsAmanda'
 import ClassificadorConversas, { SeloClassificacao } from '@/components/agente/ClassificadorConversas'
-import FollowupControle from '@/components/agente/FollowupControle'
 import { useProfile } from '@/hooks/useProfile'
 import { ADMIN_EMAIL } from '@/lib/constants'
 import { filterByPeriod } from '@/hooks/usePeriodFilter'
@@ -892,8 +891,6 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
         toast={toast}
       />
 
-      {/* ── Follow-up automático (só admin controla) ── */}
-      {ehAdmin && <FollowupControle toast={toast} />}
 
       {/* ── Tabela de Leads ── */}
       <div id="leads-agente" className="scroll-mt-20 rounded-xl border bg-card shadow-sm">
