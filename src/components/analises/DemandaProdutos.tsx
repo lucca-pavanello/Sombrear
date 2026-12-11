@@ -10,20 +10,25 @@
  * (é ausência de dado, não uma família de produto).
  */
 import { PackageSearch } from 'lucide-react'
+import type { CrmLead } from '@/hooks/useAgenteIA'
 import type { LinhaDemanda } from '@/lib/analises'
+import { acharProduto } from '@/lib/produtos'
 import { InfoTooltip } from '@/components/ui/InfoTooltip'
-import { formatCurrency, cn } from '@/lib/utils'
-import { SecaoAnalise, intensidadeDaPosicao } from './base'
+import { RankingEtiquetas } from '@/components/agente/RankingEtiquetas'
+import { formatCurrency } from '@/lib/utils'
+import { SecaoAnalise } from './base'
 
 export default function DemandaProdutos({
-  linhas, totalConversas, totalReceita,
+  linhas, totalConversas, totalReceita, conversas,
 }: {
   linhas: LinhaDemanda[]
   totalConversas: number
   totalReceita: number
+  /** as conversas lidas do período — abrem ao clicar num produto */
+  conversas: CrmLead[]
 }) {
   const uteis = linhas.filter((l) => l.conversas > 0 || l.receita > 0)
-  const maior = Math.max(1, ...uteis.map((l) => l.conversas))
+  const porId = new Map(uteis.map((l) => [l.id, l]))
 
   return (
     <SecaoAnalise
@@ -32,8 +37,8 @@ export default function DemandaProdutos({
       direita={
         <span className="text-[11px] tabular-nums text-muted-foreground">
           <InfoTooltip
-            label={`${totalConversas} conversas · ${formatCurrency(totalReceita)}`}
-            tip={'A barra é a parte das conversas lidas pela IA que pediu cada produto; à direita, a receita fechada do produto no período. "Não identificado" é conversa em que a IA não reconheceu o produto — ausência de dado, por isso fica no fim.'} />
+            label={`${formatCurrency(totalReceita)} fechados`}
+            tip={`A barra é quantas das ${totalConversas} conversas lidas pediram cada produto; o valor em laranja é a receita fechada do produto no período. Clique num produto para ver as conversas. "Não identificado" é conversa em que a IA não reconheceu o produto, por isso fica no fim.`} />
         </span>
       }
     >
@@ -42,35 +47,26 @@ export default function DemandaProdutos({
           Sem produto identificado no período.
         </p>
       ) : (
-        <ul className="divide-y divide-border/50">
-          {uteis.map((l, i) => (
-            <li key={l.id}
-              className="grid grid-cols-[minmax(0,13rem)_1fr_auto] items-center gap-4 px-2 py-2.5">
-              <span className={cn('truncate text-sm font-medium',
-                !l.identificado && 'text-muted-foreground')}>
-                {l.rotulo}
+        <RankingEtiquetas
+          linhas={uteis.map((l) => ({
+            id: l.id, rotulo: l.rotulo, cor: '', dica: '',
+            n: l.conversas, pct: l.pctDemanda, delta: null,
+          }))}
+          conversasDe={(id) => conversas.filter((c) => acharProduto(c.produto_familia ?? c.modelo_interesse).id === id)}
+          fraseDe={(c) => c.ia_motivo}
+          rotuloDelta=""
+          neutro={(id) => !porId.get(id)?.identificado}
+          extra={(id) => {
+            const r = porId.get(id)?.receita ?? 0
+            return (
+              <span className="w-28 whitespace-nowrap text-right text-sm tabular-nums">
+                {r > 0
+                  ? <span className="font-bold text-foreground">{formatCurrency(r)}</span>
+                  : <span className="text-muted-foreground/40">—</span>}
               </span>
-              <span className="h-2 w-full overflow-hidden rounded-full bg-muted/60"
-                title={`${l.pctDemanda.toFixed(0)}% das conversas`}>
-                <span
-                  className={cn('block h-full rounded-full transition-all duration-500',
-                    l.identificado ? 'bg-primary' : 'bg-muted-foreground/40')}
-                  style={{
-                    width: `${l.conversas > 0 ? Math.max((l.conversas / maior) * 100, 3) : 0}%`,
-                    opacity: l.identificado ? intensidadeDaPosicao(i) : undefined,
-                  }}
-                />
-              </span>
-              <span className="whitespace-nowrap text-right text-sm tabular-nums">
-                <span className="font-semibold">{l.conversas}</span>
-                <span className="text-xs text-muted-foreground"> conversa{l.conversas === 1 ? '' : 's'} · </span>
-                {l.receita > 0
-                  ? <span className="font-semibold">{formatCurrency(l.receita)}</span>
-                  : <span className="text-muted-foreground/50">—</span>}
-              </span>
-            </li>
-          ))}
-        </ul>
+            )
+          }}
+        />
       )}
     </SecaoAnalise>
   )

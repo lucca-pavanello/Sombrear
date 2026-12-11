@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowDownUp, ChevronRight, ExternalLink, Info, TrendingDown, TrendingUp } from 'lucide-react'
 import type { CrmLead } from '@/hooks/useAgenteIA'
 import { CHATWOOT_BASE_URL } from '@/lib/constants'
@@ -51,8 +51,12 @@ const CONVERSAS_VISIVEIS = 5
 /** 11/12 (Lucca): "ver mais 10", nunca despejar as 61 de uma vez */
 const CONVERSAS_POR_VEZ = 10
 
-export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: {
+export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta, extra, neutro }: {
   linhas: LinhaRanking[]
+  /** algo a mais antes da contagem (ex.: a receita do produto, em Relatórios) */
+  extra?: (id: string) => ReactNode
+  /** linha que é ausência de dado ("Não identificado"): barra cinza e rótulo apagado */
+  neutro?: (id: string) => boolean
   conversasDe: (id: string) => CrmLead[]
   /** a frase da IA sobre a conversa, mostrada no detalhe */
   fraseDe: (l: CrmLead) => string | null | undefined
@@ -81,6 +85,7 @@ export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: 
         const mostradas = conversas.slice(0, qtdConversas)
         const faltam = conversas.length - mostradas.length
         const intensidade = Math.max(0.3, 1 - i * 0.13)
+        const cinza = neutro?.(id) ?? false
         return (
           <div key={id}>
             <button
@@ -94,16 +99,17 @@ export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: 
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <ChevronRight className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-transform', aberto && 'rotate-90')} aria-hidden="true" />
-                <span className="truncate text-sm font-medium">{rotulo}</span>
+                <span className={cn('truncate text-sm font-medium', cinza && 'text-muted-foreground')}>{rotulo}</span>
               </span>
               <span className="h-2 w-full overflow-hidden rounded-full bg-muted/60">
                 <span
-                  className="block h-full rounded-full bg-primary transition-all duration-500"
-                  style={{ width: `${Math.max((n / maior) * 100, 3)}%`, opacity: intensidade }}
+                  className={cn('block h-full rounded-full transition-all duration-500', cinza ? 'bg-muted-foreground/40' : 'bg-primary')}
+                  style={{ width: `${Math.max((n / maior) * 100, 3)}%`, opacity: cinza ? undefined : intensidade }}
                 />
               </span>
-              <span className="flex items-center gap-2 justify-self-end">
+              <span className="flex items-center gap-3 justify-self-end">
                 <Delta pct={delta} rotulo={rotuloDelta} />
+                {extra?.(id)}
                 <span className="w-24 whitespace-nowrap text-right text-sm font-semibold tabular-nums">
                   {n} <span className="text-xs font-normal text-muted-foreground">· {pct.toFixed(0)}%</span>
                 </span>

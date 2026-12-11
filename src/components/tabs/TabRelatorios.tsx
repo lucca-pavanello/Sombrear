@@ -257,18 +257,20 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
 
           <BlocoDinheiro porModelo={calc.porModelo} porTecido={calc.porTecido} />
 
+          <DemandaProdutos
+            linhas={calc.demanda.linhas}
+            totalConversas={calc.demanda.totalConversas}
+            totalReceita={calc.demanda.totalReceita}
+            conversas={calc.base.analisadas}
+          />
+
           <ParedeObjecoes
             linhas={calc.objecoes}
             analisadas={calc.base.analisadas.length}
             naoCliente={calc.base.naoCliente.length}
             rotuloComparacao={calc.naoAnalisadoAnterior ? '' : rotuloComparacao}
             cobertura={<CoberturaIA cobertura={calc.cobertura} />}
-          />
-
-          <DemandaProdutos
-            linhas={calc.demanda.linhas}
-            totalConversas={calc.demanda.totalConversas}
-            totalReceita={calc.demanda.totalReceita}
+            conversas={calc.base.analisadas}
           />
 
           <TermometroLeads termometro={calc.termo} sensibilidade={calc.sensibilidade} />
