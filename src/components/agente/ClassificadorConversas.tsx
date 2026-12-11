@@ -14,6 +14,7 @@ import {
 import { classificarPendentes } from '@/lib/analises/classificar'
 import { cn } from '@/lib/utils'
 import type { CrmLead } from '@/hooks/useAgenteIA'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { RankingEtiquetas, type LinhaRanking } from '@/components/agente/RankingEtiquetas'
 
 type Resultado = 'venda' | 'negociacao' | 'perdida' | 'pos_venda' | 'sem_interesse' | 'indefinido'
@@ -121,6 +122,7 @@ export default function ClassificadorConversas({ leads, toast }: Props) {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Brain className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
         <h2 className="font-display text-sm font-semibold tracking-wide">Leitura das conversas</h2>
+        <InfoTooltip label="" tip="O RESULTADO de cada conversa: virou venda, está negociando, foi perdida… Uma etiqueta por conversa, com o motivo numa frase. Use para saber como as vendas terminaram e quem dá pra recuperar." />
         <span className="ml-auto text-xs text-muted-foreground"
           title={nHistoricas > 0 ? `inclui ${nHistoricas} do histórico da loja` : undefined}>
           <span className="font-semibold tabular-nums text-foreground">{classificadas.length}</span> de {total} lidas

@@ -8,7 +8,7 @@ import { useOrcamentos } from '@/hooks/useOrcamentos'
 import { cn, formatCurrency, valorNumerico } from '@/lib/utils'
 import { Button } from '@/components/ui/primitives'
 import SeloOrigem, {
-  ORIGENS, SEM_ORIGEM, CANAIS_DO_DADO, GOOGLE_SITE, acharOrigem, acharCanal, contarGoogleSite, DivisaoGoogleSite,
+  ORIGENS, SEM_ORIGEM, CANAIS_DO_DADO, GOOGLE_SITE, acharOrigem, acharCanal, contarGoogleSite,
 } from '@/components/agente/SeloOrigem'
 import SeloStatus, { precisaDeHumano } from '@/components/agente/SeloStatus'
 import SeloComEquipe from '@/components/agente/SeloComEquipe'
@@ -26,6 +26,7 @@ import { useConfigAutomacoes, useDefinirConfigAutomacao, IA_RESPONDE } from '@/h
 import { Chave } from '@/components/agente/FollowupControle'
 import DatePicker from '@/components/ui/DatePicker'
 import AvisoErro from '@/components/shared/AvisoErro'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import NovoOrcamentoForm from '@/components/orcamentos/NovoOrcamentoForm'
 import InsightsAmanda from '@/components/agente/InsightsAmanda'
 import ClassificadorConversas, { SeloClassificacao } from '@/components/agente/ClassificadorConversas'
@@ -240,6 +241,7 @@ function FiltroOrigem({ id, rotulo, total, ativo, onClick, divisao }: {
       type="button"
       onClick={onClick}
       aria-pressed={ativo}
+      title={divisao ? `Google ${divisao.google} · Site ${divisao.site}` : undefined}
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all active:scale-95',
         ativo
@@ -250,7 +252,6 @@ function FiltroOrigem({ id, rotulo, total, ativo, onClick, divisao }: {
       {Icone && <Icone className="h-3 w-3 shrink-0" aria-hidden="true" />}
       {rotulo}
       <span className={cn('tabular-nums', ativo ? 'text-primary' : 'text-foreground/45')}>{total}</span>
-      {divisao && <DivisaoGoogleSite {...divisao} className="ml-0.5 font-normal" />}
     </button>
   )
 }
@@ -279,7 +280,7 @@ function InterruptorIA({ toast }: { toast: (t: 'success' | 'error' | 'info', m: 
 
   return (
     <div className={cn(
-      'flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 shadow-sm',
+      'flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5 shadow-sm',
       respondendo ? 'bg-card' : 'border-amber-500/40 bg-amber-500/[0.07]',
     )}>
       <div className="flex items-center gap-2.5">
@@ -287,14 +288,12 @@ function InterruptorIA({ toast }: { toast: (t: 'success' | 'error' | 'info', m: 
           respondendo ? 'bg-primary/10 text-primary' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400')}>
           {respondendo ? <Bot className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </div>
-        <div>
-          <p className="text-sm font-semibold">{respondendo ? 'IA respondendo os clientes' : 'IA só observando'}</p>
-          <p className="text-xs text-muted-foreground">
-            {respondendo
-              ? 'Atende sozinha e passa pra equipe quando precisa'
-              : 'Recebe e registra as conversas no CRM, mas não responde ninguém'}
-          </p>
-        </div>
+        <p className="flex items-center gap-1 text-sm font-semibold">
+          {respondendo ? 'IA respondendo os clientes' : 'IA só observando'}
+          <InfoTooltip label="" tip={respondendo
+            ? 'Atende sozinha e passa pra equipe quando precisa. Desligar deixa a IA só registrando as conversas, sem responder ninguém.'
+            : 'Recebe e registra as conversas no CRM, mas não responde ninguém.'} />
+        </p>
       </div>
       <Chave ligado={respondendo} onChange={alternar} ocupado={isPending} />
     </div>
@@ -807,8 +806,8 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
       {/* ── Período e canal no topo: eles controlam a página inteira (KPIs, funil, leitura
            da IA, insights e as listas). No meio da página, quem trocava o período não via
            os números de cima mudarem. ── */}
-      <div className="space-y-3">
-        <div className="flex justify-center">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex">
           <PeriodTabs
             value={periodo}
             onChange={(v) => { setPeriodo(v); if (v !== 'custom') { setCustomFrom(''); setCustomTo('') } }}
@@ -822,8 +821,8 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
         {/* O rótulo existe porque sem ele os chips passavam por legenda de cor: têm a mesma
             aparência dos selos de origem das linhas, que são só leitura. Gente abria a tela
             querendo "ver só os do Google" e não percebia que era só clicar. */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5">
-          <span className="mr-0.5 text-xs font-medium text-muted-foreground">Filtrar por canal:</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-0.5 text-xs font-medium text-muted-foreground">Canal:</span>
           <FiltroOrigem id="todas" rotulo="Todos os canais" total={doPeriodo.length}
             ativo={origemFiltro === 'todas'} onClick={() => setOrigemFiltro('todas')} />
           {[...CANAIS_DO_DADO, SEM_ORIGEM]
@@ -838,13 +837,18 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
 
       {/* ── Quem espera gente agora: o que pede ação vem antes de qualquer número ── */}
       {aguardando.length > 0 && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-5 py-4 flex items-center gap-3">
-          <Bell className="h-5 w-5 text-amber-500 shrink-0 animate-pulse" />
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-2.5 flex items-center gap-3">
+          <Bell className="h-4 w-4 text-amber-500 shrink-0 animate-pulse" />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">
               {aguardando.length} lead{aguardando.length !== 1 ? 's' : ''} aguardando atendimento humano
             </p>
           </div>
+          <button type="button"
+            onClick={() => { setLeadsCollapsed(false); setLeadsPage(1); setTimeout(() => document.getElementById('leads-agente')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }}
+            className="shrink-0 text-xs font-semibold text-amber-700 hover:underline dark:text-amber-400">
+            Ver na lista →
+          </button>
         </div>
       )}
 
@@ -892,7 +896,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
       {ehAdmin && <FollowupControle toast={toast} />}
 
       {/* ── Tabela de Leads ── */}
-      <div className="rounded-xl border bg-card shadow-sm">
+      <div id="leads-agente" className="scroll-mt-20 rounded-xl border bg-card shadow-sm">
         {/* Header centralizado — clicável para colapsar */}
         <button
           type="button"

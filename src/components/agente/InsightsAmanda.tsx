@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { Sparkles, RefreshCw, Brain } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { CrmLead } from '@/hooks/useAgenteIA'
@@ -252,6 +253,7 @@ A Sombrear FAZ limpeza e manutenção em alguns modelos — nunca proponha regra
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Brain className="h-4 w-4 text-primary" aria-hidden="true" />
         <h2 className="font-display text-sm font-semibold tracking-wide">Insights do atendimento</h2>
+        <InfoTooltip label="" tip="O PORQUÊ: o que trava o cliente (objeções) e onde o atendimento falha, separado entre IA e equipe. Uma conversa pode ter várias etiquetas. Use para ajustar a Amanda e treinar a equipe." />
       {/* A conversa é partida na passagem para a equipe (02/10): cada lado vê só o seu trecho. */}
       <div className={cn(segmentado.trilho, 'ml-auto w-fit')}>
         {([['ia', 'Atendimento da IA'], ['equipe', 'Atendimento da equipe']] as const).map(([id, rotulo]) => (
