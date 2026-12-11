@@ -375,36 +375,36 @@ export default function HomePage() {
               viajando={viajante === 'orcamento'}
               onClick={() => irArea('orcamento', '/orcamentos/calcular-orcamento')} />
           )}
+          {canConversas && (
+            <AreaCard titulo="Conversas" icon={MessagesSquare} animIcone="icon-peek" delay={330}
+              descricao="Atender o WhatsApp da loja: responder clientes, pausar a IA e encerrar conversas."
+              viajando={viajante === 'conversas'}
+              onClick={() => irArea('conversas', '/conversas')} />
+          )}
+          {canFechamento && (
+            <AreaCard titulo="Semanário" icon={Wallet} animIcone="icon-coin" delay={400}
+              descricao="Vendas efetivadas, quanto vai para a parceira e o que sobra para a loja."
+              viajando={viajante === 'fechamento'}
+              onClick={() => irArea('fechamento', '/fechamento')} />
+          )}
+          {canPrecos && (
+            <AreaCard titulo="Tabela de Preços" icon={CircleDollarSign} animIcone="icon-coin" delay={435}
+              descricao="Preços, promoções, simulador e o assistente — a fonte central dos orçamentos."
+              viajando={viajante === 'precos'}
+              onClick={() => irArea('precos', '/precos')} />
+          )}
           {canEstoque && (
-            <AreaCard titulo="Estoque" icon={Package} animIcone="icon-sway" delay={330}
+            <AreaCard titulo="Estoque" icon={Package} animIcone="icon-sway" delay={470}
               descricao="Gerenciar produtos, fornecedores, registrar entradas, vendas e analisar performance."
               viajando={viajante === 'estoque'}
               onClick={() => irArea('estoque', '/estoque')} />
           )}
           {canAgenteIA && (
-            <AreaCard titulo="Agente IA" icon={Bot} animIcone="icon-peek" delay={400}
+            <AreaCard titulo="Agente IA" icon={Bot} animIcone="icon-peek" delay={505}
               descricao="Acompanhar os leads do WhatsApp, conversas e orçamentos gerados pela IA."
               badge={pulso.aguardando > 0 ? { label: `${pulso.aguardando} aguardando`, tone: 'amber' } : undefined}
               viajando={viajante === 'agente-ia'}
               onClick={() => irArea('agente-ia', '/agente-ia')} />
-          )}
-          {canConversas && (
-            <AreaCard titulo="Conversas" icon={MessagesSquare} animIcone="icon-peek" delay={435}
-              descricao="Atender o WhatsApp da loja: responder clientes, pausar a IA e encerrar conversas."
-              viajando={viajante === 'conversas'}
-              onClick={() => irArea('conversas', '/conversas')} />
-          )}
-          {canPrecos && (
-            <AreaCard titulo="Tabela de Preços" icon={CircleDollarSign} animIcone="icon-coin" delay={470}
-              descricao="Preços, promoções, simulador e o assistente — a fonte central dos orçamentos."
-              viajando={viajante === 'precos'}
-              onClick={() => irArea('precos', '/precos')} />
-          )}
-          {canFechamento && (
-            <AreaCard titulo="Semanário" icon={Wallet} animIcone="icon-coin" delay={505}
-              descricao="Vendas efetivadas, quanto vai para a parceira e o que sobra para a loja."
-              viajando={viajante === 'fechamento'}
-              onClick={() => irArea('fechamento', '/fechamento')} />
           )}
           {(canOrcamento || canFechamento) && (
             <AreaCard titulo="Relatórios" icon={BarChart2} animIcone="icon-press" delay={522}
