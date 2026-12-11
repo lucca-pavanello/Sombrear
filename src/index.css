@@ -32,13 +32,15 @@
        (L 0,48–0,67). Gráfico de série única continua usando --primary. */
     --serie-1: 25 82% 51%;   /* #E8701A — a marca */
     --serie-2: 196 88% 40%;  /* #0C8FBF — contraponto frio */
-    /* Funil do atendimento: lâminas de persiana do laranja queimado ao claro, uma rampa só
-       da marca. Cada lâmina tem a sua tinta (texto) com contraste medido: branco nas três
-       escuras (8,9 · 6,0 · 4,2:1), marrom na clara (7:1). */
-    --funil-1: 24 78% 26%;  --funil-1-tinta: 0 0% 100%;
-    --funil-2: 24 80% 35%;  --funil-2-tinta: 0 0% 100%;
-    --funil-3: 25 81% 43%;  --funil-3-tinta: 0 0% 100%;
-    --funil-4: 29 86% 66%;  --funil-4-tinta: 24 70% 14%;
+    /* Funil do atendimento: lâminas de persiana do laranja FORTE da marca (#E8701A, no
+       "Atendeu") ao laranja claro (no "Converteu") — sem marrom nem tom escuro (cliente,
+       12/2026: o funil começava "marrom"). Texto em marrom bem escuro em todas: o branco no
+       #E8701A dá 3,1:1 e reprova o rótulo pequeno. Contraste medido da tinta: 4,9 · 6,6 ·
+       8,6 · 11,1:1. */
+    --funil-1: 25 82% 51%;  --funil-1-tinta: 24 70% 14%;
+    --funil-2: 26 86% 63%;  --funil-2-tinta: 24 70% 14%;
+    --funil-3: 27 88% 74%;  --funil-3-tinta: 24 70% 14%;
+    --funil-4: 28 90% 85%;  --funil-4-tinta: 24 70% 14%;
     --radius: 0.75rem;
   }
 
@@ -66,12 +68,12 @@
     /* ver nota em :root — passos próprios do modo escuro, não um espelho do claro */
     --serie-1: 25 82% 47%;   /* #DA6816 */
     --serie-2: 197 82% 42%;  /* #1391C4 */
-    /* lâminas mais claras no escuro pra destacar do card; tinta marrom nas duas claras
-       (branco 6,4 · 4,6:1; marrom 4,4 · 7,4:1) */
-    --funil-1: 24 72% 34%;  --funil-1-tinta: 0 0% 100%;
-    --funil-2: 24 80% 41%;  --funil-2-tinta: 0 0% 100%;
-    --funil-3: 25 82% 48%;  --funil-3-tinta: 24 70% 14%;
-    --funil-4: 29 85% 66%;  --funil-4-tinta: 24 70% 14%;
+    /* mesma rampa do claro, do forte ao claro, um pouco menos saturada no fim pra não
+       ofuscar no card escuro; tinta marrom em todas (4,9 · 6,4 · 8,2 · 10,3:1) */
+    --funil-1: 25 82% 51%;  --funil-1-tinta: 24 70% 14%;
+    --funil-2: 26 80% 62%;  --funil-2-tinta: 24 70% 14%;
+    --funil-3: 27 80% 72%;  --funil-3-tinta: 24 70% 14%;
+    --funil-4: 28 80% 82%;  --funil-4-tinta: 24 70% 14%;
   }
 
   * {

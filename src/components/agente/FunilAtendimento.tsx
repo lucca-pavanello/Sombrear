@@ -4,10 +4,10 @@ import { cn } from '@/lib/utils'
 
 /**
  * Funil do atendimento (Lucca, 02/10): desenhado como uma PERSIANA, que é o que a
- * Sombrear vende. Um bandô em cima e as etapas como lâminas que vão afinando, com o
- * respiro entre elas, do laranja queimado ao claro da marca (tokens --funil-* no
- * index.css, uma tinta medida por lâmina e por modo). Ao lado de cada lâmina, ligado por
- * uma linha, de quem é a etapa e quanto passou.
+ * Sombrear vende. As etapas são lâminas que vão afinando, com o respiro entre elas, do
+ * laranja forte da marca no topo ao laranja claro embaixo (tokens --funil-* no index.css,
+ * uma tinta medida por lâmina e por modo). Ao lado de cada lâmina, ligado por uma linha,
+ * uma linha só: de quem é a etapa e quanto passou (cliente, 12/2026: "informação demais").
  *
  * A largura da lâmina é desenho, não medida: o número dentro dela e as porcentagens ao
  * lado é que dizem o tamanho. Proporcional, a lâmina de "Converteu" ficaria fina demais
@@ -33,8 +33,6 @@ const COR_LAMINA = ['bg-funil-1', 'bg-funil-2', 'bg-funil-3', 'bg-funil-4'] as c
 // lâminas; o texto ao lado é leitura, em tinta de texto.
 const DONO: Record<Dono, string> = { ia: 'IA', ambos: 'IA + equipe', equipe: 'Equipe' }
 
-type Parte = { rotulo: string; valor: number; cor: string; destaque?: boolean }
-
 type Etapa = {
   rotulo: string
   icone: LucideIcon
@@ -42,54 +40,34 @@ type Etapa = {
   total: number
   /** total da etapa de cima; null na primeira */
   anterior: number | null
-  /** divisão da etapa, mostrada numa barrinha embaixo */
-  partes?: Parte[]
+  /** linha pequena embaixo do texto da etapa */
   nota?: React.ReactNode
+  /** a nota pede ação (âmbar) */
+  notaAlerta?: boolean
   /** linha pequena dentro da lâmina, embaixo do número */
   dentro?: { texto: string; dica: string }
 }
 
-/** a barrinha de divisão: proporção entre as partes, com legenda escrita (cor nunca sozinha) */
-function Divisao({ partes }: { partes: Parte[] }) {
-  const soma = partes.reduce((s, p) => s + p.valor, 0)
-  if (soma === 0) return null
-  return (
-    <div className="mt-1.5">
-      <div className="flex h-1.5 w-full max-w-[220px] gap-[2px] overflow-hidden rounded-full">
-        {partes.filter(p => p.valor > 0).map(p => (
-          <div key={p.rotulo} className={cn('h-full first:rounded-l-full last:rounded-r-full', p.cor)}
-            style={{ width: `${(p.valor / soma) * 100}%` }} />
-        ))}
-      </div>
-      <p className="mt-1 flex flex-wrap gap-x-2.5 text-[11px] text-muted-foreground">
-        {partes.map(p => (
-          <span key={p.rotulo} className={cn('inline-flex items-center gap-1 whitespace-nowrap',
-            p.destaque && p.valor > 0 && 'font-medium text-amber-700 dark:text-amber-400')}>
-            <span className={cn('h-1.5 w-1.5 rounded-full', p.cor)} aria-hidden="true" />
-            {p.rotulo} <span className="tabular-nums">{p.valor}</span>
-          </span>
-        ))}
-      </p>
-    </div>
-  )
-}
-
-export function FunilAtendimento({ funil }: { funil: Funil }) {
+export function FunilAtendimento({ funil, comEquipe }: {
+  funil: Funil
+  /** conversas que a equipe assumiu (a IA calada): saiu dos cards do topo e mora aqui */
+  comEquipe?: number
+}) {
   const { conversas, atendeu, orcamento, medicao, converteu } = funil
+
+  const notaAtendeu = [
+    comEquipe ? `a equipe assumiu ${comEquipe}` : null,
+    atendeu.soEquipe > 0 ? `outras ${atendeu.soEquipe} a equipe atendeu sem a IA` : null,
+  ].filter(Boolean).join(' · ')
 
   const etapas: Etapa[] = [
     {
       rotulo: 'Atendeu', icone: MessageCircle, dono: 'ia', total: atendeu.total, anterior: null,
-      nota: atendeu.soEquipe > 0 ? `outras ${atendeu.soEquipe} a equipe atendeu sem a IA` : undefined,
+      nota: notaAtendeu || undefined,
     },
     {
       rotulo: 'Orçamento', icone: FileText, dono: 'ambos', total: orcamento.total,
       anterior: atendeu.total + atendeu.soEquipe,
-      partes: [
-        { rotulo: 'só IA', valor: orcamento.soIa, cor: 'bg-foreground/70' },
-        { rotulo: 'os dois', valor: orcamento.ambos, cor: 'bg-foreground/40' },
-        { rotulo: 'só equipe', valor: orcamento.soEquipe, cor: 'bg-foreground/20' },
-      ],
       // um cliente pode receber vários orçamentos: a média mora na lâmina, que é onde o olho está
       dentro: orcamento.total > 0 ? {
         texto: `${orcamento.media.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} por cliente`,
@@ -100,10 +78,9 @@ export function FunilAtendimento({ funil }: { funil: Funil }) {
     {
       rotulo: 'Converteu', icone: Handshake, dono: 'equipe', total: converteu.total,
       anterior: medicao.total || orcamento.total,
-      partes: [
-        { rotulo: 'lançados no Fechamento', valor: converteu.noFechamento, cor: 'bg-foreground/70' },
-        { rotulo: 'falta lançar', valor: converteu.soMarcado, cor: 'bg-amber-500', destaque: true },
-      ],
+      // só o que pede ação: convertido marcado no WhatsApp que ainda não foi lançado
+      nota: converteu.soMarcado > 0 ? `${converteu.soMarcado} falta${converteu.soMarcado !== 1 ? 'm' : ''} lançar no Fechamento` : undefined,
+      notaAlerta: true,
     },
   ]
 
@@ -130,10 +107,6 @@ export function FunilAtendimento({ funil }: { funil: Funil }) {
         // cada um com o quadradinho da cor da sua lâmina. Lado a lado, o texto ficava mais
         // alto que a lâmina e abria buraco no funil.
         <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          {/* bandô: o trilho de cima da persiana */}
-          <div className="mb-1.5 h-2 rounded-full bg-foreground/80 shadow-sm" aria-hidden="true" />
-          <div className="hidden sm:block" />
-
           {etapas.map((e, i) => {
             const topo = i * RECUO
             const base = (i + 1) * RECUO
@@ -178,17 +151,21 @@ export function FunilAtendimento({ funil }: { funil: Funil }) {
                 <div className="flex min-w-0 items-center gap-3 max-sm:order-1 max-sm:mt-3">
                   <span className="hidden h-2 w-2 shrink-0 rounded-full bg-foreground/40 sm:block" aria-hidden="true" />
                   <div className="min-w-0 py-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs tabular-nums text-muted-foreground">
                       <span className={cn('h-2.5 w-2.5 shrink-0 rounded-sm sm:hidden', COR_LAMINA[i])} aria-hidden="true" />
                       <span className="text-sm font-semibold text-foreground">{e.rotulo}</span>
-                      <span className="rounded-full border border-border px-1.5 py-px text-[10px] font-medium text-muted-foreground">{DONO[e.dono]}</span>
-                    </div>
-                    <p className="text-xs tabular-nums text-muted-foreground">
-                      <span className="font-semibold text-foreground/85">{pct(e.total, conversas)}%</span> das conversas
-                      {e.anterior !== null && e.anterior > 0 && <> · {pct(e.total, e.anterior)}% da anterior</>}
+                      <span className="rounded-full border border-border px-1.5 py-px text-[10px] font-medium">{DONO[e.dono]}</span>
+                      <span>
+                        <span className="font-semibold text-foreground/85">{pct(e.total, conversas)}%</span> das conversas
+                        {e.anterior !== null && e.anterior > 0 && <> · {pct(e.total, e.anterior)}% da anterior</>}
+                      </span>
                     </p>
-                    {e.partes && <Divisao partes={e.partes} />}
-                    {e.nota && <p className="mt-1 text-[11px] text-muted-foreground">{e.nota}</p>}
+                    {e.nota && (
+                      <p className={cn('mt-0.5 text-[11px]',
+                        e.notaAlerta ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
+                        {e.nota}
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>

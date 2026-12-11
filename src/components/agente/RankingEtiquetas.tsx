@@ -45,17 +45,22 @@ export type LinhaRanking = {
   delta: number | null
 }
 
-export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: {
+export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta, limite }: {
   linhas: LinhaRanking[]
+  /** quantas linhas mostrar fechado; o resto abre no "Ver todas" */
+  limite?: number
   conversasDe: (id: string) => CrmLead[]
   /** a frase da IA sobre a conversa, mostrada no detalhe */
   fraseDe: (l: CrmLead) => string | null | undefined
   rotuloDelta: string
 }) {
   const [aberta, setAberta] = useState<string | null>(null)
+  const [todas, setTodas] = useState(false)
+  const corta = limite != null && linhas.length > limite
+  const visiveis = corta && !todas ? linhas.slice(0, limite) : linhas
   return (
     <div className="space-y-2.5">
-      {linhas.map(({ id, rotulo, cor, dica, n, pct, delta }) => {
+      {visiveis.map(({ id, rotulo, cor, dica, n, pct, delta }) => {
         const aberto = aberta === id
         return (
           <div key={id}>
@@ -119,6 +124,16 @@ export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: 
           </div>
         )
       })}
+      {corta && (
+        <button
+          type="button"
+          onClick={() => setTodas(v => !v)}
+          aria-expanded={todas}
+          className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+        >
+          {todas ? `Ver só as ${limite} primeiras` : `Ver todas (${linhas.length})`}
+        </button>
+      )}
     </div>
   )
 }

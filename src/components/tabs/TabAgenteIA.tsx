@@ -15,12 +15,12 @@ import SeloComEquipe from '@/components/agente/SeloComEquipe'
 import { CustomSelect } from '@/components/ui/CustomSelect'
 import { useCountUp } from '@/hooks/useCountUp'
 import {
-  Bot, DollarSign, FileText, Moon, Users, CalendarCheck,
+  Bot, DollarSign, FileText, Moon,
   ChevronDown, ChevronUp, ChevronsUpDown, Phone, ChevronRight,
   MessageSquare, CheckCircle2, Bell, Check, HandCoins,
   Clock, MessageCircle,  ChevronLeft,
-  Minimize2, Maximize2, FilePlus2, ExternalLink, Headset, Eye,
-  Search, X, Download,
+  Minimize2, Maximize2, FilePlus2, ExternalLink, Eye,
+  Search, X, Download, Settings2,
 } from 'lucide-react'
 import { useConfigAutomacoes, useDefinirConfigAutomacao, IA_RESPONDE } from '@/hooks/useConfigAutomacoes'
 import { Chave } from '@/components/agente/FollowupControle'
@@ -28,7 +28,7 @@ import DatePicker from '@/components/ui/DatePicker'
 import AvisoErro from '@/components/shared/AvisoErro'
 import NovoOrcamentoForm from '@/components/orcamentos/NovoOrcamentoForm'
 import InsightsAmanda from '@/components/agente/InsightsAmanda'
-import ClassificadorConversas, { SeloClassificacao } from '@/components/agente/ClassificadorConversas'
+import { SeloClassificacao } from '@/components/agente/ClassificadorConversas'
 import FollowupControle from '@/components/agente/FollowupControle'
 import { useProfile } from '@/hooks/useProfile'
 import { ADMIN_EMAIL } from '@/lib/constants'
@@ -190,11 +190,11 @@ function PeriodTabs({
 
 function KpiCard({ label, value, icon: Icon, sub, attention, destaque, delay }: {
   label: string; value: string | number; icon: React.ElementType
-  alcance?: boolean; attention?: boolean; destaque?: boolean; sub?: string; delay: number
+  attention?: boolean; destaque?: boolean; sub?: string; delay: number
 }) {
   // mesma composição do card da Lista de orçamentos: centrado, chip em cima.
-  // Cartão neutro e número escuro: com 10 cards, fundo e número laranja em todos viravam
-  // uma parede de cor e nada se destacava. A cor fica no ícone; o âmbar só no que pede ação.
+  // Cartão neutro e número escuro: fundo e número laranja em todos viravam uma parede de
+  // cor e nada se destacava. A cor fica no ícone; o âmbar só no que pede ação.
   const tom = attention ? 'amber' : 'primario'
   return (
     <div
@@ -259,7 +259,11 @@ function FiltroOrigem({ id, rotulo, total, ativo, onClick, divisao }: {
 function InterruptorIA({ toast }: { toast: (t: 'success' | 'error' | 'info', m: string) => void }) {
   const { data: config } = useConfigAutomacoes()
   const { mutate: definir, isPending } = useDefinirConfigAutomacao()
-  if (!config || config[IA_RESPONDE] == null) return null
+  // follow-up automático saiu do meio da página (cliente, 12/2026): mora nos Ajustes daqui
+  const [ajustes, setAjustes] = useState(false)
+  if (!config) return null
+  // sem a chave da IA, o follow-up continua acessível sozinho, como era antes
+  if (config[IA_RESPONDE] == null) return <FollowupControle toast={toast} />
 
   const respondendo = config[IA_RESPONDE] !== '0'
   const alternar = (ligar: boolean) => definir(
@@ -274,9 +278,10 @@ function InterruptorIA({ toast }: { toast: (t: 'success' | 'error' | 'info', m: 
 
   return (
     <div className={cn(
-      'flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 shadow-sm',
+      'rounded-xl border px-4 py-3 shadow-sm',
       respondendo ? 'bg-card' : 'border-amber-500/40 bg-amber-500/[0.07]',
     )}>
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-2.5">
         <div className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
           respondendo ? 'bg-primary/10 text-primary' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400')}>
@@ -291,7 +296,25 @@ function InterruptorIA({ toast }: { toast: (t: 'success' | 'error' | 'info', m: 
           </p>
         </div>
       </div>
-      <Chave ligado={respondendo} onChange={alternar} ocupado={isPending} />
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setAjustes(v => !v)}
+          aria-expanded={ajustes}
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+        >
+          <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+          Ajustes
+          <ChevronDown className={cn('h-3 w-3 transition-transform', ajustes && 'rotate-180')} aria-hidden="true" />
+        </button>
+        <Chave ligado={respondendo} onChange={alternar} ocupado={isPending} />
+      </div>
+    </div>
+    {ajustes && (
+      <div className="mt-3 border-t border-border/60 pt-3">
+        <FollowupControle toast={toast} embutido />
+      </div>
+    )}
     </div>
   )
 }
@@ -357,6 +380,8 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
   // as duas listas abrem fechadas, mostrando só as 3 mais recentes; abertas, paginam de 12
   const [leadsCollapsed, setLeadsCollapsed] = useState(true)
   const [orcsCollapsed, setOrcsCollapsed] = useState(true)
+  // leads e orçamentos dividem um card só, com a troca no cabeçalho (cliente, 12/2026)
+  const [lista, setLista] = useState<'leads' | 'orcs'>('leads')
   const [leadOrcamento, setLeadOrcamento] = useState<CrmLead | null>(null)
   const [orcFechado, setOrcFechado] = useState(false)
 
@@ -469,15 +494,11 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
   }, [orcamentosIA, periodo, customFrom, customTo, origemFiltro, leadPorOrc])
 
   // KPIs
-  const { aguardando, convertidos, comMedicao, foraLeads, foraMsgs, mensagensTotais, valorTotal } = useMemo(() => ({
+  const { aguardando, convertidos, foraLeads, foraMsgs, valorTotal } = useMemo(() => ({
     aguardando:      filtrados.filter((l) => isAguardando(l.status_lead)),
     convertidos:     filtrados.filter((l) => ehConvertido(l, convertidosPorTelefone)),
-    // medição é da equipe: a Amanda não oferece horário de visita, então só vale o que a
-    // equipe marcou no WhatsApp (resumo das conversas, 0027). Lucca, 02/10.
-    comMedicao:      filtrados.filter((l) => !!l.medicao_equipe?.trim()),
     foraLeads:       filtrados.filter((l) => isForaDoHorario(l.created_at)),
     foraMsgs:        filtrados.filter((l) => isForaDoHorario(l.timestamp_ultima_msg)),
-    mensagensTotais: filtrados.filter((l) => !!l.timestamp_ultima_msg).length,
     valorTotal:      orcFiltrados.reduce((s, o) =>
       s + (o.valor_venda_total_base ?? 0) + (o.valor_venda_acabamento_total ?? 0) + (o.valor_colocacao ?? 0), 0),
   }), [filtrados, orcFiltrados, convertidosPorTelefone])
@@ -556,36 +577,23 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [filtrados, atendimentoLista, orcamentosChat, idsConvertidos, convertidosPorTelefone, orcsPorLead])
 
-  const animLeads      = useCountUp(filtrados.length, 700, hasLoaded, resetKey)
-  const animConv       = useCountUp(convertidos.length, 750, hasLoaded, resetKey)
   const animValor      = useCountUp(cotacao.valor, 900, hasLoaded, resetKey)
-  const animMed        = useCountUp(comMedicao.length, 750, hasLoaded, resetKey)
   const animForaLeads  = useCountUp(foraLeads.length, 700, hasLoaded, resetKey)
-  const animMsgs       = useCountUp(mensagensTotais, 750, hasLoaded, resetKey)
-  const animForaMsgs   = useCountUp(msgsFora.total, 700, hasLoaded, resetKey)
   const animFechado    = useCountUp(valorFechado, 900, hasLoaded, resetKey)
-  const animComEquipe  = useCountUp(comEquipe.length, 700, hasLoaded, resetKey)
 
-  const alcanceKpis = [
-    { label: 'Pessoas respondidas',      value: Math.round(animLeads),     icon: Users,         alcance: true,  sub: 'atendidas pelo agente' },
-    { label: 'Pessoas fora do horário',  value: Math.round(animForaLeads), icon: Moon,          alcance: true,  sub: 'entraram fora do comercial' },
-    { label: 'Com conversa',             value: Math.round(animMsgs),      icon: MessageSquare, alcance: true,  sub: 'leads que trocaram mensagem' },
-    { label: 'Msgs fora do horário',     value: Math.round(animForaMsgs),  icon: MessageCircle, alcance: true,
-      sub: msgsFora.total > 0 ? `a Amanda respondeu ${msgsFora.iaNaHora} na hora` : 'de clientes, fora do comercial' },
-  ]
-
-  // 01/10 (Lucca): o Operacional fica no que diz resultado. "Aguardando atendimento" já tem
-  // a faixa logo acima, e "Em espera" repetia a mesma ideia; o valor fechado entra ao lado
-  // do cotado, porque o que a loja quer saber é quanto rendeu, não só quanto foi orçado.
-  const opKpis: { label: string; value: string | number; icon: React.ElementType; sub: string; destaque?: boolean }[] = [
-    { label: 'Convertidos',            value: Math.round(animConv),    icon: CheckCircle2,  sub: `de ${filtrados.length} leads` },
+  // Uma linha de 3 (cliente, 12/2026): convertidos, medições, pessoas respondidas e "com
+  // conversa" já estão no funil logo abaixo; "com a equipe" foi pro texto do funil.
+  const kpis: { label: string; value: string | number; icon: React.ElementType; sub: string; destaque?: boolean }[] = [
     { label: 'Valor fechado',          value: valorFechado > 0 ? formatCurrency(animFechado) : '—', icon: HandCoins, destaque: true,
       sub: pedidosFechados > 0 ? `${pedidosFechados} pedido${pedidosFechados !== 1 ? 's' : ''} lançado${pedidosFechados !== 1 ? 's' : ''}` : 'nenhuma venda lançada' },
     { label: 'Valor cotado',           value: cotacao.valor > 0 ? formatCurrency(animValor) : '—', icon: DollarSign,
       sub: cotacao.leads > 0 ? `${cotacao.leads} lead${cotacao.leads !== 1 ? 's' : ''} · IA ${cotacao.ia} · equipe ${cotacao.equipe}` : 'nenhum orçamento no período' },
-    { label: 'Medições agendadas',     value: Math.round(animMed),     icon: CalendarCheck,
-      sub: comMedicao.length > 0 ? 'marcadas pela equipe' : 'nenhuma no período' },
-    { label: 'Com a equipe',           value: Math.round(animComEquipe), icon: Headset, sub: 'atendimento humano assumiu' },
+    // pessoas que entraram fora do comercial; embaixo, as mensagens fora do horário (0028)
+    // e quantas a Amanda respondeu em até 5 minutos
+    { label: 'Fora do horário',        value: Math.round(animForaLeads), icon: Moon,
+      sub: msgsFora.total > 0
+        ? `${msgsFora.total} mensage${msgsFora.total !== 1 ? 'ns' : 'm'} · a Amanda respondeu ${msgsFora.iaNaHora} na hora`
+        : 'pessoas que entraram fora do comercial' },
   ]
 
   /**
@@ -732,7 +740,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
   }
 
   // esqueleto com a forma e a ordem reais (padrão EsqueletoVisaoGeral do Garimpo):
-  // interruptor, filtro, os dois grupos de KPI, funil e a lista
+  // interruptor, filtro, a linha de KPI, funil e a lista
   if (loadingCrm || loadingOrc) {
     const linha = (fonte: string, largura: string) => (
       <span className={cn('flex h-[1lh] items-center', fonte)}><span className={cn('h-[0.7em] rounded skeleton-shimmer', largura)} /></span>
@@ -752,12 +760,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
           <span className="h-9 w-72 rounded-xl skeleton-shimmer" />
           <span className="h-[26px] w-96 max-w-full rounded-full skeleton-shimmer" />
         </div>
-        <div className="space-y-3">
-          {linha('text-[10px]', 'w-20')}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">{[0, 1, 2, 3, 4].map(cartaoKpi)}</div>
-          {linha('pt-1 text-[10px]', 'w-28')}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[0, 1, 2, 3].map(cartaoKpi)}</div>
-        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{[0, 1, 2].map(cartaoKpi)}</div>
         <div className="rounded-xl border bg-card p-5 shadow-sm">
           {linha('mb-3 text-sm', 'w-72 max-w-full')}
           <div className="grid grid-cols-[1fr_4.5rem_1fr] items-center gap-x-2 gap-y-2 sm:grid-cols-[1fr_9rem_1fr] sm:gap-x-3">
@@ -846,37 +849,24 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
         </div>
       )}
 
-      {/* ── KPIs: o Operacional lidera (Aguardando e Em espera em âmbar); o Alcance, volume
-           do que a IA atendeu, vem depois. Mesmos cards, mesma cascata e contagem. ── */}
-      <div key={periodo} className="space-y-3 animate-in fade-in-0 duration-200">
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 px-0.5">Operacional</p>
-        <div className="kpi-cascade grid grid-cols-2 gap-3 lg:grid-cols-5">
-          {opKpis.map(({ label, value, icon, destaque, sub }, i) => (
-            <KpiCard key={label} label={label} value={value} icon={icon}
-              destaque={destaque} sub={sub} delay={i * 80} />
-          ))}
-        </div>
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60 px-0.5 pt-1">Alcance do Agente</p>
-        <div className="kpi-cascade grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {alcanceKpis.map(({ label, value, icon, alcance, sub }, i) => (
-            <KpiCard key={label} label={label} value={value} icon={icon}
-              alcance={alcance} sub={sub} delay={i * 80 + 480} />
-          ))}
-        </div>
+      {/* ── KPIs: uma linha só, o dinheiro primeiro ── */}
+      <div key={periodo} className="kpi-cascade grid grid-cols-1 gap-3 animate-in fade-in-0 duration-200 sm:grid-cols-3">
+        {kpis.map(({ label, value, icon, destaque, sub }, i) => (
+          <KpiCard key={label} label={label} value={value} icon={icon}
+            destaque={destaque} sub={sub} delay={i * 80} />
+        ))}
       </div>
 
       {/* ── Funil de conversão ── */}
-      <FunilAtendimento funil={funil} />
+      <FunilAtendimento funil={funil} comEquipe={comEquipe.length} />
 
-      {/* ── Veredito da IA por conversa (venda / negociação / perdida + motivo) ──
-           inclui as históricas de propósito: são o material mais rico de leitura */}
-      <ClassificadorConversas leads={[...filtrados, ...historicos]} toast={toast} />
-
-      {/* ── Insights da Amanda: o que trava os clientes, contado por etiqueta ──
-           recebe `leads` cru de propósito: o card tem base própria (aplica período e
-           canal, mas não o corte de funil do isLeadHistorico) — o porquê está no arquivo */}
+      {/* ── O que a IA leu nas conversas: Situação (veredito por conversa, inclui as
+           históricas de propósito: são o material mais rico de leitura) | Objeções | Por
+           produto. Recebe `leads` cru de propósito: os insights têm base própria (aplica
+           período e canal, mas não o corte de funil do isLeadHistorico) — o porquê está no arquivo */}
       <InsightsAmanda
         leads={leads}
+        leadsLeitura={[...filtrados, ...historicos]}
         periodo={periodo}
         customFrom={customFrom || undefined}
         customTo={customTo || undefined}
@@ -886,29 +876,38 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
         toast={toast}
       />
 
-      {/* ── Follow-up automático (só admin controla) ── */}
-      {ehAdmin && <FollowupControle toast={toast} />}
-
-      {/* ── Tabela de Leads ── */}
+      {/* ── Leads e orçamentos da IA: um card só, com a troca no cabeçalho ── */}
+      {errorOrc && (
+        <AvisoErro mensagem="Não consegui ler os orçamentos da IA agora." aoTentar={() => void refetchOrc()} />
+      )}
       <div className="rounded-xl border bg-card shadow-sm">
-        {/* Header centralizado — clicável para colapsar */}
-        <button
-          type="button"
-          onClick={() => { setLeadsCollapsed(v => !v); setLeadsPage(1) }}
-          aria-expanded={!leadsCollapsed}
-          className="relative flex w-full items-center justify-center border-b px-5 py-4 hover:bg-muted/30 transition-colors rounded-t-xl"
-        >
-          <div className="flex items-center gap-2">
-            <Bot className="h-4 w-4 text-primary" />
-            <h2 className="font-display text-sm font-semibold tracking-wide">Leads do Agente IA</h2>
-            <span className="text-xs text-muted-foreground">{leadsVisiveis.length} lead{leadsVisiveis.length !== 1 ? 's' : ''}</span>
-          </div>
-          <span className="absolute right-4 rounded-lg p-1.5 text-muted-foreground">
-            {leadsCollapsed ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
-          </span>
-        </button>
+        {(() => {
+          const fechada = lista === 'leads' ? leadsCollapsed : orcsCollapsed
+          const alternar = () => {
+            if (lista === 'leads') { setLeadsCollapsed(v => !v); setLeadsPage(1) }
+            else { setOrcsCollapsed(v => !v); setOrcsPage(1) }
+          }
+          return (
+            <div className="relative flex items-center justify-center border-b px-5 py-3">
+              <div className={segmentado.trilho}>
+                {([['leads', `Leads (${leadsVisiveis.length})`], ['orcs', `Orçamentos (${orcFiltrados.length})`]] as const).map(([id, rotulo]) => (
+                  <button key={id} type="button" onClick={() => setLista(id)} aria-pressed={lista === id}
+                    className={cn(segmentado.item, 'tabular-nums', lista === id ? segmentado.ativo : segmentado.inativo)}>
+                    {rotulo}
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={alternar} aria-expanded={!fechada}
+                title={fechada ? 'Abrir a lista inteira' : 'Recolher a lista'}
+                aria-label={fechada ? 'Abrir a lista inteira' : 'Recolher a lista'}
+                className="absolute right-4 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground">
+                {fechada ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+          )
+        })()}
 
-        {(
+        {lista === 'leads' && (
           <>
             {/* Barra de ferramentas da tabela: busca, eco do filtro ativo e exportação.
                 O eco existe porque o filtro de canal vive ACIMA do card — quem chega aqui
@@ -1422,31 +1421,8 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
           )}
           </>
         )}
-      </div>
 
-      {/* ── Tabela de Orçamentos IA ── */}
-      {errorOrc && (
-        <AvisoErro mensagem="Não consegui ler os orçamentos da IA agora." aoTentar={() => void refetchOrc()} />
-      )}
-      <div className="rounded-xl border bg-card shadow-sm">
-        {/* Header centralizado — clicável para colapsar */}
-        <button
-          type="button"
-          onClick={() => { setOrcsCollapsed(v => !v); setOrcsPage(1) }}
-          aria-expanded={!orcsCollapsed}
-          className="relative flex w-full items-center justify-center border-b px-5 py-4 hover:bg-muted/30 transition-colors rounded-t-xl"
-        >
-          <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-primary" />
-            <h2 className="font-display text-sm font-semibold tracking-wide">Orçamentos gerados pela IA</h2>
-            <span className="text-xs text-muted-foreground">{orcFiltrados.length} orçamento{orcFiltrados.length !== 1 ? 's' : ''}</span>
-          </div>
-          <span className="absolute right-4 rounded-lg p-1.5 text-muted-foreground">
-            {orcsCollapsed ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
-          </span>
-        </button>
-
-        {(
+        {lista === 'orcs' && (
           orcFiltrados.length === 0 ? (
             <div className="py-12 text-center space-y-1">
               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-muted/60">
