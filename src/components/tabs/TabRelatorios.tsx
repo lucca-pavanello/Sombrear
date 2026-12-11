@@ -6,7 +6,8 @@
  * mostrava "Tudo"). Agora é um período, um PDF e uma leitura de cima para baixo:
  *
  *   Resumo (dinheiro + curva) → Funil → Canais → Rentabilidade → O que trava → Produtos
- *   → Termômetro → Resumos da IA → (recolhido) vendas por vendedor e operação.
+ *   → Carteira → (recolhido) vendas por vendedor e operação. Os Resumos da IA saíram
+ *   (12/2026): os números deles não batiam com as vendas ("sem venda" em semana com venda).
  *
  * Duas regras de honestidade continuam: toda seção diz de onde vem o número, e a
  * comparação com o período anterior é pro-rata (22 dias contra um mês inteiro daria
@@ -33,7 +34,6 @@ import { Button } from '@/components/ui/primitives'
 import JanelaDados from '@/components/orcamentos/JanelaDados'
 import AvisoErro from '@/components/shared/AvisoErro'
 import TabOrcamentos from '@/components/tabs/TabOrcamentos'
-import ResumosIA from '@/components/relatorios/ResumosIA'
 import { cn } from '@/lib/utils'
 
 import Resumo from '@/components/analises/Resumo'
@@ -274,8 +274,6 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
           />
 
           <TermometroLeads termometro={calc.termo} sensibilidade={calc.sensibilidade} />
-
-          <ResumosIA className="reveal" />
 
           {/* Painel de vendas e operação: filtros próprios, por isso recolhido e avisado */}
           <section className="reveal rounded-xl border border-border bg-card shadow-sm">
