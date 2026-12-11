@@ -118,7 +118,7 @@ function ValorComReal({ calc, real, classe }: { calc: number; real: number; clas
 }
 
 function Kpi({ rotulo, valor, hint, destaque, contar }: {
-  rotulo: string; valor: number; hint?: string; destaque?: 'primary' | 'emerald' | 'amber'; contar: boolean
+  rotulo: string; valor: number; hint?: string; destaque?: 'primary' | 'emerald' | 'amber' | 'vermelho'; contar: boolean
 }) {
   const anim = useCountUp(valor, 700, contar)
   // mesma composição do card da Lista de orçamentos
@@ -586,7 +586,7 @@ export default function TabFechamento() {
             </span>
           ) : <span className="text-muted-foreground/40">—</span>}
         </td>
-        <td className={cn('whitespace-nowrap px-3 py-3 text-center tabular-nums text-amber-600 dark:text-amber-400')}>
+        <td className={cn('whitespace-nowrap px-3 py-3 text-center tabular-nums text-red-600 dark:text-red-400')}>
           {parceira > 0 || o.valor_parceiro_pago != null
             ? <ValorComReal calc={parceira} real={pagoParceira(o)} />
             : <span className="text-muted-foreground/40">—</span>}
@@ -888,14 +888,17 @@ export default function TabFechamento() {
       )}
 
       {/* Totais */}
-      <div className="kpi-cascade mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="kpi-cascade mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Kpi rotulo="Vendas no período" valor={totais.bruto} contar={!isLoading}
           hint={`${vendas.length} venda${vendas.length !== 1 ? 's' : ''} fechada${vendas.length !== 1 ? 's' : ''}` +
             (totais.ajustes ? ` · ${totais.ajustes} com ajuste manual` : '')} destaque="primary" />
-        <Kpi rotulo="A pagar à parceira" valor={totais.parceira} contar={!isLoading}
-          hint="produção das persianas de tecido" destaque="amber" />
-        <Kpi rotulo="Custo total" valor={totais.custo} contar={!isLoading}
-          hint="inclui itens fora da parceira" />
+        {/* parceira + custo num card só: hoje são o mesmo número; quando houver item
+            fora da parceira, a diferença aparece embaixo */}
+        <Kpi rotulo="Custo · a pagar à parceira" valor={totais.custo} contar={!isLoading}
+          hint={Math.abs(totais.custo - totais.parceira) >= 0.01
+            ? `${formatCurrency(totais.parceira)} à parceira · ${formatCurrency(totais.custo - totais.parceira)} fora dela`
+            : 'produção das persianas de tecido'}
+          destaque="vermelho" />
         <Kpi rotulo="Sobra para a loja" valor={totais.sobra} contar={!isLoading}
           hint={totais.bruto > 0
             ? `${totais.pctReal.toFixed(0)}% do faturamento` +
@@ -987,7 +990,7 @@ export default function TabFechamento() {
                             return <span className="text-xs font-medium text-amber-600 dark:text-amber-400" title={formas.join(' · ')}>Misto</span>
                           })()}
                         </td>
-                        <td className={cn('whitespace-nowrap px-3 py-3 text-center tabular-nums text-amber-600 dark:text-amber-400')}>
+                        <td className={cn('whitespace-nowrap px-3 py-3 text-center tabular-nums text-red-600 dark:text-red-400')}>
                           {formatCurrency(t.parceira)}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-center font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
@@ -1152,7 +1155,7 @@ export default function TabFechamento() {
                   </td>
                   <td className={cn('whitespace-nowrap px-3 py-3 text-center tabular-nums text-foreground')}>{formatCurrency(totais.bruto)}</td>
                   <td className="px-3 py-3" />
-                  <td className={cn('whitespace-nowrap px-3 py-3 text-center tabular-nums text-amber-600 dark:text-amber-400')}>{formatCurrency(totais.parceira)}</td>
+                  <td className={cn('whitespace-nowrap px-3 py-3 text-center tabular-nums text-red-600 dark:text-red-400')}>{formatCurrency(totais.parceira)}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-center tabular-nums text-emerald-600 dark:text-emerald-400">{formatCurrency(totais.sobra)}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-center tabular-nums">
                     <span className={cn('block text-xs font-semibold',

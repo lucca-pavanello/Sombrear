@@ -105,6 +105,7 @@ export const kpi = {
     primario: 'border-primary/25 bg-primary/[0.07] dark:bg-primary/[0.12]',
     emerald:  'border-emerald-500/25 bg-emerald-500/[0.05] dark:bg-emerald-500/[0.08]',
     amber:    'border-amber-500/30 bg-amber-500/[0.05] dark:bg-amber-500/[0.08]',
+    vermelho: 'border-red-500/25 bg-red-500/[0.05] dark:bg-red-500/[0.08]',
     neutro:   'border-border bg-card',
   },
   /** chip do ícone (quando houver) */
@@ -113,6 +114,7 @@ export const kpi = {
     primario: 'bg-primary/15 text-primary',
     emerald:  'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
     amber:    'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+    vermelho: 'bg-red-500/15 text-red-600 dark:text-red-400',
     neutro:   'bg-muted text-muted-foreground',
   },
   /** rótulo — a mesma tipografia do cabeçalho de tabela */
@@ -123,6 +125,7 @@ export const kpi = {
     primario: 'text-primary',
     emerald:  'text-emerald-600 dark:text-emerald-400',
     amber:    'text-amber-600 dark:text-amber-400',
+    vermelho: 'text-red-600 dark:text-red-400',
     neutro:   'text-foreground',
   },
   /** linha de apoio embaixo do número */
