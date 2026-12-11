@@ -29,7 +29,10 @@ export default function BlocoDinheiro({ porModelo, porTecido }: { porModelo: Lin
   // com um modelo só (quase sempre rolô) o corte por modelo é uma barra: abre no tecido
   const [escolha, setEscolha] = useState<'modelo' | 'tecido' | null>(null)
   const visao = escolha ?? (modelosComVenda <= 1 ? 'tecido' : 'modelo')
-  const comVenda = (visao === 'modelo' ? porModelo : porTecido).filter((l) => l.vendas > 0).sort((a, b) => b.receita - a.receita)
+  // por modelo entram também os que só foram orçados (12/2026: o antigo "Orçamentos por
+  // modelo" do painel de vendas mora aqui agora); por tecido, só o que vendeu
+  const comVenda = (visao === 'modelo' ? porModelo.filter((l) => l.vendas > 0 || l.cotacoes > 0) : porTecido.filter((l) => l.vendas > 0))
+    .sort((a, b) => b.receita - a.receita || b.cotacoes - a.cotacoes)
   const maior = Math.max(1, ...comVenda.map((l) => l.receita))
   const totais = comVenda.reduce(
     (s, l) => ({ receita: s.receita + l.receita, custo: s.custo + l.custo }),
@@ -76,7 +79,10 @@ export default function BlocoDinheiro({ porModelo, porTecido }: { porModelo: Lin
                   title={`${l.vendas} venda${l.vendas === 1 ? '' : 's'} · ${l.cotacoes} cotaç${l.cotacoes === 1 ? 'ão' : 'ões'}${temCusto ? ` · custo ${formatCurrency(l.custo)}` : ' · sem custo registrado'}`}>
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-foreground/85">{l.modelo}</span>
-                    <span className="block text-[11px] text-muted-foreground">{l.vendas} {l.vendas === 1 ? 'item' : 'itens'}</span>
+                    <span className="block text-[11px] text-muted-foreground">
+                      {l.vendas} vendido{l.vendas === 1 ? '' : 's'}
+                      {visao === 'modelo' && <> · {l.vendas + l.cotacoes} orçado{l.vendas + l.cotacoes === 1 ? '' : 's'}</>}
+                    </span>
                   </span>
                   <div className="h-3.5 overflow-hidden rounded-full bg-muted/60">
                     <div className="flex h-full origin-left transition-transform duration-700 ease-out motion-reduce:transition-none"
@@ -90,8 +96,10 @@ export default function BlocoDinheiro({ porModelo, porTecido }: { porModelo: Lin
                     </div>
                   </div>
                   <span className="w-36 text-right text-sm tabular-nums">
-                    <span className="font-bold text-foreground">{formatCurrency(l.receita)}</span>
-                    <span className="ml-2 text-muted-foreground">{l.margem !== null ? `${l.margem.toFixed(0)}%` : '—'}</span>
+                    {l.receita > 0
+                      ? <span className="font-bold text-foreground">{formatCurrency(l.receita)}</span>
+                      : <span className="text-muted-foreground/40">—</span>}
+                    {l.receita > 0 && <span className="ml-2 text-muted-foreground">{l.margem !== null ? `${l.margem.toFixed(0)}%` : '—'}</span>}
                   </span>
                 </li>
               )

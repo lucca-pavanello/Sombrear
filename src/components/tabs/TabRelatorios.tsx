@@ -6,7 +6,8 @@
  * mostrava "Tudo"). Agora é um período, um PDF e uma leitura de cima para baixo:
  *
  *   Resumo (dinheiro + curva) → Funil → Canais → Rentabilidade → O que trava → Produtos
- *   → Carteira → (recolhido) vendas por vendedor e operação. Os Resumos da IA saíram
+ *   → Carteira → vendas do período → hora de pico e atividade. Vendedores logo após o
+ *   Movimento; o antigo painel de vendas recolhido foi espalhado pelas seções (12/2026). Os Resumos da IA saíram
  *   (12/2026): os números deles não batiam com as vendas ("sem venda" em semana com venda).
  *
  * Duas regras de honestidade continuam: toda seção diz de onde vem o número, e a
@@ -14,7 +15,8 @@
  * "-68%", que é calendário, não queda).
  */
 import { useMemo, useState } from 'react'
-import { ChevronDown, ChevronRight, FileDown, Users } from 'lucide-react'
+import { dataVenda, ehTeste, ehVenda, noPeriodo, receita } from '@/lib/analises/base'
+import { ChevronRight, FileDown, Users } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Orcamento } from '@/lib/supabase'
 import { useCrmLeads, mapaLeadsPorTelefone, acharLeadPorTelefone, normalizarTelefone } from '@/hooks/useAgenteIA'
@@ -33,11 +35,11 @@ import DatePicker from '@/components/ui/DatePicker'
 import { Button } from '@/components/ui/primitives'
 import JanelaDados from '@/components/orcamentos/JanelaDados'
 import AvisoErro from '@/components/shared/AvisoErro'
-import TabOrcamentos from '@/components/tabs/TabOrcamentos'
-import { cn } from '@/lib/utils'
+import OrcamentosFechadosCard from '@/components/orcamentos/OrcamentosFechadosCard'
 
 import Resumo from '@/components/analises/Resumo'
 import Movimento from '@/components/analises/Movimento'
+import Vendedores, { type LinhaVendedor } from '@/components/analises/Vendedores'
 import Canais from '@/components/analises/Canais'
 import CoberturaIA from '@/components/analises/CoberturaIA'
 import ParedeObjecoes from '@/components/analises/ParedeObjecoes'
@@ -67,6 +69,27 @@ const PERIODOS = [
 
 /** Só faz sentido recortar o anterior quando o atual ainda está correndo. */
 const PERIODOS_EM_CURSO = new Set(['mes', 'ano'])
+
+/** Uma linha por responsável: o que vendeu e quantos orçamentos fez no período. */
+function porVendedor(data: Orcamento[], faixa: ReturnType<typeof intervaloAtual>): LinhaVendedor[] {
+  const mapa = new Map<string, LinhaVendedor>()
+  const pega = (nome: string) => {
+    const l = mapa.get(nome) ?? { nome, faturamento: 0, vendas: 0, orcamentos: 0 }
+    mapa.set(nome, l)
+    return l
+  }
+  for (const o of data) {
+    if (ehTeste(o)) continue
+    const nome = o.responsavel?.trim() || 'Sem responsável'
+    if (ehVenda(o) && noPeriodo(dataVenda(o), faixa)) {
+      const l = pega(nome)
+      l.vendas++
+      l.faturamento += receita(o)
+    }
+    if (noPeriodo(o.created_at, faixa)) pega(nome).orcamentos++
+  }
+  return [...mapa.values()].sort((a, b) => b.faturamento - a.faturamento || b.orcamentos - a.orcamentos)
+}
 
 function Esqueleto() {
   return (
@@ -101,7 +124,6 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
   const [de, setDe] = useState('')
   const [ate, setAte] = useState('')
   const [baixando, setBaixando] = useState(false)
-  const [vendasAberto, setVendasAberto] = useState(false)
 
   const prorata = PERIODOS_EM_CURSO.has(periodo)
   const faixaAtual = useMemo(() => intervaloAtual(periodo, de, ate), [periodo, de, ate])
@@ -150,6 +172,9 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
       canaisMesAMes: mesAMes(data, canalDaVenda),
       destaqueCanal: destaqueDeCanal(canais),
       porMes: receitaPorMes(data),
+      vendasDoPeriodo: data.filter((o) => ehVenda(o) && !ehTeste(o) && noPeriodo(dataVenda(o), faixaAtual)),
+      orcamentosDoPeriodo: data.filter((o) => noPeriodo(o.created_at, faixaAtual)),
+      vendedores: porVendedor(data, faixaAtual),
       movimento: movimento(leads, data, faixaAtual),
       porModelo: rentabilidadePorModelo(data, faixaAtual),
       porTecido: rentabilidadePorTecido(data, faixaAtual),
@@ -252,6 +277,8 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
 
           <Movimento pontos={calc.movimento.pontos} granularidade={calc.movimento.granularidade} resetKey={resetKey} />
 
+          <Vendedores linhas={calc.vendedores} />
+
           <Canais canais={calc.canais} temperaturas={calc.temperaturas}
             porMes={calc.canaisMesAMes} destaque={calc.destaqueCanal} />
 
@@ -275,21 +302,9 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
 
           <TermometroLeads termometro={calc.termo} sensibilidade={calc.sensibilidade} />
 
-          {/* Painel de vendas e operação: filtros próprios, por isso recolhido e avisado */}
-          <section className="reveal rounded-xl border border-border bg-card shadow-sm">
-            <button type="button" onClick={() => setVendasAberto(v => !v)} aria-expanded={vendasAberto}
-              className="flex w-full items-center gap-2 px-5 py-3.5 text-left">
-              <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', !vendasAberto && '-rotate-90')} aria-hidden="true" />
-              <span className="font-display text-sm font-semibold">Vendas por vendedor e operação</span>
-              <span className="ml-auto text-[11px] text-muted-foreground">tem filtros próprios, fora do período acima</span>
-            </button>
-            {vendasAberto && (
-              <div className="space-y-6 border-t px-4 py-5 sm:px-5">
-                <TabOrcamentos data={data} loading={false} resetKey={resetKey} sincronizarUrl={false} />
-                <BlocoOperacional data={data} />
-              </div>
-            )}
-          </section>
+          <OrcamentosFechadosCard data={calc.vendasDoPeriodo} />
+
+          <BlocoOperacional doPeriodo={calc.orcamentosDoPeriodo} todos={data} />
         </>
       )}
 

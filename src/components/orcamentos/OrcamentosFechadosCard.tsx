@@ -14,14 +14,14 @@ function OrcamentosFechadosCard({ data }: Props) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="relative flex w-full items-center justify-center gap-2 border-b px-5 py-4 hover:bg-muted/30 transition-colors rounded-t-xl"
+        className="flex w-full items-center gap-2 px-5 py-3.5 text-left transition-colors hover:bg-muted/30 rounded-xl"
       >
         <Trophy className="h-4 w-4 text-primary shrink-0" />
-        <span className="font-display text-sm font-semibold tracking-wide">Orçamentos Fechados</span>
+        <span className="font-display text-sm font-semibold">Vendas do período</span>
         <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
           {fechados.length}
         </span>
-        <span className="absolute right-4 text-muted-foreground">
+        <span className="ml-auto text-muted-foreground">
           {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
         </span>
       </button>
@@ -29,7 +29,7 @@ function OrcamentosFechadosCard({ data }: Props) {
       {open && (
         fechados.length === 0 ? (
           <div className="px-5 py-10 text-center text-sm text-muted-foreground">
-            Nenhum orçamento fechado ainda.
+            Nenhuma venda neste período.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
