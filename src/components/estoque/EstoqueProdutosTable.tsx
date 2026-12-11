@@ -128,12 +128,14 @@ const SORT_KEY_P = 'sombrear-estoque-produtos-sort'
 type SortKeyP = 'nome' | 'quantidade_atual' | 'custo_unitario' | 'preco_venda' | 'classificacao_abc'
 
 // ─── Column visibility ────────────────────────────────────────────────────────
-const PROD_COLS_KEY = 'sombrear-estoque-produtos-cols'
+// v2: padrão enxuto (as colunas que estão vazias para todos os materiais começam desligadas);
+// a chave nova faz o padrão valer também para quem já tinha salvo a escolha antiga.
+const PROD_COLS_KEY = 'sombrear-estoque-produtos-cols-v2'
 const COL_DEFAULTS_P = {
-  localizacao: true,
+  localizacao: false,
   custo: true,
-  preco: true,
-  abc: true,
+  preco: false,
+  abc: false,
   cobertura: false,
   margem: false,
 }

@@ -8,6 +8,7 @@ import {
   Blinds, Calculator, ChevronDown, Cog, Download, FileSpreadsheet, FileText, Layers, Loader2, Lock, Pencil, Percent, Printer, Ruler, Search, Settings2, Sparkles, Tag, TriangleAlert, Wrench,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { CabecalhoAba as CabecalhoAbaBase } from '@/components/shared/CabecalhoAba'
 import PrecosGrid, { ColunaDef } from './PrecosGrid'
 import PrecosIA from './PrecosIA'
 import { GRUPOS, TABELAS as TABELAS_EXPORT, baixarPrecosExcel, baixarPrecosPDF } from '@/lib/exportarPrecos'
@@ -155,52 +156,19 @@ type ExcluirFn = (table: string) => (match: Record<string, unknown>, antes?: Rec
 type AdicionarFn = (table: string) => (row: Record<string, unknown>) => Promise<void>
 interface SecaoProps { salvar: SalvarFn; excluir?: ExcluirFn; adicionar?: AdicionarFn }
 
-/**
- * O lugar fixo da descrição: título da aba, uma frase "o que é", a conta do
- * cliente numa linha e o resto das explicações recolhido em "Como funciona".
- * Nenhuma seção escreve parágrafo solto fora daqui.
- */
+/** Cabeçalho fixo da aba (componente compartilhado em `@/components/shared/CabecalhoAba`). */
 function CabecalhoAba({ id, titulo, frase, onSimulador }: {
   id: AbaPrecosId; titulo: string; frase: FraseAba; onSimulador: () => void
 }) {
-  const [aberto, setAberto] = useState(false)
-  const Icon = ICONE_ABA[id]
-  const link = 'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60'
   return (
-    <header className="rounded-xl border-2 bg-card px-4 py-3 shadow-sm">
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-1.5">
-        <div className="min-w-0 flex-1 basis-72">
-          <h2 className="flex items-center gap-2 font-display text-base font-semibold text-foreground">
-            <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{titulo}
-          </h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">{frase.oQueE.charAt(0).toUpperCase() + frase.oQueE.slice(1)}</p>
-        </div>
-        <div className="-mr-2 flex shrink-0 items-center gap-1">
-          {frase.comoFunciona && (
-            <button type="button" onClick={() => setAberto(a => !a)} aria-expanded={aberto}
-              className={cn(link, 'text-muted-foreground hover:text-foreground')}>
-              Como funciona <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', aberto && 'rotate-180')} />
-            </button>
-          )}
-          {frase.simulador && (
-            <button type="button" onClick={onSimulador} className={cn(link, 'text-primary hover:underline')}>
-              <Calculator className="h-4 w-4" /> Testar no simulador →
-            </button>
-          )}
-        </div>
-      </div>
-      {frase.clientePaga && (
-        <p className="mt-2.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 rounded-lg bg-muted/50 px-3 py-2 text-sm">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">O cliente paga</span>
-          <span className="font-medium tabular-nums text-foreground">{frase.clientePaga}</span>
-        </p>
-      )}
-      {aberto && frase.comoFunciona && (
-        <ul className="mt-2.5 list-disc space-y-1 border-t pl-4 pt-2.5 text-xs text-muted-foreground marker:text-muted-foreground/50">
-          {frase.comoFunciona.map(t => <li key={t}>{t}</li>)}
-        </ul>
-      )}
-    </header>
+    <CabecalhoAbaBase icone={ICONE_ABA[id]} titulo={titulo} oQueE={frase.oQueE} comoFunciona={frase.comoFunciona}
+      destaque={frase.clientePaga ? { rotulo: 'O cliente paga', texto: frase.clientePaga } : undefined}
+      acoes={frase.simulador && (
+        <button type="button" onClick={onSimulador}
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+          <Calculator className="h-4 w-4" /> Testar no simulador →
+        </button>
+      )} />
   )
 }
 

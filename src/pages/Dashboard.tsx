@@ -2,14 +2,15 @@ import { useEffect, useState, useRef, Suspense, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { lazyComRecarga } from '@/lib/lazyComRecarga'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { FileText, Bot, Calculator, Wallet, Sun, Moon, LogOut, ShieldCheck, BarChart2, ClipboardList, Package, Volume2, VolumeX, Sparkles, Tv2, TrendingUp, Users, UserRound, X, LayoutDashboard, PackagePlus, ShoppingCart, MapPin, Truck, Zap, Settings, AlertTriangle, CircleDollarSign, Scissors, Store, MessagesSquare } from 'lucide-react'
+import { FileText, Bot, Calculator, Wallet, Sun, Moon, LogOut, ShieldCheck, BarChart2, ClipboardList, Package, Volume2, VolumeX, Sparkles, Tv2, TrendingUp, Users, UserRound, X, PackagePlus, Truck, AlertTriangle, CircleDollarSign, Scissors, Store, MessagesSquare } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useTheme } from '@/hooks/useTheme'
 import { useOrcamentos } from '@/hooks/useOrcamentos'
 import { useAgenteIARealtime } from '@/hooks/useAgenteIA'
 import { useConversasAoVivo } from '@/hooks/useConversas'
 import { useProfile, usePendingCount } from '@/hooks/useProfile'
-import { useEstoqueProdutosAlerta } from '@/hooks/useEstoqueProdutos'
+import { botaoDaBarra, gruposDaBarra, subDoCaminho } from '@/lib/estoque/abas'
+import GavetaMaisEstoque, { BotaoMaisEstoque } from '@/components/estoque/GavetaMaisEstoque'
 import { useToast } from '@/hooks/useToast'
 import { useCommandPalette } from '@/hooks/useCommandPalette'
 import Toaster from '@/components/ui/Toaster'
@@ -158,8 +159,6 @@ export default function Dashboard() {
   const canPrecos = isAdmin || profile?.pode_precos === true
   const canFechamento = isAdmin || profile?.pode_fechamento === true
   const canConversas = isAdmin || profile?.pode_conversas === true
-  // Badge de alertas só para quem tem acesso ao módulo — evita query desperdiçada
-  const { data: estoqueAlertas = [] } = useEstoqueProdutosAlerta({ enabled: canEstoque })
   const { data: orcamentos = [], isLoading, isError, refetch } = useOrcamentos(
     (novo) => {
       toast('success', `Novo orçamento: ${novo.cliente ?? novo.responsavel ?? 'sem identificação'}`)
@@ -196,7 +195,8 @@ export default function Dashboard() {
   const isEstoquePath = rawPath === 'estoque' || rawPath.startsWith('estoque/')
   // Usuários: todo mundo vê a própria conta; o admin ainda tem a visão geral e as Permissões
   const isUsuariosPath = rawPath === 'usuarios' || rawPath.startsWith('usuarios/')
-  const estoqueSub = isEstoquePath ? (rawPath.split('/')[1] || 'visao-geral') : 'visao-geral'
+  // `/estoque` sozinho abre em Sobras (antes caía na Visão Geral, hoje Resumo, na gaveta Mais)
+  const estoqueSub = isEstoquePath ? subDoCaminho(rawPath) : 'sobras'
   const usuariosSub = !isAdmin ? 'minha-conta'
     : isUsuariosPath ? (rawPath.split('/')[1] || 'usuarios') : 'usuarios'
   const isOrcamentoPath = rawPath === 'orcamentos' || rawPath.startsWith('orcamentos/')
@@ -529,7 +529,7 @@ export default function Dashboard() {
     const bar = tabBarRef.current
     if (!bar) return
     requestAnimationFrame(() => {
-      const indicatorTab = isEstoquePath ? estoqueSub : (isUsuariosPath && isAdmin) ? usuariosSub : activeTab
+      const indicatorTab = isEstoquePath ? botaoDaBarra(estoqueSub) : (isUsuariosPath && isAdmin) ? usuariosSub : activeTab
       const activeBtn = bar.querySelector(`[data-tab="${indicatorTab}"]`) as HTMLButtonElement | null
       if (!activeBtn) return
       const barRect = bar.getBoundingClientRect()
@@ -547,9 +547,10 @@ export default function Dashboard() {
 
   const TABS = useMemo(() => [
     ...(canOrcamento ? [{ id: 'orcamento', label: 'Orçamentos', icon: FileText, badge: unreadCount }] : []),
-    ...(canEstoque ? [{ id: 'estoque', label: 'Estoque', icon: Package, badge: estoqueAlertas.length }] : []),
+    // sem número na aba: o "abaixo do mínimo" vinha da contagem de abril e ninguém atendia
+    ...(canEstoque ? [{ id: 'estoque', label: 'Estoque', icon: Package, badge: 0 }] : []),
     { id: 'usuarios', label: 'Usuários', icon: Users, badge: isAdmin ? pendingCount : 0 },
-  ], [isAdmin, canOrcamento, canEstoque, pendingCount, estoqueAlertas.length, unreadCount])
+  ], [isAdmin, canOrcamento, canEstoque, pendingCount, unreadCount])
 
   const RELATORIOS_SUBTABS = useMemo(() => [
     { id: 'relatorios', label: 'Por canal', icon: BarChart2  },
@@ -562,19 +563,13 @@ export default function Dashboard() {
     { id: 'minha-conta', label: 'Minha conta', icon: UserRound },
   ], [])
 
-  const ESTOQUE_SUBTABS = useMemo(() => [
-    { id: 'visao-geral',  label: 'Visão Geral',  icon: LayoutDashboard },
-    { id: 'entradas',     label: 'Entradas',      icon: PackagePlus     },
-    { id: 'vendas',       label: 'Vendas',        icon: ShoppingCart    },
-    { id: 'produtos',     label: 'Materiais',     icon: Package         },
-    { id: 'fornecedores', label: 'Fornecedores',  icon: Truck           },
-    { id: 'localizacoes', label: 'Localizações',  icon: MapPin          },
-    { id: 'sobras',       label: 'Sobras',        icon: Scissors        },
-    { id: 'analises',     label: 'Análises',      icon: BarChart2       },
-    { id: 'acoes',        label: 'Ações',         icon: Zap             },
-    { id: 'configuracao', label: 'Config.',        icon: Settings        },
-    { id: 'mercado-livre', label: 'Mercado Livre', icon: Store          },
-  ], [])
+  // Estoque: nome, grupo e ordem moram em `@/lib/estoque/abas`; aqui só o ícone
+  const ICONE_ESTOQUE: Record<string, typeof Package> = {
+    'sobras': Scissors, 'mercado-livre': Store, 'produtos': Package, 'fornecedores': Truck, 'entradas': PackagePlus,
+  }
+  const ESTOQUE_GRUPOS = useMemo(() => gruposDaBarra(), [])
+  const [maisEstoqueAberto, setMaisEstoqueAberto] = useState(false)
+  useEffect(() => { setMaisEstoqueAberto(false) }, [estoqueSub, isEstoquePath])
 
   const ORCAMENTO_SUBTABS: { id: string; label: string; icon: typeof Calculator; badge?: number }[] = useMemo(() => [
     { id: 'calcular-orcamento', label: 'Calcular',   icon: Calculator    },
@@ -980,30 +975,51 @@ export default function Dashboard() {
               }}
             />
           )}
-          {isEstoqueArea && ESTOQUE_SUBTABS.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                data-tab={id}
-                onClick={() => {
-                  uiSound.play('tab')
-                  haptic('light')
-                  navigate(`/estoque/${id}`)
-                  window.scrollTo({ top: 0, behavior: 'smooth' })
-                }}
+          {/* Estoque: grupos numa linha só, legenda pequena em cima (mesmo padrão da Tabela de Preços) */}
+          {isEstoqueArea && ESTOQUE_GRUPOS.map((g, gi) => (
+            <div key={g.grupo} className={cn('flex shrink-0 flex-col gap-1 md:flex-1', gi > 0 && 'ml-1 border-l border-border pl-1.5')}>
+              <span className="whitespace-nowrap px-2 pt-0.5 text-[10px] font-semibold uppercase leading-none tracking-wider text-muted-foreground/70">{g.grupo}</span>
+              <div className="flex gap-1">
+                {g.abas.map(({ id, label }) => {
+                  const Icon = ICONE_ESTOQUE[id] ?? Package
+                  return (
+                    <button
+                      key={id}
+                      data-tab={id}
+                      onClick={() => {
+                        uiSound.play('tab')
+                        haptic('light')
+                        navigate(`/estoque/${id}`)
+                        window.scrollTo({ top: 0, behavior: 'smooth' })
+                      }}
+                      onMouseDown={handleTabRipple}
+                      title={label}
+                      aria-current={estoqueSub === id ? 'page' : undefined}
+                      className={cn(
+                        'relative flex shrink-0 min-w-[60px] md:flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+                        estoqueSub === id
+                          ? 'bg-card text-primary shadow-elevated'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-card/50',
+                      )}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" style={vtStyle((vtIcone === 'estoque' || vtVolta) && estoqueSub === id)} />
+                      <span className="hidden sm:inline truncate">{label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+          {isEstoqueArea && (
+            <div className="ml-1 flex shrink-0 flex-col justify-end border-l border-border pl-1.5">
+              <BotaoMaisEstoque
+                sub={estoqueSub}
+                aberto={maisEstoqueAberto}
+                onClick={() => { uiSound.play('tab'); setMaisEstoqueAberto(a => !a) }}
                 onMouseDown={handleTabRipple}
-                title={label}
-                className={cn(
-                  'relative flex shrink-0 min-w-[60px] md:flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                  estoqueSub === id
-                    ? 'bg-card text-primary shadow-elevated'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-card/50',
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" style={vtStyle((vtIcone === 'estoque' || vtVolta) && estoqueSub === id)} />
-                <span className="hidden sm:inline truncate">{label}</span>
-              </button>
-            ))
-          }
+              />
+            </div>
+          )}
           {isEstoqueArea && isAIEstoqueEnabled() && (
             <ChatIATabBtn onMouseDown={handleTabRipple} />
           )}
@@ -1142,6 +1158,20 @@ export default function Dashboard() {
             ))
           ))}
         </div>
+
+        {isEstoqueArea && maisEstoqueAberto && !telaCheia && (
+          <GavetaMaisEstoque
+            sub={estoqueSub}
+            onEscolher={(id) => {
+              uiSound.play('tab')
+              haptic('light')
+              setMaisEstoqueAberto(false)
+              navigate(`/estoque/${id}`)
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+            onFechar={() => setMaisEstoqueAberto(false)}
+          />
+        )}
 
         <div className={telaCheia ? 'min-h-0 flex-1' : undefined}>
           {mountedTabs.has('calcular-orcamento') && (

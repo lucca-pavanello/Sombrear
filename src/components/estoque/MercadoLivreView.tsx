@@ -1,5 +1,8 @@
 import { useState, useMemo, useRef } from 'react'
-import { Check, AlertCircle, Upload, X, ImageOff, Pencil } from 'lucide-react'
+import { Check, AlertCircle, Upload, X, ImageOff, Pencil, CalendarX } from 'lucide-react'
+import { AvisoAcionavel } from '@/components/shared/CabecalhoAba'
+import { useMlTendencias, useMlAnuncios } from '@/hooks/useMlSemanal'
+import { avisoLeituraDomingo, diaMes, ultimaSemana } from '@/lib/estoque/avisos'
 import { cn, formatCurrency } from '@/lib/utils'
 import { tbl } from './shared/tableStyles'
 import MlSemanaCard from './MlSemanaCard'
@@ -50,6 +53,13 @@ export default function MercadoLivreView({ toast }: Props) {
   const { data: precos = [] } = usePrecosMl()
   const { data: fotos = [] } = useSobrasFotos()
   const salvarPreco = useSalvarPrecoMl()
+  // mesmas consultas do card da leitura de domingo (o React Query reaproveita)
+  const { data: tendencias = [] } = useMlTendencias()
+  const { data: anuncios = [] } = useMlAnuncios()
+  const atraso = useMemo(() => avisoLeituraDomingo({
+    'o que procuraram': ultimaSemana(tendencias),
+    'nossos anúncios': ultimaSemana(anuncios),
+  }, new Date()), [tendencias, anuncios])
   const enviarFoto = useEnviarFoto()
 
   const [aberto, setAberto] = useState<string | null>(null)
@@ -123,6 +133,15 @@ export default function MercadoLivreView({ toast }: Props) {
 
   return (
     <div className="space-y-4">
+      {atraso && (
+        <AvisoAcionavel icone={CalendarX} titulo="A leitura de domingo não chegou esta semana">
+          <p>
+            Faltou: {atraso.atrasadas.map(a => `${a.parte} (última semana gravada: ${diaMes(a.ultima)})`).join(' e ')}.
+            {' '}A tela abaixo mostra a semana anterior. Confira o robô <strong className="font-semibold text-foreground">Sombrear | ML semanal</strong> no n8n.
+          </p>
+        </AvisoAcionavel>
+      )}
+
       {/* A medição de domingo vem primeiro: é o que já aconteceu lá fora. O resto da tela
           é preparação, e preparação sem leitura do mercado é chute. */}
       <MlSemanaCard />

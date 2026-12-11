@@ -7,7 +7,10 @@ import EstoqueProdutosTable from '@/components/estoque/EstoqueProdutosTable'
 import NovoProdutoForm from '@/components/estoque/NovoProdutoForm'
 import NovaMovimentacaoForm from '@/components/estoque/NovaMovimentacaoForm'
 import ContagemFotoModal from '@/components/estoque/contagem/ContagemFotoModal'
-import { Camera } from 'lucide-react'
+import { Camera, History, Package, PackagePlus, Scissors, Store, Truck } from 'lucide-react'
+import { CabecalhoAba, AvisoAcionavel, botaoDoAviso } from '@/components/shared/CabecalhoAba'
+import { ORDEM_SUBABAS, labelDaAba } from '@/lib/estoque/abas'
+import { avisoMateriaisParados, diaMes } from '@/lib/estoque/avisos'
 import FornecedoresTable from '@/components/estoque/FornecedoresTable'
 import EntradaRapidaForm from '@/components/estoque/EntradaRapidaForm'
 import EntradasHistoricoTable from '@/components/estoque/EntradasHistoricoTable'
@@ -43,7 +46,8 @@ interface Props {
 
 // ─── Componente principal ─────────────────────────────────────────────────────
 
-const SUBTAB_ORDER = ['visao-geral', 'entradas', 'vendas', 'produtos', 'fornecedores', 'localizacoes', 'sobras', 'analises', 'acoes', 'configuracao', 'lead-time', 'mover', 'sugestao', 'ponto-pedido', 'mercado-livre']
+// Ordem, nomes e grupos das sub-abas moram em `@/lib/estoque/abas`.
+const SUBTAB_ORDER = ORDEM_SUBABAS
 
 export default function TabEstoque({ toast, subTab }: Props) {
   const navigate = useNavigate()
@@ -75,6 +79,17 @@ export default function TabEstoque({ toast, subTab }: Props) {
   const { data: alertas = [] } = useEstoqueProdutosAlerta()
   const { data: profile } = useProfile()
 
+  const avisoMateriais = avisoMateriaisParados(produtos, new Date())
+  const botaoContagem = (
+    <button
+      type="button"
+      onClick={() => setContagemFotoOpen(true)}
+      className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-semibold text-primary transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+    >
+      <Camera className="h-3.5 w-3.5" aria-hidden="true" /> Contagem por foto
+    </button>
+  )
+
   const responsavel = profile?.full_name ?? profile?.email ?? 'Usuário'
   const userId = profile?.id
 
@@ -104,7 +119,7 @@ export default function TabEstoque({ toast, subTab }: Props) {
             onClick={() => goTo('acoes')}
             className="hover:text-foreground hover:underline transition-colors"
           >
-            Ações
+            {labelDaAba('acoes')}
           </button>
           <span>/</span>
           <span className="text-foreground font-medium">
@@ -136,22 +151,26 @@ export default function TabEstoque({ toast, subTab }: Props) {
       {subTab === 'acoes' && <AcoesView onDrillDown={(st) => goTo(st)} />}
 
       {subTab === 'produtos' && (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <h3 className="font-display text-sm font-semibold">Materiais</h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Tudo que a loja tem em estoque para produzir: tecidos, ferragens, acessórios e miudezas. Cada material vira uma 'ficha' que o sistema usa pra todos os cálculos.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setContagemFotoOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary/50 hover:bg-primary/5"
-            >
-              <Camera className="h-3.5 w-3.5" aria-hidden="true" /> Contagem por foto
-            </button>
-          </div>
+        <div className="space-y-4">
+          <CabecalhoAba
+            icone={Package}
+            titulo="Materiais"
+            oQueE="tecidos, ferragens, acessórios e miudezas que a loja compra para produzir."
+            comoFunciona={[
+              'Cada material tem saldo, mínimo e custo médio.',
+              'O saldo muda quando alguém lança uma entrada, uma baixa ou uma contagem por foto.',
+              'Localização, preço de venda, ABC, cobertura e margem ficam escondidas: ligue no botão Colunas.',
+            ]}
+            acoes={!avisoMateriais && botaoContagem}
+          />
+          {avisoMateriais && (
+            <AvisoAcionavel icone={History} titulo={`Saldos da contagem de ${diaMes(avisoMateriais.ultima)}`}>
+              <p>Nenhuma entrada ou saída mexeu nos saldos desde então. A forma mais rápida de atualizar é a contagem por foto.</p>
+              <button type="button" onClick={() => setContagemFotoOpen(true)} className={`${botaoDoAviso} mt-2 inline-flex items-center gap-1.5`}>
+                <Camera className="h-3 w-3" aria-hidden="true" /> Contagem por foto
+              </button>
+            </AvisoAcionavel>
+          )}
           <EstoqueProdutosTable
             toast={toast}
             onNovoProduto={handleNovoProduto}
@@ -162,13 +181,16 @@ export default function TabEstoque({ toast, subTab }: Props) {
       )}
 
       {subTab === 'fornecedores' && (
-        <div className="space-y-5">
-          <div>
-            <h3 className="font-display text-sm font-semibold">Fornecedores</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Quem te vende as matérias-primas. O tempo de entrega de cada um afeta os cálculos de quando comprar.
-            </p>
-          </div>
+        <div className="space-y-4">
+          <CabecalhoAba
+            icone={Truck}
+            titulo="Fornecedores"
+            oQueE="contato e condição de cada fornecedor: prazo de entrega, pagamento e desconto."
+            comoFunciona={[
+              'O WhatsApp de cada um abre direto pela tabela.',
+              'Remover desativa o fornecedor; o histórico dele continua guardado.',
+            ]}
+          />
           <FornecedoresTable toast={toast} />
         </div>
       )}
@@ -176,7 +198,7 @@ export default function TabEstoque({ toast, subTab }: Props) {
       {subTab === 'localizacoes' && (
         <div className="space-y-5">
           <div>
-            <h3 className="font-display text-sm font-semibold">Localizações</h3>
+            <h3 className="font-display text-sm font-semibold">Onde fica</h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               Os lugares físicos da sua loja. Use isso pra organizar onde cada produto fica.
             </p>
@@ -186,41 +208,50 @@ export default function TabEstoque({ toast, subTab }: Props) {
       )}
 
       {subTab === 'sobras' && (
-        <div className="space-y-5">
-          <div>
-            <h3 className="font-display text-sm font-semibold">Sobras</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Peças que sobraram de produção e não vão ser refeitas — é a última unidade de cada uma.
-              Filtre por largura e altura pra achar o que serve no cliente. As medidas são da peça
-              pronta, não do vão: já saem no tamanho final, sem acréscimo.
-            </p>
-          </div>
+        <div className="space-y-4">
+          <CabecalhoAba
+            icone={Scissors}
+            titulo="Sobras"
+            oQueE="peças prontas que sobraram de produção e não vão ser refeitas. Cada linha é uma peça só."
+            destaque={{ rotulo: 'Medida', texto: 'é a da peça pronta, não a do vão.' }}
+            comoFunciona={[
+              'Digite a medida do vão em "Tem peça que serve?" para ver só as peças disponíveis iguais ou maiores.',
+              'As medidas já são finais: a peça está cortada, então não se soma acréscimo.',
+              'Vendida e Reservar mudam a situação da peça. Nada é apagado: a vendida fica no histórico ("Mostrar vendidas").',
+            ]}
+          />
           <SobrasTable toast={toast} />
         </div>
       )}
 
       {subTab === 'mercado-livre' && (
-        <div className="space-y-5">
-          <div>
-            <h3 className="font-display text-sm font-semibold">Mercado Livre</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Preparação dos anúncios das sobras. Cada tecido precisa de preço e das 4 fotos —
-              definidos uma vez por tecido e valendo para todas as peças dele. Publicar de verdade
-              ainda depende da credencial do Mercado Livre.
-            </p>
-          </div>
+        <div className="space-y-4">
+          <CabecalhoAba
+            icone={Store}
+            titulo="Mercado Livre"
+            oQueE="a leitura de domingo e o que falta para anunciar as sobras: preço e 4 fotos por tecido."
+            comoFunciona={[
+              'A leitura de domingo é gravada sozinha toda semana: o que procuraram no Mercado Livre e como foram os nossos anúncios.',
+              'Preço e fotos são definidos uma vez por tecido e valem para todas as peças dele.',
+              'Publicar de verdade ainda depende da credencial do Mercado Livre.',
+            ]}
+          />
           <MercadoLivreView toast={toast} />
         </div>
       )}
 
       {subTab === 'entradas' && (
-        <div className="space-y-5">
-          <div className="text-center">
-            <h3 className="font-display text-base font-semibold">Entradas</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Toda compra que chega na loja. O estoque sobe automaticamente.
-            </p>
-          </div>
+        <div className="space-y-4">
+          <CabecalhoAba
+            icone={PackagePlus}
+            titulo="Entradas"
+            oQueE="toda compra de material que chega na loja."
+            destaque={{ rotulo: 'O que acontece', texto: 'o saldo do material sobe e o custo médio é recalculado.' }}
+            comoFunciona={[
+              'Escolha o material, diga quanto chegou e quanto custou. Nota fiscal e fornecedor são opcionais.',
+              'O histórico logo abaixo mostra as últimas entradas.',
+            ]}
+          />
           <EntradaRapidaForm toast={toast} />
           <EntradasHistoricoTable />
         </div>
@@ -232,9 +263,9 @@ export default function TabEstoque({ toast, subTab }: Props) {
           : (
             <div className="space-y-5">
               <div className="text-center">
-                <h3 className="font-display text-base font-semibold">Vendas</h3>
+                <h3 className="font-display text-base font-semibold">Baixas avulsas</h3>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Registre vendas com um ou mais itens. O estoque desce automaticamente.
+                  Saída de material vendido avulso, fora de um pedido. O estoque desce automaticamente.
                 </p>
               </div>
               <RegistroVendasView toast={toast} responsavel={responsavel} userId={userId} onVerDetalhe={setVendaDetalheId} />
@@ -251,7 +282,7 @@ export default function TabEstoque({ toast, subTab }: Props) {
       {subTab === 'configuracao' && (
         <div className="space-y-5">
           <div className="text-center">
-            <h3 className="font-display text-base font-semibold">Configurações</h3>
+            <h3 className="font-display text-base font-semibold">Ajustes de cálculo</h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               Parâmetros que afetam os cálculos do sistema. Mude com cuidado.
             </p>
