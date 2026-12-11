@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronRight, ExternalLink, Info, TrendingDown, TrendingUp } from 'lucide-react'
+import { ArrowDownUp, ChevronRight, ExternalLink, Info, TrendingDown, TrendingUp } from 'lucide-react'
 import type { CrmLead } from '@/hooks/useAgenteIA'
 import { CHATWOOT_BASE_URL } from '@/lib/constants'
 import { cn } from '@/lib/utils'
@@ -48,6 +48,8 @@ export type LinhaRanking = {
 /** quantas etiquetas e quantas conversas aparecem antes do "ver mais" */
 const ETIQUETAS_VISIVEIS = 6
 const CONVERSAS_VISIVEIS = 5
+/** 11/12 (Lucca): "ver mais 10", nunca despejar as 61 de uma vez */
+const CONVERSAS_POR_VEZ = 10
 
 export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: {
   linhas: LinhaRanking[]
@@ -58,7 +60,8 @@ export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: 
 }) {
   const [aberta, setAberta] = useState<string | null>(null)
   const [todas, setTodas] = useState(false)
-  const [todasConversas, setTodasConversas] = useState(false)
+  const [qtdConversas, setQtdConversas] = useState(CONVERSAS_VISIVEIS)
+  const [maisAntigas, setMaisAntigas] = useState(false)
   // 11/12 (Lucca): barra relativa à maior (a de cima enche), cor forte→fraca pela posição,
   // sem bolinha colorida — a cor não dizia nada e virava confete
   const maior = Math.max(1, ...linhas.map(l => l.n))
@@ -69,13 +72,19 @@ export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: 
     <div className="divide-y divide-border/50">
       {visiveis.map(({ id, rotulo, dica, n, pct, delta }, i) => {
         const aberto = aberta === id
-        const conversas = aberto ? conversasDe(id) : []
-        const mostradas = todasConversas ? conversas : conversas.slice(0, CONVERSAS_VISIVEIS)
+        const conversas = aberto
+          ? [...conversasDe(id)].sort((a, b) => {
+              const d = new Date(dataAtividade(b)).getTime() - new Date(dataAtividade(a)).getTime()
+              return maisAntigas ? -d : d
+            })
+          : []
+        const mostradas = conversas.slice(0, qtdConversas)
+        const faltam = conversas.length - mostradas.length
         const intensidade = Math.max(0.3, 1 - i * 0.13)
         return (
           <div key={id}>
             <button
-              onClick={() => { setAberta(aberto ? null : id); setTodasConversas(false) }}
+              onClick={() => { setAberta(aberto ? null : id); setQtdConversas(CONVERSAS_VISIVEIS) }}
               aria-expanded={aberto}
               className={cn(
                 'group grid w-full grid-cols-[minmax(0,15rem)_1fr_auto] items-center gap-4 rounded-md px-2 py-2.5 text-left transition-colors',
@@ -102,18 +111,30 @@ export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: 
             </button>
 
             {aberto && (
-              <div className="mb-2 ml-7 mr-2 mt-1 space-y-2">
-                {dica && (
-                  <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
-                    <Info className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />{dica}
-                  </p>
-                )}
-                <ul className="space-y-0.5">
+              <div className="mb-3 ml-4 mr-1 mt-1 space-y-2 border-l-2 border-primary/25 pl-3">
+                <div className="flex items-center gap-3">
+                  {dica && (
+                    <p className="flex min-w-0 items-start gap-1.5 text-[11px] text-muted-foreground">
+                      <Info className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />{dica}
+                    </p>
+                  )}
+                  {conversas.length > 1 && (
+                    <button
+                      onClick={() => setMaisAntigas(v => !v)}
+                      title="Trocar a ordem das conversas"
+                      className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                    >
+                      <ArrowDownUp className="h-3 w-3" aria-hidden="true" />
+                      {maisAntigas ? 'Mais antigas primeiro' : 'Mais recentes primeiro'}
+                    </button>
+                  )}
+                </div>
+                <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60">
                   {mostradas.map(l => {
                     const url = linkChatwoot(l)
                     const frase = fraseDe(l) || 'sem motivo registrado'
                     return (
-                      <li key={l.id} className="group/c grid grid-cols-[2.75rem_minmax(0,9rem)_minmax(0,1fr)_1rem] items-center gap-3 rounded-md px-2 py-1.5 hover:bg-muted/40">
+                      <li key={l.id} className="group/c grid grid-cols-[2.75rem_minmax(0,9rem)_minmax(0,1fr)_1rem] items-center gap-3 px-3 py-2.5 odd:bg-muted/20 hover:bg-muted/50">
                         <span className="text-[11px] tabular-nums text-muted-foreground">
                           {new Date(dataAtividade(l)).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
                         </span>
@@ -137,12 +158,21 @@ export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: 
                   })}
                 </ul>
                 {conversas.length > CONVERSAS_VISIVEIS && (
-                  <button
-                    onClick={() => setTodasConversas(v => !v)}
-                    className="text-xs font-medium text-muted-foreground hover:text-foreground"
-                  >
-                    {todasConversas ? 'Mostrar menos' : `Ver as ${conversas.length} conversas`}
-                  </button>
+                  <div className="flex items-center gap-4 text-xs font-medium">
+                    {faltam > 0 && (
+                      <button onClick={() => setQtdConversas(q => q + CONVERSAS_POR_VEZ)}
+                        className="text-primary hover:underline">
+                        Ver mais {Math.min(CONVERSAS_POR_VEZ, faltam)}
+                      </button>
+                    )}
+                    <span className="text-muted-foreground">{mostradas.length} de {conversas.length}</span>
+                    {mostradas.length > CONVERSAS_VISIVEIS && (
+                      <button onClick={() => setQtdConversas(CONVERSAS_VISIVEIS)}
+                        className="text-muted-foreground hover:text-foreground">
+                        Mostrar menos
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             )}
