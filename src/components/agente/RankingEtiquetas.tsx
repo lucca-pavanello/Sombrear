@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ExternalLink, TrendingDown, TrendingUp } from 'lucide-react'
+import { ChevronRight, ExternalLink, Info, TrendingDown, TrendingUp } from 'lucide-react'
 import type { CrmLead } from '@/hooks/useAgenteIA'
 import { CHATWOOT_BASE_URL } from '@/lib/constants'
 import { cn } from '@/lib/utils'
@@ -45,6 +45,10 @@ export type LinhaRanking = {
   delta: number | null
 }
 
+/** quantas etiquetas e quantas conversas aparecem antes do "ver mais" */
+const ETIQUETAS_VISIVEIS = 6
+const CONVERSAS_VISIVEIS = 5
+
 export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: {
   linhas: LinhaRanking[]
   conversasDe: (id: string) => CrmLead[]
@@ -53,51 +57,69 @@ export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: 
   rotuloDelta: string
 }) {
   const [aberta, setAberta] = useState<string | null>(null)
+  const [todas, setTodas] = useState(false)
+  const [todasConversas, setTodasConversas] = useState(false)
+  // 11/12 (Lucca): barra relativa à maior (a de cima enche), cor forte→fraca pela posição,
+  // sem bolinha colorida — a cor não dizia nada e virava confete
+  const maior = Math.max(1, ...linhas.map(l => l.n))
+  const visiveis = todas ? linhas : linhas.slice(0, ETIQUETAS_VISIVEIS)
+  const escondidas = linhas.length - visiveis.length
+
   return (
-    <div className="space-y-2.5">
-      {linhas.map(({ id, rotulo, cor, dica, n, pct, delta }) => {
+    <div className="divide-y divide-border/50">
+      {visiveis.map(({ id, rotulo, dica, n, pct, delta }, i) => {
         const aberto = aberta === id
+        const conversas = aberto ? conversasDe(id) : []
+        const mostradas = todasConversas ? conversas : conversas.slice(0, CONVERSAS_VISIVEIS)
+        const intensidade = Math.max(0.3, 1 - i * 0.13)
         return (
           <div key={id}>
             <button
-              onClick={() => setAberta(aberto ? null : id)}
+              onClick={() => { setAberta(aberto ? null : id); setTodasConversas(false) }}
               aria-expanded={aberto}
-              className="w-full rounded-lg px-1 py-0.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className={cn(
+                'group grid w-full grid-cols-[minmax(0,15rem)_1fr_auto] items-center gap-4 rounded-md px-2 py-2.5 text-left transition-colors',
+                'outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/60',
+                aberto && 'bg-muted/50',
+              )}
             >
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className={cn('h-2 w-2 shrink-0 rounded-full border', cor)} aria-hidden="true" />
-                  <span className="truncate text-xs font-medium">{rotulo}</span>
-                </span>
-                <span className="flex shrink-0 items-center gap-2">
-                  <Delta pct={delta} rotulo={rotuloDelta} />
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {n} <span className="text-muted-foreground/50">· {pct.toFixed(0)}%</span>
-                  </span>
-                </span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-muted/40">
-                <div
-                  className="h-full rounded-full bg-foreground/25 transition-all duration-500"
-                  style={{ width: `${Math.max(pct, 2)}%` }}
+              <span className="flex min-w-0 items-center gap-1.5">
+                <ChevronRight className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-transform', aberto && 'rotate-90')} aria-hidden="true" />
+                <span className="truncate text-sm font-medium">{rotulo}</span>
+              </span>
+              <span className="h-2 w-full overflow-hidden rounded-full bg-muted/60">
+                <span
+                  className="block h-full rounded-full bg-primary transition-all duration-500"
+                  style={{ width: `${Math.max((n / maior) * 100, 3)}%`, opacity: intensidade }}
                 />
-              </div>
+              </span>
+              <span className="flex items-center gap-2 justify-self-end">
+                <Delta pct={delta} rotulo={rotuloDelta} />
+                <span className="w-16 text-right text-sm font-semibold tabular-nums">
+                  {n} <span className="text-xs font-normal text-muted-foreground">· {pct.toFixed(0)}%</span>
+                </span>
+              </span>
             </button>
 
             {aberto && (
-              <div className="mt-2 space-y-1.5 rounded-lg bg-muted/25 px-3 py-2.5">
-                <p className="text-[11px] text-muted-foreground">{dica}</p>
-                {conversasDe(id).map(l => {
-                  const url = linkChatwoot(l)
-                  return (
-                    <div key={l.id} className="flex items-start justify-between gap-2 border-t border-border/50 pt-1.5 first:border-0 first:pt-0">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-medium">{l.nome || 'sem nome'}</p>
-                        <p className="text-[11px] text-muted-foreground">{fraseDe(l) || 'sem motivo registrado'}</p>
-                      </div>
-                      <span className="flex shrink-0 items-center gap-2">
-                        <span className="text-[11px] tabular-nums text-muted-foreground">
+              <div className="mb-2 ml-7 mr-2 mt-1 space-y-2">
+                {dica && (
+                  <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+                    <Info className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />{dica}
+                  </p>
+                )}
+                <ul className="divide-y divide-border/40 rounded-lg border border-border/60 bg-card">
+                  {mostradas.map(l => {
+                    const url = linkChatwoot(l)
+                    const frase = fraseDe(l) || 'sem motivo registrado'
+                    return (
+                      <li key={l.id} className="group/c flex items-center gap-3 px-3 py-2">
+                        <span className="w-12 shrink-0 text-[11px] tabular-nums text-muted-foreground">
                           {new Date(dataAtividade(l)).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-xs" title={frase}>
+                          <span className="font-semibold">{l.nome || 'sem nome'}</span>
+                          <span className="text-muted-foreground"> — {frase}</span>
                         </span>
                         {url && (
                           <a
@@ -105,20 +127,36 @@ export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: 
                             target="_blank"
                             rel="noopener noreferrer"
                             title="Abrir a conversa no Chatwoot"
-                            className="text-muted-foreground transition-colors hover:text-primary"
+                            className="shrink-0 text-muted-foreground/50 transition-colors hover:text-primary group-hover/c:text-muted-foreground"
                           >
-                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                           </a>
                         )}
-                      </span>
-                    </div>
-                  )
-                })}
+                      </li>
+                    )
+                  })}
+                </ul>
+                {conversas.length > CONVERSAS_VISIVEIS && (
+                  <button
+                    onClick={() => setTodasConversas(v => !v)}
+                    className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    {todasConversas ? 'Mostrar menos' : `Ver as ${conversas.length} conversas`}
+                  </button>
+                )}
               </div>
             )}
           </div>
         )
       })}
+      {(escondidas > 0 || todas) && linhas.length > ETIQUETAS_VISIVEIS && (
+        <button
+          onClick={() => setTodas(v => !v)}
+          className="w-full px-2 pt-2.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+        >
+          {todas ? 'Mostrar só as principais' : `Ver mais ${escondidas} (${linhas.slice(ETIQUETAS_VISIVEIS).reduce((a, l) => a + l.n, 0)} conversas)`}
+        </button>
+      )}
     </div>
   )
 }
