@@ -1,24 +1,58 @@
 /**
- * O caminho até a venda, desenhado como funil: cada etapa é uma faixa centralizada com a
- * largura proporcional à maior, do laranja cheio ao claro, e entre uma e outra a
- * passagem ("23% seguiram").
+ * O caminho até a venda, desenhado como funil de verdade: uma faixa que afina da esquerda
+ * para a direita, com a altura de cada etapa proporcional à maior e o laranja clareando.
+ * Em cima de cada etapa o número; nas emendas, quantos % seguiram; embaixo, a conversão
+ * de ponta a ponta.
  *
  * As etapas vêm de bases diferentes e a tela diz isso (no ⓘ): conversa e orçamento saem
- * do CRM da Amanda, venda sai do Semanário. Por isso a última faixa pode ser MAIOR que a
+ * do CRM da Amanda, venda sai do Semanário. Por isso a última etapa pode ser MAIOR que a
  * do meio — é venda de balcão, que entrou sem passar pelo WhatsApp.
  */
-import { ArrowDown, GitBranch } from 'lucide-react'
+import { useId } from 'react'
+import { GitBranch } from 'lucide-react'
 import type { Funil } from '@/lib/analises'
 import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { cn } from '@/lib/utils'
 import { SecaoAnalise, NumeroAnimado, useVisivel } from './base'
 
-/** forte → fraco: a primeira faixa é o laranja cheio */
-const OPACIDADE = [1, 0.72, 0.5, 0.36]
+/** altura mínima da faixa (em fração da maior): etapa pequena continua visível */
+const MINIMO = 0.14
+
+/** a faixa: pontos no centro de cada etapa, curvas suaves entre eles */
+function caminho(alturas: number[]): string {
+  const n = alturas.length
+  const pts = [
+    { x: 0, h: alturas[0] },
+    ...alturas.map((h, i) => ({ x: ((i + 0.5) / n) * 100, h })),
+    { x: 100, h: alturas[n - 1] },
+  ]
+  const topo = (h: number) => 50 - h * 50
+  const base = (h: number) => 50 + h * 50
+  let d = `M ${pts[0].x} ${topo(pts[0].h)}`
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], m = (a.x + b.x) / 2
+    d += ` C ${m} ${topo(a.h)}, ${m} ${topo(b.h)}, ${b.x} ${topo(b.h)}`
+  }
+  d += ` L 100 ${base(pts[pts.length - 1].h)}`
+  for (let i = pts.length - 2; i >= 0; i--) {
+    const a = pts[i + 1], b = pts[i], m = (a.x + b.x) / 2
+    d += ` C ${m} ${base(a.h)}, ${m} ${base(b.h)}, ${b.x} ${base(b.h)}`
+  }
+  return d + ' Z'
+}
+
+const pct = (v: number) => (v < 10 ? v.toFixed(1).replace('.', ',') : v.toFixed(0))
 
 export default function FunilPeriodo({ funil }: { funil: Funil }) {
   const vazio = funil.etapas.every((e) => e.valor === 0)
-  const { ref, visivel } = useVisivel<HTMLOListElement>()
+  const { ref, visivel } = useVisivel<HTMLDivElement>()
+  const gradId = useId().replace(/:/g, '')
+  const etapas = funil.etapas
+  const n = etapas.length
+  const primeira = etapas[0]?.valor ?? 0
+  const ultima = etapas[n - 1]?.valor ?? 0
+  const pontaAPonta = primeira > 0 ? (ultima / primeira) * 100 : null
+  const alturas = etapas.map((e) => Math.max(e.fatia, MINIMO))
 
   return (
     <SecaoAnalise
@@ -39,38 +73,54 @@ export default function FunilPeriodo({ funil }: { funil: Funil }) {
           Nenhuma conversa e nenhum pedido neste período.
         </p>
       ) : (
-        <ol ref={ref} className="mx-auto flex max-w-3xl flex-col items-center">
-          {funil.etapas.map((e, i) => {
-            const largura = Math.max(e.fatia, 0.42) * 100
-            const forte = i === 0
-            return (
-              <li key={e.id} className="flex w-full flex-col items-center">
-                {e.passagem !== null && (
-                  <span className="my-1.5 inline-flex items-center gap-1 rounded-full bg-muted/70 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-foreground/70">
-                    <ArrowDown className="h-3 w-3" aria-hidden="true" />
-                    {e.passagem.toFixed(0)}% seguiram
-                  </span>
-                )}
-                <div className="relative flex h-14 w-full justify-center">
-                  <div
-                    className="absolute inset-y-0 rounded-xl bg-primary transition-[width] duration-700 ease-out motion-reduce:transition-none"
-                    style={{ width: `${visivel ? largura : 8}%`, opacity: OPACIDADE[i] ?? 0.3 }}
-                    aria-hidden="true"
-                  />
-                  <div className={cn('relative z-10 flex items-center gap-2.5 px-4',
-                    forte ? 'text-primary-foreground' : 'text-foreground')}>
-                    <span className="font-display text-2xl font-bold tabular-nums">
-                      <NumeroAnimado valor={e.valor} />
-                    </span>
-                    <span className={cn('text-sm font-semibold', forte ? 'text-primary-foreground/90' : 'text-foreground/75')}>
-                      <InfoTooltip label={e.rotulo} tip={e.nota} />
-                    </span>
-                  </div>
-                </div>
+        <div ref={ref}>
+          {/* número de cada etapa, alinhado com o trecho da faixa embaixo */}
+          <ol className="grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+            {etapas.map((e, i) => (
+              <li key={e.id} className="px-2 text-center">
+                <p className={cn('font-display font-bold leading-none tabular-nums',
+                  i === 0 ? 'text-4xl text-primary' : i === 1 ? 'text-3xl text-foreground' : 'text-3xl text-foreground/80')}>
+                  <NumeroAnimado valor={e.valor} />
+                </p>
+                <p className="mt-1.5 text-xs font-semibold text-foreground/70">
+                  <InfoTooltip label={e.rotulo} tip={e.nota} />
+                </p>
+                <p className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
+                  {i === 0 ? '100%' : primeira > 0 ? `${pct((e.valor / primeira) * 100)}% das conversas` : '—'}
+                </p>
               </li>
-            )
-          })}
-        </ol>
+            ))}
+          </ol>
+
+          {/* a faixa que afina */}
+          <div className="relative mt-4 h-28 sm:h-32">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible" aria-hidden="true">
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={1} />
+                  <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0.3} />
+                </linearGradient>
+              </defs>
+              <path d={caminho(alturas)} fill={`url(#${gradId})`}
+                className="transition-transform duration-700 ease-out motion-reduce:transition-none"
+                style={{ transformOrigin: '0 50%', transform: `scaleX(${visivel ? 1 : 0})` }} />
+            </svg>
+            {/* emendas: quantos % seguiram de uma etapa para a outra */}
+            {etapas.slice(1).map((e, i) => e.passagem !== null && (
+              <span key={e.id}
+                className="absolute top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 items-center whitespace-nowrap rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-semibold tabular-nums text-foreground/80 shadow-sm"
+                style={{ left: `${((i + 1) / n) * 100}%` }}>
+                {pct(e.passagem)}% seguiram
+              </span>
+            ))}
+          </div>
+
+          {pontaAPonta !== null && (
+            <p className="mt-3 text-center text-xs text-muted-foreground">
+              De cada 100 conversas, <span className="font-semibold tabular-nums text-foreground">{pct(pontaAPonta)}</span> viram pedido.
+            </p>
+          )}
+        </div>
       )}
     </SecaoAnalise>
   )
