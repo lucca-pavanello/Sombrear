@@ -205,12 +205,12 @@ describe('borda (amanda-teste)', () => {
     expect((await tratarTeste(pedido({ acao: 'incorporar', id: 3 }), env, opcoes([]), comum.f)).status).toBe(403)
     expect(comum.chamadas.filter((c) => c.metodo !== 'GET')).toEqual([])
     expect((await tratarTeste(pedido({ acao: 'tirar_correcao', id: 3 }), env, opcoes([]), comum.f)).status).toBe(200)
-    expect(comum.chamadas.at(-1)).toMatchObject({ metodo: 'PATCH', url: 'https://projeto.exemplo/rest/v1/amanda_teste_feedback?id=eq.3&nota=eq.corrigir' })
-    expect(Object.keys(comum.chamadas.at(-1)!.corpo)).toEqual(['retirada_em'])
+    expect(comum.chamadas[comum.chamadas.length - 1]).toMatchObject({ metodo: 'PATCH', url: 'https://projeto.exemplo/rest/v1/amanda_teste_feedback?id=eq.3&nota=eq.corrigir' })
+    expect(Object.keys(comum.chamadas[comum.chamadas.length - 1]!.corpo)).toEqual(['retirada_em'])
 
     const admin = rede({ perfil: { approved: true, is_admin: true, pode_agente_ia: false, email: 'dono@exemplo.com' } })
     expect((await tratarTeste(pedido({ acao: 'incorporar', id: 3 }), env, opcoes([]), admin.f)).status).toBe(200)
-    expect(admin.chamadas.at(-1)!.corpo).toMatchObject({ incorporada_por: 'dono@exemplo.com' })
+    expect(admin.chamadas[admin.chamadas.length - 1]!.corpo).toMatchObject({ incorporada_por: 'dono@exemplo.com' })
   })
 
   it('conversa no limite de turnos: 429, sem chamar o modelo', async () => {

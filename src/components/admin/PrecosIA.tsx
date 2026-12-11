@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Check, Eraser, History, Loader2, Mic, Send, Sparkles, Undo2, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { cn } from '@/lib/utils'
-import { usePrecosMutations } from '@/hooks/usePrecos'
+import { usePrecosMutations, usePrecosParametros } from '@/hooks/usePrecos'
+import { camposAlterados, nomeValorCortina } from '@/lib/precos/telaPrecos'
 import { formatarSegundos, useGravadorAudio, type AudioGravado } from '@/hooks/useGravadorAudio'
 import { blocosDaResposta, partesDoTexto, type Bloco } from '@/lib/respostaIA'
 import {
@@ -36,7 +37,24 @@ type Auditoria = LinhaAuditoria
 
 const fmtNum = (v: unknown) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 })
 
-function descreverAcao(a: Acao): string {
+/** Nome de loja dos campos que aparecem no histórico de edição manual. */
+const NOME_CAMPO: Record<string, string> = {
+  preco: 'custo', valor: 'valor', custo: 'custo', nome: 'nome', tipo: 'tipo', largura: 'largura',
+  preco_cadarco: 'com cadarço', preco_fita: 'com fita', bando_ml: 'bandô', aba_pc: 'aba',
+  preco_metro: 'valor por metro', par: 'par', cd1: 'cadarço 1', cd2: 'cadarço 2', qtd_cd: 'cadarços',
+  tipo_custo: 'como entra na conta', ml_min: 'de', ml_max: 'até', qtd_presilhas: 'presilhas',
+}
+const NOME_TABELA: Record<string, string> = {
+  tecidos: 'Tecidos', artigos: 'PV e PH 25mm', ph50: 'PH 50mm', ferragem_componentes: 'Ferragens',
+  romana_matriz: 'Romana', bandos: 'Bandô', bandos_params: 'Bandô', barra_faixas: 'Barra niveladora',
+  colocacao: 'Instalação', motor_estrutura: 'Motorizado', motor_componentes: 'Motorizado',
+  cortina_tecidos: 'Cortinas', cortina_valores: 'Cortinas', parametros: 'Margens e taxas', promocoes: 'Promoções',
+}
+const nomeTabela = (t: unknown) => { const k = String(t ?? '').replace('precos_', ''); return NOME_TABELA[k] ?? k }
+const fmtCampo = (v: unknown) => v == null || v === '' ? 'vazio' : typeof v === 'number' ? fmtNum(v) : String(v)
+
+/** `descricoes`: chave → descrição do parâmetro (o banco já tem; a proposta só traz a chave). */
+function descreverAcao(a: Acao, descricoes?: Map<string, string>): string {
   switch (a.tipo) {
     case 'criar_promocao':
       return `Promoção: ${a.tecido} com −${a.desconto_pct}% de ${a.inicio} até ${a.fim}`
@@ -45,7 +63,7 @@ function descreverAcao(a: Acao): string {
     case 'atualizar_preco_tecido':
       return `Preço do tecido ${a.nome}${a.largura != null ? ` (largura ${a.largura}m)` : ' (todas as larguras)'} → R$ ${Number(a.preco).toFixed(2)}`
     case 'atualizar_parametro':
-      return `Parâmetro ${a.chave}${a.atual != null ? `: ${fmtNum(a.atual)}` : ''} → ${fmtNum(a.valor)}`
+      return `${descricoes?.get(String(a.chave)) ?? `Parâmetro ${a.chave}`}${a.atual != null ? `: ${fmtNum(a.atual)}` : ''} → ${fmtNum(a.valor)}`
     case 'atualizar_preco_artigo':
       return `Artigo ${a.nome} (${a.categoria}) → R$ ${Number(a.preco).toFixed(2)}`
     case 'atualizar_componente_ferragem': {
@@ -79,12 +97,20 @@ function descreverAcao(a: Acao): string {
       return `Pedido desfeito (${n} alteraç${n === 1 ? 'ão' : 'ões'} revertida${n === 1 ? '' : 's'}${a.completo === false ? ', parcial' : ''})`
     }
     case 'editar_grade': {
-      const depois = (a.depois ?? {}) as Record<string, unknown>
-      const campos = Object.entries(depois).map(([k, v]) => `${k} → ${v}`).join(', ')
-      return `Edição manual (${String(a.tabela ?? '').replace('precos_', '')}): ${campos}`
+      const antes = a.antes as Record<string, unknown> | undefined
+      const mudou = camposAlterados(antes, a.depois as Record<string, unknown> | undefined)
+      const match = (a.match ?? {}) as Record<string, unknown>
+      const quem = antes?.nome ?? antes?.item ?? antes?.descricao
+        ?? (match.chave != null ? (String(a.tabela) === 'precos_cortina_valores' ? nomeValorCortina(String(match.chave)) : descricoes?.get(String(match.chave)) ?? match.chave) : null)
+      const campos = mudou.length === 0 ? 'sem mudança'
+        : mudou.map(m => `${NOME_CAMPO[m.campo] ?? m.campo} ${fmtCampo(m.antes)} → ${fmtCampo(m.depois)}`).join(', ')
+      return `Edição manual (${nomeTabela(a.tabela)})${quem != null ? ` — ${quem}` : ''}: ${campos}`
     }
-    case 'excluir_grade':
-      return `Exclusão manual (${String(a.tabela ?? '').replace('precos_', '')})`
+    case 'excluir_grade': {
+      const antes = a.antes as Record<string, unknown> | undefined
+      const quem = antes?.nome ?? antes?.item
+      return `Exclusão manual (${nomeTabela(a.tabela)})${quem != null ? ` — ${quem}` : ''}`
+    }
     default:
       return JSON.stringify(a)
   }
@@ -132,8 +158,16 @@ const MAX_GUARDADAS = 15
 
 const SAUDACAO: Mensagem = {
   papel: 'ia',
-  texto: 'Oi! Posso mudar preços e margens — "coloca o SCREEN 3% BEGE com 10% de desconto até o fim do mês", "sobe o markup de venda para 2,9 e o de PV para 1,85" — por texto ou pelo microfone. Também respondo: "quais são todas as margens que estamos usando?", "quanto o Fernando pagou?", "qual foi o valor anterior do tubo 32?". Nas mudanças eu preparo e você só confirma.',
+  texto: 'Oi! Escreva ou fale o que quer mudar ou saber dos preços.\nEu preparo a mudança e só gravo quando você apertar Aplicar.',
 }
+
+/** Exemplos clicáveis: preenchem a caixa, a pessoa completa e envia. */
+const EXEMPLOS: { rotulo: string; texto: string }[] = [
+  { rotulo: 'Subir o preço de um tecido', texto: 'Sobe o preço do tecido ' },
+  { rotulo: 'Colocar um tecido em promoção', texto: 'Coloca em promoção até o fim do mês, com 10% de desconto, o tecido ' },
+  { rotulo: 'Quais margens estamos usando?', texto: 'Quais margens estamos usando?' },
+  { rotulo: 'O que mudou este mês?', texto: 'O que mudou nos preços este mês?' },
+]
 
 /** Conversa guardada no aparelho: ao voltar na aba o admin continua de onde parou. */
 function carregarConversa(): Mensagem[] {
@@ -214,6 +248,13 @@ export default function PrecosIA({ toast }: Props) {
   /** lotes desfeitos cuja marca não gravou no histórico (vale só até recarregar a página) */
   const [desfeitosLocal, setDesfeitosLocal] = useState<string[]>([])
   const fimRef = useRef<HTMLDivElement>(null)
+  const caixaRef = useRef<HTMLInputElement>(null)
+  const { data: parametros } = usePrecosParametros()
+  const descricoes = new Map((parametros ?? []).filter(p => p.descricao).map(p => [p.chave, String(p.descricao)]))
+  const usarExemplo = (t: string) => {
+    setTexto(t)
+    requestAnimationFrame(() => { const c = caixaRef.current; if (c) { c.focus(); c.setSelectionRange(t.length, t.length) } })
+  }
   const queryClient = useQueryClient()
   const { updateRow, insertRow, deleteRow } = usePrecosMutations()
 
@@ -326,7 +367,7 @@ export default function PrecosIA({ toast }: Props) {
       const conflitos: string[] = []
       let feitas = 0
       for (const linha of pendentes) {
-        const nome = descreverAcao({ tipo: linha.acao, ...linha.detalhe })
+        const nome = descreverAcao({ tipo: linha.acao, ...linha.detalhe }, descricoes)
         try {
           const r = await reverter(linha)
           revertidas.push(linha.id)
@@ -519,7 +560,7 @@ export default function PrecosIA({ toast }: Props) {
                         <div key={j} className="rounded-lg border-2 border-amber-500/60 bg-amber-500/5 px-2.5 py-2">
                           <p className="flex items-start gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
                             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>{descreverAcao(a)}</span>
+                            <span>{descreverAcao(a, descricoes)}</span>
                           </p>
                           <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">{a.motivo}</p>
                           {m.aplicado === undefined && (
@@ -536,7 +577,7 @@ export default function PrecosIA({ toast }: Props) {
                           )}
                         </div>
                       ) : (
-                        <p key={j} className="text-xs font-medium">• {descreverAcao(a)}</p>
+                        <p key={j} className="text-xs font-medium">• {descreverAcao(a, descricoes)}</p>
                       ))}
                       {m.aplicado === undefined ? (
                         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -579,6 +620,16 @@ export default function PrecosIA({ toast }: Props) {
               <div className="rounded-2xl bg-muted px-3.5 py-2.5">
                 <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
               </div>
+            </div>
+          )}
+          {mensagens.length === 1 && !pensando && (
+            <div className="flex flex-wrap gap-1.5 pl-1">
+              {EXEMPLOS.map(ex => (
+                <button key={ex.rotulo} type="button" onClick={() => usarExemplo(ex.texto)}
+                  className="rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground transition-colors hover:border-primary/50 hover:text-primary active:scale-95">
+                  {ex.rotulo}
+                </button>
+              ))}
             </div>
           )}
           <div ref={fimRef} />
@@ -626,10 +677,11 @@ export default function PrecosIA({ toast }: Props) {
         ) : (
           <div className="flex gap-2 border-t px-4 py-3">
             <input
+              ref={caixaRef}
               value={texto}
               onChange={e => setTexto(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void enviar() } }}
-              placeholder='Ex.: "quais são todas as margens?" ou "sobe o markup de venda para 2,9"'
+              placeholder='Ex.: "sobe o tecido BK NÁPOLES para 48"'
               aria-label="Mensagem para o assistente de preços"
               className={cn(campo, 'flex-1')}
             />
@@ -643,6 +695,9 @@ export default function PrecosIA({ toast }: Props) {
             </Button>
           </div>
         )}
+        <p className="border-t bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground">
+          Ainda não faço: cortinas, cadastrar tecido novo, marcar modelo do tecido. Isso é direto na aba.
+        </p>
       </div>
 
       {/* Histórico */}
@@ -651,7 +706,7 @@ export default function PrecosIA({ toast }: Props) {
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-muted">
             <History className="h-3.5 w-3.5 text-muted-foreground" />
           </div>
-          <h2 className="font-display text-sm font-semibold tracking-wide">Últimas alterações</h2>
+          <h2 className="font-display text-sm font-semibold tracking-wide">Últimas alterações <span className="font-normal text-muted-foreground">(manuais e pela IA)</span></h2>
           <span className="ml-auto text-[10px] text-muted-foreground">o valor anterior fica guardado</span>
         </div>
         {lote && lote.linhas.length > 1 && (
@@ -668,12 +723,12 @@ export default function PrecosIA({ toast }: Props) {
         )}
         <div className="divide-y">
           {(auditoria ?? []).length === 0 && (
-            <p className="px-5 py-8 text-center text-sm text-muted-foreground">Nenhuma alteração pela IA ainda.</p>
+            <p className="px-5 py-8 text-center text-sm text-muted-foreground">Nenhuma alteração ainda.</p>
           )}
           {(auditoria ?? []).slice(0, 10).map(a => (
             <div key={a.id} className="flex items-start gap-2 px-5 py-3">
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-foreground">{descreverAcao({ tipo: a.acao, ...a.detalhe })}</p>
+                <p className="text-xs font-medium text-foreground">{descreverAcao({ tipo: a.acao, ...a.detalhe }, descricoes)}</p>
                 {valorAnterior(a.detalhe) && (
                   <p className="mt-0.5 text-[10px] font-semibold text-muted-foreground">
                     antes: {valorAnterior(a.detalhe)}
