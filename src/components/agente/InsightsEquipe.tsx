@@ -11,7 +11,6 @@ import { variacaoPct } from '@/lib/periodos'
 import { exportXlsx } from '@/lib/exportUtils'
 import { segmentado } from '@/components/shared/estilos'
 import { cn } from '@/lib/utils'
-import { InfoTooltip } from '@/components/ui/InfoTooltip'
 
 /**
  * Insights do atendimento da EQUIPE (Lucca, 02/10/2026) — o trecho da conversa depois que
@@ -179,16 +178,13 @@ Não cite nome de atendente.`
 
   return (
     <div>
-      {/* de onde vem o número: curto na tela, o detalhe no ⓘ (cliente, 12/2026: frase longa demais) */}
-      <p className="mb-4 text-xs tabular-nums text-muted-foreground">
-        <InfoTooltip
-          label={`${r.lidas.length} de ${r.conversas.length} conversas com a equipe lidas`}
-          tip={[
-            `${r.venda} de venda e ${r.posVenda} de pós-venda`,
-            r.naoCliente > 0 ? `${r.naoCliente} fora por ser fornecedor ou parceiro` : null,
-            r.pendentes > 0 ? `${r.pendentes} esperando leitura (roda sozinha a cada 20 minutos)` : null,
-          ].filter(Boolean).join(' · ')}
-        />
+      {/* de onde vem o número: sem isto, "12 conversas" não se sabe sobre o quê */}
+      <p className="mb-4 text-xs text-muted-foreground">
+        <span className="font-semibold tabular-nums text-foreground">{r.conversas.length}</span> conversas com a equipe no período
+        {' · '}{r.venda} venda · {r.posVenda} pós-venda
+        {' · '}<span className="font-semibold tabular-nums text-foreground">{r.lidas.length}</span> lidas pela IA
+        {r.naoCliente > 0 && <> · {r.naoCliente} fora por ser fornecedor ou parceiro</>}
+        {r.pendentes > 0 && <> · {r.pendentes} esperando leitura (roda sozinha a cada 20 minutos)</>}
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -267,7 +263,7 @@ Não cite nome de atendente.`
             </p>
           ) : (
             <RankingEtiquetas key={aba} linhas={linhas} conversasDe={conversasDe}
-              fraseDe={l => l.equipe_motivo} rotuloDelta={rotuloDelta} limite={5} />
+              fraseDe={l => l.equipe_motivo} rotuloDelta={rotuloDelta} />
           )}
 
           {/* bloco corrido, como a leitura da IA: sem cartão dentro de cartão */}

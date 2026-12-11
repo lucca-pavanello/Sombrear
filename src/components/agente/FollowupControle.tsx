@@ -33,11 +33,7 @@ export function Chave({ ligado, onChange, ocupado }: { ligado: boolean; onChange
   )
 }
 
-export default function FollowupControle({ toast, embutido }: {
-  toast: (t: 'success' | 'error', m: string) => void
-  /** dentro dos "Ajustes" do card da IA: sem moldura própria, ícone neutro */
-  embutido?: boolean
-}) {
+export default function FollowupControle({ toast }: { toast: (t: 'success' | 'error', m: string) => void }) {
   const qc = useQueryClient()
   const [ocupado, setOcupado] = useState(false)
 
@@ -76,9 +72,9 @@ export default function FollowupControle({ toast, embutido }: {
   const teto = config.followup_teto_dia ?? '3'
 
   return (
-    <div className={embutido ? 'overflow-hidden rounded-lg border border-border/60 bg-card' : 'rounded-xl border border-border bg-card shadow-sm overflow-hidden'}>
+    <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
       <div className="flex items-center gap-2 border-b border-border/60 bg-muted/20 px-4 py-2.5">
-        <MessageCircleReply className={cn('h-3.5 w-3.5', embutido ? 'text-muted-foreground' : 'text-primary')} />
+        <MessageCircleReply className="h-3.5 w-3.5 text-primary" />
         <p className="text-[11px] font-bold uppercase tracking-wider text-foreground/50">
           Follow-up automático de leads
         </p>

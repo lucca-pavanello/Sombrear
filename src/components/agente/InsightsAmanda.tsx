@@ -10,14 +10,10 @@ import { cn } from '@/lib/utils'
 import { leituraPendente } from '@/lib/insights/equipe'
 import { RankingEtiquetas, dataAtividade } from '@/components/agente/RankingEtiquetas'
 import InsightsEquipe from '@/components/agente/InsightsEquipe'
-import ClassificadorConversas from '@/components/agente/ClassificadorConversas'
-import { InfoTooltip } from '@/components/ui/InfoTooltip'
 
 interface Props {
   /** TODOS os leads, não `filtrados` — ver "base própria" abaixo. */
   leads: CrmLead[]
-  /** base da aba "Situação" (veredito por conversa): os do recorte + as históricas */
-  leadsLeitura: CrmLead[]
   periodo: string
   customFrom?: string
   customTo?: string
@@ -31,11 +27,6 @@ interface Props {
 }
 
 /**
- * "O que a IA leu nas conversas" (cliente, 12/2026: juntou a "Leitura das conversas pela IA"
- * e os "Insights do atendimento" num card só, com abas Situação | Objeções | Por produto).
- * Situação = o veredito por conversa (ClassificadorConversas). Objeções e Por produto =
- * os insights abaixo; a troca IA/equipe fica só em Objeções, que é onde existe dos dois lados.
- *
  * Insights da Amanda — o que trava os clientes, contado em vez de descrito.
  *
  * Antes (até 09/2026) este card mandava 40 conversas pro Gemini e mostrava a prosa que
@@ -60,7 +51,7 @@ const MIN_ANALISADAS = 3
 /** venda de verdade — fora pós-venda, não-cliente e conversa curta demais pra julgar */
 const COMERCIAIS = new Set(['venda', 'negociacao', 'perdida'])
 
-type Aba = 'situacao' | 'objecoes' | 'produtos'
+type Aba = 'objecoes' | 'produtos'
 type Lado = 'ia' | 'equipe'
 
 /**
@@ -78,13 +69,13 @@ type Analise = {
 }
 
 export default function InsightsAmanda({
-  leads, leadsLeitura, periodo, customFrom, customTo, origemFiltro, idOrigem, compraram, toast,
+  leads, periodo, customFrom, customTo, origemFiltro, idOrigem, compraram, toast,
 }: Props) {
   const [lado, setLado] = useState<Lado>('ia')
   const [analise, setAnalise] = useState<Analise | null>(null)
   const [copiada, setCopiada] = useState<number | null>(null)
   const [gerando, setGerando] = useState(false)
-  const [aba, setAba] = useState<Aba>('situacao')
+  const [aba, setAba] = useState<Aba>('objecoes')
 
   const faixaAtual = useMemo(
     () => intervaloAtual(periodo, customFrom, customTo),
@@ -256,65 +247,37 @@ A Sombrear FAZ limpeza e manutenção em alguns modelos — nunca proponha regra
 
   return (
     <div className="rounded-xl border bg-card p-5 shadow-sm">
-      <div className="mb-4 flex items-center gap-2">
-        <Brain className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-        <h2 className="font-display text-sm font-semibold tracking-wide">O que a IA leu nas conversas</h2>
+      <div className="mb-1 flex flex-wrap items-center gap-2">
+        <Brain className="h-4 w-4 text-primary" aria-hidden="true" />
+        <h2 className="font-display text-sm font-semibold tracking-wide">Insights do atendimento</h2>
+        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">beta</span>
+        <span className="text-xs text-muted-foreground">contado conversa a conversa, com a IA e a equipe separadas</span>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className={segmentado.trilho}>
-          {([['situacao', 'Situação'], ['objecoes', 'Objeções'], ['produtos', 'Por produto']] as const).map(([id, rotulo]) => (
-            <button key={id} onClick={() => setAba(id)} aria-pressed={aba === id}
-              className={cn(segmentado.item, aba === id ? segmentado.ativo : segmentado.inativo)}>
-              {rotulo}
-            </button>
-          ))}
-        </div>
-        {/* A conversa é partida na passagem para a equipe (02/10): cada lado vê só o seu trecho.
-            Só em Objeções: "Por produto" existe só do lado da IA. */}
-        {aba === 'objecoes' && (
-          <div className={cn(segmentado.trilho, 'sm:ml-auto')}>
-            {([['ia', 'Atendimento da IA'], ['equipe', 'Atendimento da equipe']] as const).map(([id, rotulo]) => (
-              <button key={id} onClick={() => setLado(id)} aria-pressed={lado === id}
-                className={cn(segmentado.item, lado === id ? segmentado.ativo : segmentado.inativo)}>
-                {rotulo}
-              </button>
-            ))}
-          </div>
-        )}
+      {/* A conversa é partida na passagem para a equipe (02/10): cada lado vê só o seu trecho. */}
+      <div className={cn(segmentado.trilho, 'mb-3 mt-3 w-fit')}>
+        {([['ia', 'Atendimento da IA'], ['equipe', 'Atendimento da equipe']] as const).map(([id, rotulo]) => (
+          <button key={id} onClick={() => setLado(id)} aria-pressed={lado === id}
+            className={cn(segmentado.item, lado === id ? segmentado.ativo : segmentado.inativo)}>
+            {rotulo}
+          </button>
+        ))}
       </div>
 
-      {aba === 'situacao' ? (
-        <ClassificadorConversas leads={leadsLeitura} toast={toast} />
-      ) : aba === 'objecoes' && lado === 'equipe' ? (
+      {lado === 'equipe' ? (
         <InsightsEquipe leads={base.doRecorte} anteriores={base.doPeriodoAnterior}
           compraram={compraram} rotuloDelta={rotuloDelta} toast={toast} />
       ) : (
       <>
-      {/* Cobertura: de onde vem o número. Curta na tela, o detalhe no ⓘ (cliente, 12/2026). */}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <p className="text-xs tabular-nums text-muted-foreground">
-          <InfoTooltip
-            label={`${base.analisadas.length} de ${base.conversas.length} conversas lidas`}
-            tip={[
-              `${base.analisadas.length} com o trecho da Amanda lido (${cobertura}%)`,
-              base.semIa > 0 ? `${base.semIa} sem a Amanda (a equipe atendeu direto)` : null,
-              base.naoCliente.length > 0 ? `${base.naoCliente.length} fora por não ser cliente` : null,
-              base.pendentes > 0 ? `${base.pendentes} esperando leitura (roda sozinha a cada 20 minutos)` : null,
-            ].filter(Boolean).join(' · ')}
-          />
-        </p>
-        {base.analisadas.length >= MIN_ANALISADAS && (
-          <button
-            onClick={gerar}
-            disabled={gerando}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-60"
-          >
-            <RefreshCw className={cn('h-3 w-3', gerando && 'animate-spin')} aria-hidden="true" />
-            {analise ? 'Refazer leitura' : 'Ler o período'}
-          </button>
-        )}
-      </div>
+      {/* Cobertura: de onde vem o número. Sem isto, "12 conversas" não se sabe sobre o quê. */}
+      <p className="mb-4 text-xs text-muted-foreground">
+        <span className="font-semibold text-foreground tabular-nums">{base.conversas.length}</span> conversas no período
+        {' · '}
+        <span className="font-semibold text-foreground tabular-nums">{base.analisadas.length}</span> com o trecho da Amanda lido ({cobertura}%)
+        {base.semIa > 0 && <> · {base.semIa} sem a Amanda (a equipe atendeu direto)</>}
+        {base.naoCliente.length > 0 && <> · {base.naoCliente.length} fora por não ser cliente</>}
+        {base.pendentes > 0 && <> · {base.pendentes} esperando leitura (roda sozinha a cada 20 minutos)</>}
+      </p>
 
       {base.analisadas.length < MIN_ANALISADAS ? (
         <div className="flex items-center gap-3 rounded-lg bg-muted/40 px-4 py-3.5">
@@ -327,6 +290,28 @@ A Sombrear FAZ limpeza e manutenção em alguns modelos — nunca proponha regra
         </div>
       ) : (
         <>
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <div className={segmentado.trilho}>
+              {([['objecoes', 'Objeções'], ['produtos', 'Por produto']] as const).map(([id, rotulo]) => (
+                <button
+                  key={id}
+                  onClick={() => setAba(id)}
+                  className={cn(segmentado.item, aba === id ? segmentado.ativo : segmentado.inativo)}
+                >
+                  {rotulo}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={gerar}
+              disabled={gerando}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-60"
+            >
+              <RefreshCw className={cn('h-3 w-3', gerando && 'animate-spin')} aria-hidden="true" />
+              {analise ? 'Refazer leitura' : 'Ler o período'}
+            </button>
+          </div>
+
           {aba === 'objecoes' && (
             ranking.length === 0 ? (
               <p className="rounded-lg bg-muted/30 px-4 py-3.5 text-sm text-muted-foreground">
@@ -341,7 +326,6 @@ A Sombrear FAZ limpeza e manutenção em alguns modelos — nunca proponha regra
                 conversasDe={conversasDa}
                 fraseDe={l => l.ia_motivo}
                 rotuloDelta={rotuloDelta}
-                limite={5}
               />
             )
           )}
