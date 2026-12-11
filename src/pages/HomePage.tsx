@@ -280,6 +280,24 @@ export default function HomePage() {
         <div className="aurora-b absolute -bottom-48 -left-44 h-[640px] w-[640px] rounded-full bg-amber-400/[0.06] dark:bg-amber-400/[0.09] blur-3xl" />
       </div>
 
+      {/* Perfil: a foto/nome leva à conta (Usuários); não há card para isso */}
+      {profile && (
+        <button type="button" onClick={() => navigate('/usuarios/minha-conta')}
+          title="Minha conta" aria-label="Minha conta"
+          className="home-enter absolute top-4 right-4 md:top-6 md:right-6 inline-flex items-center gap-2 rounded-full border border-border bg-card/80 py-1 pl-1 pr-3 shadow-sm backdrop-blur transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          style={{ '--enter-delay': '60ms' } as React.CSSProperties}>
+          <span className="relative">
+            <AvatarInitials name={profile.full_name || profile.email} size="sm" />
+            {isAdmin && (
+              <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary ring-1 ring-background">
+                <ShieldCheck className="h-2 w-2 text-white" />
+              </span>
+            )}
+          </span>
+          <span className="text-sm font-medium text-foreground">{nome || 'Minha conta'}</span>
+        </button>
+      )}
+
       {/* Logo + saudação */}
       <div className="text-center mb-8 md:mb-12">
         <div className="home-logo inline-flex h-16 w-16 md:h-24 md:w-24 rounded-2xl md:rounded-3xl bg-brand-gradient items-center justify-center mb-4 md:mb-6 shadow-brand">
@@ -357,36 +375,36 @@ export default function HomePage() {
               viajando={viajante === 'orcamento'}
               onClick={() => irArea('orcamento', '/orcamentos/calcular-orcamento')} />
           )}
+          {canConversas && (
+            <AreaCard titulo="Conversas" icon={MessagesSquare} animIcone="icon-peek" delay={330}
+              descricao="Atender o WhatsApp da loja: responder clientes, pausar a IA e encerrar conversas."
+              viajando={viajante === 'conversas'}
+              onClick={() => irArea('conversas', '/conversas')} />
+          )}
+          {canFechamento && (
+            <AreaCard titulo="Semanário" icon={Wallet} animIcone="icon-coin" delay={400}
+              descricao="Vendas efetivadas, quanto vai para a parceira e o que sobra para a loja."
+              viajando={viajante === 'fechamento'}
+              onClick={() => irArea('fechamento', '/fechamento')} />
+          )}
+          {canPrecos && (
+            <AreaCard titulo="Tabela de Preços" icon={CircleDollarSign} animIcone="icon-coin" delay={435}
+              descricao="Preços, promoções, simulador e o assistente — a fonte central dos orçamentos."
+              viajando={viajante === 'precos'}
+              onClick={() => irArea('precos', '/precos')} />
+          )}
           {canEstoque && (
-            <AreaCard titulo="Estoque" icon={Package} animIcone="icon-sway" delay={330}
+            <AreaCard titulo="Estoque" icon={Package} animIcone="icon-sway" delay={470}
               descricao="Gerenciar produtos, fornecedores, registrar entradas, vendas e analisar performance."
               viajando={viajante === 'estoque'}
               onClick={() => irArea('estoque', '/estoque')} />
           )}
           {canAgenteIA && (
-            <AreaCard titulo="Agente IA" icon={Bot} animIcone="icon-peek" delay={400}
+            <AreaCard titulo="Agente IA" icon={Bot} animIcone="icon-peek" delay={505}
               descricao="Acompanhar os leads do WhatsApp, conversas e orçamentos gerados pela IA."
               badge={pulso.aguardando > 0 ? { label: `${pulso.aguardando} aguardando`, tone: 'amber' } : undefined}
               viajando={viajante === 'agente-ia'}
               onClick={() => irArea('agente-ia', '/agente-ia')} />
-          )}
-          {canConversas && (
-            <AreaCard titulo="Conversas" icon={MessagesSquare} animIcone="icon-peek" delay={435}
-              descricao="Atender o WhatsApp da loja: responder clientes, pausar a IA e encerrar conversas."
-              viajando={viajante === 'conversas'}
-              onClick={() => irArea('conversas', '/conversas')} />
-          )}
-          {canPrecos && (
-            <AreaCard titulo="Tabela de Preços" icon={CircleDollarSign} animIcone="icon-coin" delay={470}
-              descricao="Preços, promoções, simulador e o assistente — a fonte central dos orçamentos."
-              viajando={viajante === 'precos'}
-              onClick={() => irArea('precos', '/precos')} />
-          )}
-          {canFechamento && (
-            <AreaCard titulo="Semanário" icon={Wallet} animIcone="icon-coin" delay={505}
-              descricao="Vendas efetivadas, quanto vai para a parceira e o que sobra para a loja."
-              viajando={viajante === 'fechamento'}
-              onClick={() => irArea('fechamento', '/fechamento')} />
           )}
           {(canOrcamento || canFechamento) && (
             <AreaCard titulo="Relatórios" icon={BarChart2} animIcone="icon-press" delay={522}
@@ -394,12 +412,7 @@ export default function HomePage() {
               viajando={viajante === 'relatorios'}
               onClick={() => irArea('relatorios', '/relatorios')} />
           )}
-          {isAdmin && (
-            <AreaCard titulo="Admin" icon={ShieldCheck} animIcone="icon-guard" delay={540}
-              descricao="Gerenciar usuários, aprovar acessos e configurar permissões do sistema."
-              viajando={viajante === 'admin'}
-              onClick={() => irArea('admin', '/admin')} />
-          )}
+          {/* Usuários não tem card: entra-se pela foto/nome no topo */}
         </div>
       )}
 

@@ -3,7 +3,7 @@
  * portas da Amanda em código. As calculadoras correm sobre as fixtures de preço de 13/08 (as do motor.test.ts).
  */
 import { describe, expect, it } from 'vitest'
-import { decidirHandoff, chaveEstado } from '../../../../supabase/functions/_amanda/handoff'
+import { decidirHandoff } from '../../../../supabase/functions/_amanda/handoff'
 import { camposDaMensagem } from '../../../../supabase/functions/_amanda/turno'
 import { calcularOrcamento, rodarCalculadora, CALCULADORAS, tabelasDaRodada } from '../../../../supabase/functions/_amanda/orcamento'
 import { corpo, portasFalsas } from './apoio'

@@ -11,93 +11,9 @@
  * linear sobre dois meses de fechamento e apresentava o resultado como previsão, com
  * banda de confiança e tudo. Dois pontos não preveem nada.
  */
-import { useMemo, useState } from 'react'
-import { ChevronDown, Clock } from 'lucide-react'
+import { useMemo } from 'react'
 import type { Orcamento } from '@/lib/supabase'
-import { formatCurrency, cn } from '@/lib/utils'
 
-
-function DemandaPorModelo({ data }: { data: Orcamento[] }) {
-  // Volume de cotações = o que o balcão mais calcula. Não é conversão:
-  // cotação aqui é uso interno da calculadora, não proposta enviada.
-  const byModelo = useMemo(() => {
-    const rows = Object.entries(
-      data.reduce<Record<string, { total: number; vendas: number }>>((acc, o) => {
-        if (!acc[o.modelo]) acc[o.modelo] = { total: 0, vendas: 0 }
-        acc[o.modelo].total++
-        if (o.fechado === true) acc[o.modelo].vendas++
-        return acc
-      }, {})
-    )
-      .map(([modelo, s]) => ({ modelo, total: s.total, vendas: s.vendas }))
-      .sort((a, b) => b.total - a.total)
-    const max = Math.max(...rows.map(r => r.total), 1)
-    return rows.map(r => ({ ...r, pct: (r.total / max) * 100 }))
-  }, [data])
-
-  if (byModelo.length === 0) {
-    return <p className="text-sm text-muted-foreground text-center py-6">Sem dados suficientes</p>
-  }
-
-  return (
-    <div className="space-y-2.5">
-      {byModelo.map(({ modelo, total, vendas, pct }) => (
-        <div key={modelo} className="flex items-center gap-3">
-          <span className="w-28 shrink-0 text-xs font-medium truncate">{modelo}</span>
-          <div className="flex-1 relative h-5 rounded-full bg-muted overflow-hidden">
-            <div
-              className="h-full rounded-full bg-primary/70 transition-all duration-700"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-          <span className="w-10 shrink-0 text-right text-xs font-bold tabular-nums text-primary">
-            {total}
-          </span>
-          <span className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
-            {vendas > 0 ? `${vendas} venda${vendas !== 1 ? 's' : ''}` : '—'}
-          </span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function VendasPorResponsavel({ data }: { data: Orcamento[] }) {
-  // Só vendas registradas. A "taxa de conversão" antiga dividia vendas pelo
-  // total de cálculos que a pessoa fez na calculadora — punia quem mais usa.
-  const byResp = useMemo(() => {
-    const rows = Object.entries(
-      data.filter((o) => o.fechado === true)
-        .reduce<Record<string, { vendas: number; fat: number }>>((acc, o) => {
-          if (!acc[o.responsavel]) acc[o.responsavel] = { vendas: 0, fat: 0 }
-          acc[o.responsavel].vendas++
-          acc[o.responsavel].fat += (o.valor_venda ?? 0) + (o.instalacao ?? 0)
-          return acc
-        }, {})
-    )
-      .map(([resp, s]) => ({ resp, vendas: s.vendas, fat: s.fat }))
-      .sort((a, b) => b.fat - a.fat)
-    const max = Math.max(...rows.map(r => r.fat), 1)
-    return rows.map(r => ({ ...r, pct: (r.fat / max) * 100 }))
-  }, [data])
-
-  if (byResp.length === 0) return <p className="text-sm text-muted-foreground text-center py-6">Nenhuma venda registrada ainda</p>
-
-  return (
-    <div className="space-y-2.5">
-      {byResp.map(({ resp, vendas, fat, pct }) => (
-        <div key={resp} className="flex items-center gap-3">
-          <span className="w-28 shrink-0 text-xs font-medium truncate">{resp}</span>
-          <div className="flex-1 relative h-5 rounded-full bg-muted overflow-hidden">
-            <div className="h-full rounded-full bg-primary/70 transition-all duration-700" style={{ width: `${pct}%` }} />
-          </div>
-          <span className="w-14 shrink-0 text-right text-xs font-bold tabular-nums text-primary">{vendas} vd</span>
-          <span className="w-24 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{formatCurrency(fat)}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
 
 // ─── Activity Heatmap ───────────────────────────────────────────────────────
 
@@ -163,7 +79,7 @@ function PeakHourClock({ data }: { data: Orcamento[] }) {
   return (
     <div className="rounded-xl border border-border bg-card p-5 shadow-sm hover:shadow-elevated transition-all duration-200">
       <div className="flex items-baseline justify-between mb-0.5">
-        <h3 className="font-display text-sm font-medium tracking-wide">Peak Hour Sensor</h3>
+        <h3 className="font-display text-sm font-medium tracking-wide">Horário de pico</h3>
         <span className="text-xs text-muted-foreground">Hora com mais orçamentos criados</span>
       </div>
       <p className="mb-4 text-xs text-muted-foreground">Distribuição de orçamentos por hora do dia</p>
@@ -360,39 +276,16 @@ function ActivityHeatmap({ data }: { data: Orcamento[] }) {
  * A gaveta. Monta o conteúdo só quando abre — `ResponsiveContainer` e qualquer medida de
  * largura leem 0 dentro de um container com `display:none`, e o gráfico nasce achatado.
  */
-export default function BlocoOperacional({ data }: { data: Orcamento[] }) {
-  const [aberto, setAberto] = useState(false)
-
+/**
+ * 12/2026: o bloco recolhido acabou — "vendas por responsável" virou a seção Vendedores e
+ * "demanda por modelo" entrou na Rentabilidade. Aqui fica o "quando": hora de pico (segue
+ * o período da página) e o mapa de atividade dos últimos 12 meses.
+ */
+export default function BlocoOperacional({ doPeriodo, todos }: { doPeriodo: Orcamento[]; todos: Orcamento[] }) {
   return (
-    <section className="rounded-xl border border-border bg-card shadow-sm">
-      <button
-        type="button"
-        onClick={() => setAberto((v) => !v)}
-        aria-expanded={aberto}
-        className="flex w-full items-center gap-2.5 rounded-xl px-5 py-4 text-left transition-colors hover:bg-muted/30"
-      >
-        <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-        <span className="font-display text-sm font-semibold tracking-wide">A operação da loja</span>
-        <span className="hidden text-xs text-muted-foreground sm:inline">
-          modelos mais cotados, vendedores, horários e atividade
-        </span>
-        <ChevronDown
-          className={cn('ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200',
-            aberto && 'rotate-180')}
-          aria-hidden="true"
-        />
-      </button>
-
-      {aberto && (
-        <div className="space-y-4 border-t border-border/60 p-4 sm:p-5">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <VendasPorResponsavel data={data} />
-            <DemandaPorModelo data={data} />
-          </div>
-          <PeakHourClock data={data} />
-          <ActivityHeatmap data={data} />
-        </div>
-      )}
+    <section className="reveal space-y-4">
+      <PeakHourClock data={doPeriodo} />
+      <ActivityHeatmap data={todos} />
     </section>
   )
 }

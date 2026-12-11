@@ -1,8 +1,10 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import {
   Search, Plus, Pencil, ChevronUp, ChevronDown, ChevronsUpDown, Filter,
-  Download, Scissors, Check, Bookmark, RotateCcw, Ruler, X,
+  Download, Scissors, Check, Bookmark, RotateCcw, Ruler, X, Clock,
 } from 'lucide-react'
+import { AvisoAcionavel, botaoDoAviso } from '@/components/shared/CabecalhoAba'
+import { avisoSobrasSemBaixa, diaMes } from '@/lib/estoque/avisos'
 import { cn } from '@/lib/utils'
 import { tbl } from './shared/tableStyles'
 import { FilterPopover, isFilterActive, type RangeState } from './shared/FilterPopover'
@@ -44,7 +46,7 @@ const ROT_ACAO = 'hidden text-xs font-medium lg:inline'
 const FILTER_KEY = 'sombrear-estoque-sobras-filtros'
 const SORT_KEY = 'sombrear-estoque-sobras-sort'
 
-type SortKey = 'familia' | 'cor' | 'largura_m' | 'altura_m' | 'area_m2' | 'status'
+type SortKey = 'familia' | 'cor' | 'largura_m' | 'altura_m' | 'area_m2' | 'status' | 'created_at'
 
 function loadFiltros(): Record<string, unknown> {
   try { const s = localStorage.getItem(FILTER_KEY); return s ? JSON.parse(s) : {} } catch { return {} }
@@ -90,6 +92,9 @@ export default function SobrasTable({ toast }: Props) {
 
   const { data: sobras = [], isLoading } = useEstoqueSobras({ incluirVendidas })
   const statusMutation = useDefinirStatusSobra()
+  // o aviso precisa ver as vendidas/reservadas também, mesmo com "Mostrar vendidas" desligado
+  const { data: todasSobras = [] } = useEstoqueSobras({ incluirVendidas: true })
+  const avisoBaixa = useMemo(() => avisoSobrasSemBaixa(todasSobras, new Date()), [todasSobras])
 
   const opcoes = useMemo(() => {
     const uniq = (get: (s: EstoqueSobra) => string | null) =>
@@ -169,6 +174,11 @@ export default function SobrasTable({ toast }: Props) {
     return sort.dir === 'asc'
       ? <ChevronUp className="h-3 w-3 text-primary" />
       : <ChevronDown className="h-3 w-3 text-primary" />
+  }
+  function verMaisAntigas() {
+    setVaoL(''); setVaoA(''); setSearch(''); setFiltros({})
+    setSort({ key: 'created_at', dir: 'asc' })
+    setPage(1)
   }
   function setFiltro(col: string, val: unknown) { setFiltros(prev => ({ ...prev, [col]: val })) }
   function handleRemoveChip(colKey: string, value?: string) {
@@ -256,198 +266,215 @@ export default function SobrasTable({ toast }: Props) {
     </th>
   )
 
+  const temMedida = medida(vaoL) !== null || medida(vaoA) !== null
+  const campoMedida = 'w-28 rounded-lg border border-border bg-background px-3 py-2.5 text-base tabular-nums outline-none focus:border-primary focus:ring-2 focus:ring-primary/15'
+
   return (
-    <div className={tbl.container}>
-      <div className={tbl.toolbar}>
-        <div className={tbl.searchWrap}>
-          <Search className={tbl.searchIcon} />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Buscar por tecido, cor ou observação…"
-            aria-label="Buscar sobra"
-            className={tbl.searchInput}
-          />
+    <div className="space-y-4">
+      {/* A pergunta que a vendedora faz com o cliente na frente vem antes de tudo */}
+      <section aria-labelledby="sobras-serve" className="rounded-xl border-2 bg-card px-4 py-3 shadow-sm">
+        <h3 id="sobras-serve" className="flex items-center gap-2 font-display text-base font-semibold">
+          <Ruler className="h-4 w-4 text-primary" aria-hidden="true" /> Tem peça que serve?
+        </h3>
+        <div className="mt-2 flex flex-wrap items-end gap-3">
+          <label className="block">
+            <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Largura do vão (m)</span>
+            <input value={vaoL} onChange={e => setVaoL(e.target.value)} inputMode="decimal" placeholder="1,20" aria-label="Largura do vão em metros"
+              className={campoMedida} />
+          </label>
+          <span className="pb-2.5 text-muted-foreground" aria-hidden="true">×</span>
+          <label className="block">
+            <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Altura do vão (m)</span>
+            <input value={vaoA} onChange={e => setVaoA(e.target.value)} inputMode="decimal" placeholder="2,30" aria-label="Altura do vão em metros"
+              className={campoMedida} />
+          </label>
+          <p className="min-w-[200px] flex-1 pb-2.5 text-sm text-muted-foreground" aria-live="polite">
+            {temMedida
+              ? <><strong className="tabular-nums text-foreground">{sorted.length}</strong> peça{sorted.length !== 1 ? 's' : ''} <strong className="text-foreground">disponíve{sorted.length !== 1 ? 'is' : 'l'}</strong> iguais ou maiores que o vão.</>
+              : 'Digite a medida do vão do cliente para ver só as peças que servem.'}
+          </p>
+          {(vaoL || vaoA) && (
+            <button type="button" onClick={() => { setVaoL(''); setVaoA('') }}
+              className="mb-1.5 flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+              <X className="h-3 w-3" /> Limpar medida
+            </button>
+          )}
         </div>
+      </section>
 
-        <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={incluirVendidas}
-            onChange={e => setIncluirVendidas(e.target.checked)}
-            className="h-3.5 w-3.5 accent-current"
-          />
-          Mostrar vendidas
-        </label>
-
-        <button
-          onClick={() => exportCsv(`sobras-${new Date().toISOString().slice(0, 10)}.csv`, linhasExport())}
-          disabled={!sorted.length}
-          title="Baixar em CSV tudo que está filtrado"
-          className="shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-50"
-        >
-          <Download className="h-3.5 w-3.5" />
-        </button>
-
-        <button
-          onClick={() => { setEditando(null); setFormOpen(true) }}
-          className={cn(tbl.addBtn, 'shrink-0')}
-        >
-          <Plus className="h-4 w-4" /> Nova sobra
-        </button>
-      </div>
-
-      <div className="flex flex-wrap items-end gap-3 border-b border-border/60 px-4 py-3">
-        <div className="flex items-center gap-1.5 pb-2 text-xs font-semibold text-foreground">
-          <Ruler className="h-4 w-4 text-primary" aria-hidden="true" />
-          Medida do vão
-        </div>
-        <label className="block">
-          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Largura (m)</span>
-          <input value={vaoL} onChange={e => setVaoL(e.target.value)} inputMode="decimal" placeholder="1,20" aria-label="Largura do vão em metros"
-            className="w-24 rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" />
-        </label>
-        <span className="pb-2 text-muted-foreground" aria-hidden="true">×</span>
-        <label className="block">
-          <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Altura (m)</span>
-          <input value={vaoA} onChange={e => setVaoA(e.target.value)} inputMode="decimal" placeholder="2,30" aria-label="Altura do vão em metros"
-            className="w-24 rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" />
-        </label>
-        <p className="min-w-[200px] flex-1 pb-2 text-xs text-muted-foreground">
-          {medida(vaoL) !== null || medida(vaoA) !== null
-            ? <>Mostrando só peças <strong className="text-foreground">disponíveis</strong> iguais ou maiores que o vão: <strong className="tabular-nums text-foreground">{sorted.length}</strong> encontrada{sorted.length !== 1 ? 's' : ''}.</>
-            : 'Digite a medida do vão do cliente para ver só as peças que servem.'}
-        </p>
-        {(vaoL || vaoA) && (
-          <button type="button" onClick={() => { setVaoL(''); setVaoA('') }}
-            className="mb-2 flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-            <X className="h-3 w-3" /> Limpar medida
+      {avisoBaixa && (
+        <AvisoAcionavel icone={Clock}
+          titulo={`${avisoBaixa.disponiveis} peça${avisoBaixa.disponiveis !== 1 ? 's' : ''} disponíve${avisoBaixa.disponiveis !== 1 ? 'is' : 'l'} e nenhuma baixa desde ${diaMes(avisoBaixa.desde)}`}>
+          <p>Se alguma já saiu, marque como vendida.</p>
+          <button type="button" onClick={verMaisAntigas} className={`${botaoDoAviso} mt-2`}>
+            Ver as mais antigas primeiro
           </button>
-        )}
-      </div>
+        </AvisoAcionavel>
+      )}
 
-      <FiltrosAtivosChips
-        filtros={filtros}
-        filterTypes={FILTER_TYPES}
-        labels={CHIP_LABELS}
-        onRemove={handleRemoveChip}
-        onClearAll={() => setFiltros({})}
-      />
+      <div className={tbl.container}>
+        <div className={tbl.toolbar}>
+          <div className={tbl.searchWrap}>
+            <Search className={tbl.searchIcon} />
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Buscar por tecido, cor ou observação…"
+              aria-label="Buscar sobra"
+              className={tbl.searchInput}
+            />
+          </div>
 
-      <div className="max-h-[70vh] overflow-auto">
-        <table className="w-full text-sm" style={{ minWidth: '1040px' }}>
-          <thead>
-            <tr className={tbl.theadRow}>
-              {thFiltro('familia', 'Tecido', 'familia')}
-              {thFiltro('abertura', 'Abertura')}
-              {thFiltro('cor', 'Cor', 'cor')}
-              {thFiltro('largura_m', 'Largura', 'largura_m', 'range')}
-              {thFiltro('altura_m', 'Altura', 'altura_m', 'range')}
-              {thFiltro('area_m2', 'Área', 'area_m2', 'range')}
-              {thFiltro('status', 'Situação', 'status')}
-              <th className={tbl.th}>Observação</th>
-              <th className={cn(tbl.th, 'border-r-0')}>Ações</th>
-            </tr>
-          </thead>
+          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={incluirVendidas}
+              onChange={e => setIncluirVendidas(e.target.checked)}
+              className="h-3.5 w-3.5 accent-current"
+            />
+            Mostrar vendidas
+          </label>
 
-          <tbody>
-            {isLoading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <tr key={i} className={tbl.tbodyRow}>
-                  <td colSpan={9} className={tbl.td}>
-                    <div className="h-4 w-full animate-pulse rounded bg-muted/60" />
+          <button
+            onClick={() => exportCsv(`sobras-${new Date().toISOString().slice(0, 10)}.csv`, linhasExport())}
+            disabled={!sorted.length}
+            title="Baixar em CSV tudo que está filtrado"
+            className="shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            onClick={() => { setEditando(null); setFormOpen(true) }}
+            className={cn(tbl.addBtn, 'shrink-0')}
+          >
+            <Plus className="h-4 w-4" /> Nova sobra
+          </button>
+        </div>
+
+        <FiltrosAtivosChips
+          filtros={filtros}
+          filterTypes={FILTER_TYPES}
+          labels={CHIP_LABELS}
+          onRemove={handleRemoveChip}
+          onClearAll={() => setFiltros({})}
+        />
+
+        <div className="max-h-[70vh] overflow-auto">
+          <table className="w-full text-sm" style={{ minWidth: '1040px' }}>
+            <thead>
+              <tr className={tbl.theadRow}>
+                {thFiltro('familia', 'Tecido', 'familia')}
+                {thFiltro('abertura', 'Abertura')}
+                {thFiltro('cor', 'Cor', 'cor')}
+                {thFiltro('largura_m', 'Largura', 'largura_m', 'range')}
+                {thFiltro('altura_m', 'Altura', 'altura_m', 'range')}
+                {thFiltro('area_m2', 'Área', 'area_m2', 'range')}
+                {thFiltro('status', 'Situação', 'status')}
+                <th className={tbl.th}>Observação</th>
+                <th className={cn(tbl.th, 'border-r-0')}>Ações</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {isLoading ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <tr key={i} className={tbl.tbodyRow}>
+                    <td colSpan={9} className={tbl.td}>
+                      <div className="h-4 w-full animate-pulse rounded bg-muted/60" />
+                    </td>
+                  </tr>
+                ))
+              ) : paginated.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="px-4 py-12 text-center">
+                    <Scissors className="mx-auto mb-3 h-8 w-8 text-muted-foreground/40" aria-hidden="true" />
+                    <p className="text-sm font-medium">
+                      {sobras.length === 0 ? 'Nenhuma sobra cadastrada' : 'Nada com esse recorte'}
+                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {sobras.length === 0
+                        ? 'Cadastre as peças que sobraram pra equipe conseguir vendê-las.'
+                        : 'Ajuste os filtros ou limpe o recorte para ver as outras peças.'}
+                    </p>
                   </td>
                 </tr>
-              ))
-            ) : paginated.length === 0 ? (
-              <tr>
-                <td colSpan={9} className="px-4 py-12 text-center">
-                  <Scissors className="mx-auto mb-3 h-8 w-8 text-muted-foreground/40" aria-hidden="true" />
-                  <p className="text-sm font-medium">
-                    {sobras.length === 0 ? 'Nenhuma sobra cadastrada' : 'Nada com esse recorte'}
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {sobras.length === 0
-                      ? 'Cadastre as peças que sobraram pra equipe conseguir vendê-las.'
-                      : 'Ajuste os filtros ou limpe o recorte para ver as outras peças.'}
-                  </p>
+              ) : (
+                paginated.map(s => (
+                  <tr key={s.id} className={tbl.tbodyRow}>
+                    <td className={cn(tbl.td, 'font-medium')}>{s.familia}</td>
+                    <td className={tbl.td}>{s.abertura ?? '—'}</td>
+                    <td className={tbl.td}>{s.cor}</td>
+                    <td className={cn(tbl.td, 'tabular-nums')}>{fmt(s.largura_m)}</td>
+                    <td className={cn(tbl.td, 'tabular-nums')}>{fmt(s.altura_m)}</td>
+                    <td className={cn(tbl.td, 'tabular-nums font-medium')}>{fmt(s.area_m2)}</td>
+                    <td className={tbl.td}>
+                      <span className={cn('inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold', STATUS_SOBRA[s.status].cor)}>
+                        {STATUS_SOBRA[s.status].rotulo}
+                      </span>
+                    </td>
+                    <td className={cn(tbl.td, 'max-w-[220px] truncate text-left text-xs text-muted-foreground')} title={s.observacao ?? s.origem ?? ''}>
+                      {s.observacao ?? ''}
+                    </td>
+                    <td className={tbl.actionTd}>
+                      <div className="flex items-center justify-center gap-1">
+                        {s.status === 'disponivel' && (
+                          <>
+                            <button onClick={() => definirStatus(s, 'vendida')} title="Marcar como vendida"
+                              className={cn(tbl.actionBtn, 'gap-1 lg:!w-auto lg:px-2.5 hover:bg-emerald-500/10 hover:text-emerald-600')}>
+                              <Check className="h-4 w-4" /><span className={ROT_ACAO}>Vendida</span>
+                            </button>
+                            <button onClick={() => definirStatus(s, 'reservada')} title="Reservar"
+                              className={cn(tbl.actionBtn, 'gap-1 lg:!w-auto lg:px-2.5 hover:bg-amber-500/10 hover:text-amber-600')}>
+                              <Bookmark className="h-4 w-4" /><span className={ROT_ACAO}>Reservar</span>
+                            </button>
+                          </>
+                        )}
+                        {s.status !== 'disponivel' && (
+                          <button onClick={() => definirStatus(s, 'disponivel')} title="Voltar para disponível"
+                            className={cn(tbl.actionBtn, 'gap-1 lg:!w-auto lg:px-2.5 hover:bg-primary/10 hover:text-primary')}>
+                            <RotateCcw className="h-4 w-4" /><span className={ROT_ACAO}>Disponível</span>
+                          </button>
+                        )}
+                        <button onClick={() => { setEditando(s); setFormOpen(true) }} title="Editar"
+                          className={cn(tbl.actionBtn, 'gap-1 lg:!w-auto lg:px-2.5 hover:bg-primary/10 hover:text-primary')}>
+                          <Pencil className="h-4 w-4" /><span className={ROT_ACAO}>Editar</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+
+            <tfoot>
+              <tr className={tbl.tfootRow}>
+                <td colSpan={9} className={tbl.tfootCell}>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="normal-case">
+                      {sorted.length} peça{sorted.length !== 1 ? 's' : ''} · {fmt(areaTotal)} m² no total
+                      {sorted.length > PAGE_SIZE && (
+                        <> · mostrando {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, sorted.length)}</>
+                      )}
+                    </span>
+                    {totalPages > 1 && (
+                      <span className="flex items-center gap-2 normal-case">
+                        <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
+                          className="rounded-lg border p-1.5 transition-colors hover:bg-muted disabled:opacity-40">← Ant</button>
+                        <span className="tabular-nums text-muted-foreground">{page} / {totalPages}</span>
+                        <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
+                          className="rounded-lg border p-1.5 transition-colors hover:bg-muted disabled:opacity-40">Próx →</button>
+                      </span>
+                    )}
+                  </div>
                 </td>
               </tr>
-            ) : (
-              paginated.map(s => (
-                <tr key={s.id} className={tbl.tbodyRow}>
-                  <td className={cn(tbl.td, 'font-medium')}>{s.familia}</td>
-                  <td className={tbl.td}>{s.abertura ?? '—'}</td>
-                  <td className={tbl.td}>{s.cor}</td>
-                  <td className={cn(tbl.td, 'tabular-nums')}>{fmt(s.largura_m)}</td>
-                  <td className={cn(tbl.td, 'tabular-nums')}>{fmt(s.altura_m)}</td>
-                  <td className={cn(tbl.td, 'tabular-nums font-medium')}>{fmt(s.area_m2)}</td>
-                  <td className={tbl.td}>
-                    <span className={cn('inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold', STATUS_SOBRA[s.status].cor)}>
-                      {STATUS_SOBRA[s.status].rotulo}
-                    </span>
-                  </td>
-                  <td className={cn(tbl.td, 'max-w-[220px] truncate text-left text-xs text-muted-foreground')} title={s.observacao ?? s.origem ?? ''}>
-                    {s.observacao ?? ''}
-                  </td>
-                  <td className={tbl.actionTd}>
-                    <div className="flex items-center justify-center gap-1">
-                      {s.status === 'disponivel' && (
-                        <>
-                          <button onClick={() => definirStatus(s, 'vendida')} title="Marcar como vendida"
-                            className={cn(tbl.actionBtn, 'gap-1 lg:!w-auto lg:px-2.5 hover:bg-emerald-500/10 hover:text-emerald-600')}>
-                            <Check className="h-4 w-4" /><span className={ROT_ACAO}>Vendida</span>
-                          </button>
-                          <button onClick={() => definirStatus(s, 'reservada')} title="Reservar"
-                            className={cn(tbl.actionBtn, 'gap-1 lg:!w-auto lg:px-2.5 hover:bg-amber-500/10 hover:text-amber-600')}>
-                            <Bookmark className="h-4 w-4" /><span className={ROT_ACAO}>Reservar</span>
-                          </button>
-                        </>
-                      )}
-                      {s.status !== 'disponivel' && (
-                        <button onClick={() => definirStatus(s, 'disponivel')} title="Voltar para disponível"
-                          className={cn(tbl.actionBtn, 'gap-1 lg:!w-auto lg:px-2.5 hover:bg-primary/10 hover:text-primary')}>
-                          <RotateCcw className="h-4 w-4" /><span className={ROT_ACAO}>Disponível</span>
-                        </button>
-                      )}
-                      <button onClick={() => { setEditando(s); setFormOpen(true) }} title="Editar"
-                        className={cn(tbl.actionBtn, 'gap-1 lg:!w-auto lg:px-2.5 hover:bg-primary/10 hover:text-primary')}>
-                        <Pencil className="h-4 w-4" /><span className={ROT_ACAO}>Editar</span>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
+            </tfoot>
+          </table>
+        </div>
 
-          <tfoot>
-            <tr className={tbl.tfootRow}>
-              <td colSpan={9} className={tbl.tfootCell}>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="normal-case">
-                    {sorted.length} peça{sorted.length !== 1 ? 's' : ''} · {fmt(areaTotal)} m² no total
-                    {sorted.length > PAGE_SIZE && (
-                      <> · mostrando {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, sorted.length)}</>
-                    )}
-                  </span>
-                  {totalPages > 1 && (
-                    <span className="flex items-center gap-2 normal-case">
-                      <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
-                        className="rounded-lg border p-1.5 transition-colors hover:bg-muted disabled:opacity-40">← Ant</button>
-                      <span className="tabular-nums text-muted-foreground">{page} / {totalPages}</span>
-                      <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
-                        className="rounded-lg border p-1.5 transition-colors hover:bg-muted disabled:opacity-40">Próx →</button>
-                    </span>
-                  )}
-                </div>
-              </td>
-            </tr>
-          </tfoot>
-        </table>
+        <NovaSobraForm open={formOpen} onClose={() => setFormOpen(false)} toast={toast} editando={editando} />
       </div>
-
-      <NovaSobraForm open={formOpen} onClose={() => setFormOpen(false)} toast={toast} editando={editando} />
     </div>
   )
 }

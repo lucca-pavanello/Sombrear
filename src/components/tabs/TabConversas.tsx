@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Info, MessagesSquare } from 'lucide-react'
 import EmptyState from '@/components/shared/EmptyState'
-import { cartao } from '@/components/shared/estilos'
 import ListaConversas from '@/components/conversas/ListaConversas'
 import PainelChat from '@/components/conversas/PainelChat'
 import DetalheLead from '@/components/conversas/DetalheLead'
@@ -11,11 +10,12 @@ import type { Conversa } from '@/lib/conversas/lista'
 import { cn } from '@/lib/utils'
 
 /**
- * Conversas: a equipe atende o WhatsApp da loja sem abrir o Chatwoot. Três colunas num cartão só
- * (lista, conversa, detalhes do lead); no celular, uma por vez. O Chatwoot continua sendo o
- * centro: a tela lê o espelho e toda escrita passa pela edge function `conversas`.
+ * Conversas: a equipe atende o WhatsApp da loja sem abrir o Chatwoot. Tela cheia como o WhatsApp
+ * Web e o CRM da MIP: lista, conversa e detalhes do cliente em altura total; no celular, uma
+ * coisa por vez, com voltar. O Chatwoot continua sendo o centro: a tela lê o espelho e toda
+ * escrita passa pela edge function `conversas`. O Dashboard dá a altura (h-full).
  */
-export default function TabConversas() {
+export default function TabConversas({ voltarInicio }: { voltarInicio?: () => void }) {
   const { data: perfil } = useProfile()
   const lista = useConversas()
   const conversas = lista.data?.conversas ?? []
@@ -47,9 +47,9 @@ export default function TabConversas() {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="flex h-full min-h-0 flex-col bg-card">
       {provisoria && (
-        <p role="status" className="flex items-start gap-2 rounded-lg border border-amber-500/30 px-3 py-2 text-xs text-muted-foreground">
+        <p role="status" className="flex shrink-0 items-start gap-2 border-b border-amber-500/30 px-4 py-2 text-xs text-muted-foreground">
           <Info className="mt-px h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
           <span>
             <strong className="font-semibold text-foreground">Modo de leitura provisório.</strong> O banco ainda não recebeu a migration da aba (0039):
@@ -57,9 +57,8 @@ export default function TabConversas() {
           </span>
         </p>
       )}
-      {/* a altura fecha a tela: cabeçalho e barra de abas em cima, o cartão ocupa o resto */}
-      <div className={cn(cartao, 'flex h-[calc(100dvh-12.5rem)] min-h-[30rem] overflow-hidden')}>
-        <div className={cn('w-full min-w-0 shrink-0 border-border lg:w-[21rem] lg:border-r xl:w-[23rem]', selecionada && 'max-lg:hidden')}>
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className={cn('w-full min-w-0 shrink-0 border-border lg:w-[22rem] lg:border-r xl:w-[24rem]', selecionada && 'max-lg:hidden')}>
           <ListaConversas
             conversas={conversas}
             carregando={lista.isLoading}
@@ -68,6 +67,7 @@ export default function TabConversas() {
             selecionada={aberta}
             selecionar={selecionar}
             provisoria={provisoria}
+            voltarInicio={voltarInicio}
           />
         </div>
 
@@ -82,15 +82,15 @@ export default function TabConversas() {
               provisoria={provisoria}
             />
           ) : (
-            <div className="flex h-full items-center justify-center">
+            <div className="flex h-full items-center justify-center bg-muted/20">
               <EmptyState icon={MessagesSquare} title="Escolha uma conversa" description="As conversas do WhatsApp da loja aparecem ao lado, com a IA e a equipe na mesma linha do tempo." />
             </div>
           )}
         </div>
 
         {selecionada && detalhes && (
-          <div className="w-full min-w-0 shrink-0 border-border xl:w-[21rem] xl:border-l">
-            <DetalheLead conversa={selecionada} fechar={() => setDetalhes(false)} />
+          <div className="w-full min-w-0 shrink-0 border-border xl:w-[22rem] xl:border-l">
+            <DetalheLead conversa={selecionada} fechar={() => setDetalhes(false)} provisoria={provisoria} />
           </div>
         )}
       </div>

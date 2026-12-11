@@ -94,14 +94,31 @@ export type LinhaModelo = {
  * cotações da calculadora com a receita das vendas já produziu margem de -1851% nesta
  * tela. Cotação entra como coluna própria (demanda), nada mais.
  */
-export function rentabilidadePorModelo(orcamentos: Orcamento[], faixa: Intervalo | null): LinhaModelo[] {
+/** Família do tecido, sem a cor: "SCREEN 1% CINZA" → "Screen 1%", "BK NAPOLES BEGE" → "Blackout". */
+export function familiaTecido(tecido: string | null | undefined): string {
+  const t = (tecido ?? '').trim().toUpperCase()
+  if (!t) return 'Sem tecido'
+  const screen = t.match(/^SCREEN\s*(\d+)\s*%/)
+  if (screen) return `Screen ${screen[1]}%`
+  if (t.startsWith('SCREEN')) return 'Screen'
+  if (t.startsWith('BK ') || t.startsWith('BLACKOUT')) return 'Blackout'
+  if (t.startsWith('TRANSL')) return 'Translúcido'
+  if (t.startsWith('DOUBLE')) return 'Double'
+  const primeira = t.split(/\s+/)[0]
+  return primeira.charAt(0) + primeira.slice(1).toLowerCase()
+}
+
+function rentabilidadePor(
+  orcamentos: Orcamento[], faixa: Intervalo | null, chave: (o: Orcamento) => string,
+): LinhaModelo[] {
   const mapa = new Map<string, LinhaModelo>()
   for (const o of orcamentos) {
     if (!noPeriodo(dataVenda(o), faixa)) continue
-    if (!mapa.has(o.modelo)) {
-      mapa.set(o.modelo, { modelo: o.modelo, cotacoes: 0, vendas: 0, receita: 0, custo: 0, margem: null })
+    const k = chave(o)
+    if (!mapa.has(k)) {
+      mapa.set(k, { modelo: k, cotacoes: 0, vendas: 0, receita: 0, custo: 0, margem: null })
     }
-    const linha = mapa.get(o.modelo)!
+    const linha = mapa.get(k)!
     if (ehVenda(o)) {
       linha.vendas++
       linha.receita += receita(o)
@@ -116,4 +133,13 @@ export function rentabilidadePorModelo(orcamentos: Orcamento[], faixa: Intervalo
       margem: l.receita > 0 && l.custo > 0 ? ((l.receita - l.custo) / l.receita) * 100 : null,
     }))
     .sort((a, b) => b.receita - a.receita || b.cotacoes - a.cotacoes)
+}
+
+export function rentabilidadePorModelo(orcamentos: Orcamento[], faixa: Intervalo | null): LinhaModelo[] {
+  return rentabilidadePor(orcamentos, faixa, (o) => o.modelo)
+}
+
+/** O mesmo corte, por família de tecido — a loja vende quase só rolô, a variedade está no tecido. */
+export function rentabilidadePorTecido(orcamentos: Orcamento[], faixa: Intervalo | null): LinhaModelo[] {
+  return rentabilidadePor(orcamentos, faixa, (o) => familiaTecido(o.tecido))
 }

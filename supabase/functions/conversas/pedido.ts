@@ -60,6 +60,10 @@ export type Pedido =
   | { acao: 'etiquetas'; conversa_id: number; nome: string; por: boolean }
   /** tira a etiqueta de todas as conversas e do catálogo */
   | { acao: 'apagar_etiqueta'; nome: string }
+  /** quem atende a conversa no Chatwoot; null = ninguém */
+  | { acao: 'atribuir'; conversa_id: number; agente_id: number | null }
+  /** os agentes das caixas da loja e quem atende cada conversa aberta */
+  | { acao: 'agentes' }
 
 /**
  * As etiquetas que a Amanda põe e tira sozinha (code_crm do n8n, lista NOSSAS). A tela não deixa
@@ -93,6 +97,7 @@ export function lerPedido(corpo: unknown, temArquivo: boolean): Pedido | string 
     const nome = etiquetaDaEquipe(c.nome)
     return typeof nome === 'string' ? { acao: 'apagar_etiqueta', nome } : nome.erro
   }
+  if (c.acao === 'agentes' && !temArquivo) return { acao: 'agentes' }
   const conversa_id = idDe(c.conversa_id)
   if (!conversa_id) return 'Pedido inválido: falta a conversa.'
   if (temArquivo && c.acao !== 'enviar') return 'Pedido inválido: arquivo só no enviar.'
@@ -114,6 +119,14 @@ export function lerPedido(corpo: unknown, temArquivo: boolean): Pedido | string 
     if (typeof nome !== 'string') return nome.erro
     if (!sim(c.por) && !nao(c.por)) return 'Pedido inválido: pôr ou tirar a etiqueta?'
     return { acao: 'etiquetas', conversa_id, nome, por: sim(c.por) }
+  }
+  if (c.acao === 'atribuir') {
+    // null (ou '' no multipart) tira; senão o id do agente. Sem o campo = pedido incompleto
+    if (!('agente_id' in c)) return 'Pedido inválido: para quem atribuir?'
+    if (c.agente_id === null || c.agente_id === '') return { acao: 'atribuir', conversa_id, agente_id: null }
+    const agente_id = idDe(c.agente_id)
+    if (!agente_id) return 'Pedido inválido: atendente.'
+    return { acao: 'atribuir', conversa_id, agente_id }
   }
   if (c.acao === 'enviar_modelo') {
     const nome = typeof c.nome === 'string' ? c.nome.trim() : ''

@@ -1,6 +1,7 @@
 /**
- * A aba Agente IA e as suas visões: a Visão geral (leads, funil, insights) e as Ligações
- * (o que a Amanda de voz atendeu: resumo, gravação e conversa).
+ * A aba Agente IA e as suas visões: a Visão geral (leads, funil, insights), as Ligações
+ * (o que a Amanda de voz atendeu: resumo, gravação e conversa) e o Testar IA (conversar com
+ * a Amanda como cliente, sem mandar nada pra ninguém, e corrigir as respostas).
  *
  * Mora aqui, e não dentro de TabAgenteIA, porque aquele arquivo tem saídas antecipadas
  * para carregando e para erro: o seletor desapareceria justamente enquanto a Visão geral
@@ -15,12 +16,14 @@ import { cn } from '@/lib/utils'
 
 // só carrega quando alguém abre: a Visão geral é o que a maioria usa
 const Ligacoes = lazy(() => import('@/components/agente/Ligacoes'))
+const TestarIA = lazy(() => import('@/components/agente/testar/TestarIA'))
 
-type Visao = 'geral' | 'ligacoes'
+type Visao = 'geral' | 'ligacoes' | 'testar'
 
 const VISOES: { id: Visao; rotulo: string }[] = [
   { id: 'geral', rotulo: 'Visão geral' },
   { id: 'ligacoes', rotulo: 'Ligações' },
+  { id: 'testar', rotulo: 'Testar IA' },
 ]
 
 const CARREGANDO = <div className="h-64 animate-pulse rounded-xl border border-border bg-card shadow-sm" />
@@ -28,6 +31,8 @@ const CARREGANDO = <div className="h-64 animate-pulse rounded-xl border border-b
 export default function AbaAgente({ resetKey }: { resetKey?: number } = {}) {
   const [visao, setVisao] = useState<Visao>('geral')
   const atual = visao
+  const [abriuTestar, setAbriuTestar] = useState(false)
+  if (atual === 'testar' && !abriuTestar) setAbriuTestar(true)
 
   return (
     <div className="space-y-4">
@@ -58,6 +63,14 @@ export default function AbaAgente({ resetKey }: { resetKey?: number } = {}) {
         <Suspense fallback={CARREGANDO}>
           <Ligacoes />
         </Suspense>
+      )}
+      {/* depois de aberta fica montada: olhar a Visão geral e voltar não apaga a conversa de teste */}
+      {abriuTestar && (
+        <div className={atual === 'testar' ? undefined : 'hidden'}>
+          <Suspense fallback={CARREGANDO}>
+            <TestarIA />
+          </Suspense>
+        </div>
       )}
     </div>
   )

@@ -25,20 +25,9 @@ import { useHistoricoCliente, resumoHistorico } from '@/hooks/useHistoricoClient
 import { lazyComRecarga } from '@/lib/lazyComRecarga'
 import SectionHeader from '@/components/shared/SectionHeader'
 import { campo, rotulo, segmentado } from '@/components/shared/estilos'
+import { criarFila, type Opcoes, type Resultado } from '@/lib/simularCliente'
 
 const CalculadoraCortina = lazyComRecarga(() => import('@/components/cortina/CalculadoraCortina'))
-
-/** Roda no máximo `max` tarefas ao mesmo tempo; o resto espera a vez.
-    Cada cálculo faz ~13 consultas no banco — 15 de uma vez derrubam o servidor. */
-function criarFila(max: number) {
-  let ativos = 0
-  const espera: (() => void)[] = []
-  return async (tarefa: () => Promise<void>) => {
-    if (ativos >= max) await new Promise<void>(r => espera.push(r))
-    ativos++
-    try { await tarefa() } finally { ativos--; espera.shift()?.() }
-  }
-}
 
 const brl = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -106,38 +95,18 @@ const rotuloModeloDe = (p: Prod) =>
 const medidaTxt = (p: Prod, l: string, a: string) =>
   precisaAltura(p) ? `${l}×${a}m` : (l ? `${l}m` : 'avulso')
 
-interface Opcoes {
-  tecidos: string[]
-  artigosPV: string[]
-  artigosPH: string[]
-  ph50: { valor: string; label: string }[]
-  componentes?: { value: string; label: string }[]
-}
-
-interface Resultado {
-  total4x: number
-  totalAvista: number
-  vendaProduto: number
-  vendaAcabamento: number
-  instalacao: number | 'sob_consulta' | null
-  emPromocao: boolean
-  descontoPct: number | null
-  observacoes: string[]
-  custoProduto?: number
-  custoAcabamento?: number
-  erro?: string
-}
-
 interface Salvo { id: string; modelo: string; detalhe: string; total: number }
 
 // receita compartilhada — ver src/components/shared/estilos.ts
 const inputCls = campo
 const labelCls = rotulo
 
-export default function TabSimulador({ modoVenda, aoSalvar }: {
+export default function TabSimulador({ modoVenda, aoSalvar, soConsulta }: {
   /** No Semanário a simulação vira VENDA FECHADA direto (não um orçamento aberto). */
   modoVenda?: boolean
   aoSalvar?: () => void
+  /** "Só consultar preço" do Calcular: mostra o valor e não grava nada. */
+  soConsulta?: boolean
 } = {}) {
   const { toasts, toast, dismiss } = useToast()
   const criarPedido = useCreatePedido()
@@ -560,7 +529,7 @@ export default function TabSimulador({ modoVenda, aoSalvar }: {
   return (
     <>
       {/* ── Cabeçalho: só como aba; dentro do Semanário seria página dentro de página ── */}
-      <div className={cn('mb-6 flex-col items-center gap-2 text-center', modoVenda ? 'hidden' : 'flex')}>
+      <div className={cn('mb-6 flex-col items-center gap-2 text-center', modoVenda || soConsulta ? 'hidden' : 'flex')}>
         <div className="flex items-center gap-1.5">
           <span className="text-xs font-medium text-foreground/40">Dashboard</span>
           <ChevronRight className="h-3 w-3 text-foreground/30" />
@@ -859,7 +828,7 @@ export default function TabSimulador({ modoVenda, aoSalvar }: {
           </section>
 
           {/* SEÇÃO 2: Cliente (opcional — fica preenchido entre um salvamento e outro) */}
-          <section>
+          <section className={soConsulta ? 'hidden' : undefined}>
             <SectionHeader step="2" icon={<User className="h-3.5 w-3.5" />} title="Cliente"
               hint="— opcional; vale pra todos os modelos que salvar nesta visita" />
             <div className="mt-3 rounded-xl border border-border bg-card p-4 sm:p-5 shadow-sm">
@@ -1034,7 +1003,7 @@ export default function TabSimulador({ modoVenda, aoSalvar }: {
                   </div>
                 )}
 
-                <div className="mt-4 border-t border-border/60 pt-4">
+                <div className={cn('mt-4 border-t border-border/60 pt-4', soConsulta && 'hidden')}>
                   <label className={labelCls}>Forma de pagamento</label>
                   <div className="mb-3 grid grid-cols-3 gap-1.5">
                     {[

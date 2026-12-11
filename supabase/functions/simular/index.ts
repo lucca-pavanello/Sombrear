@@ -7,11 +7,15 @@
  * acao 'calcular' → valores de venda (custos/margem só quando o chamador é admin)
  * acao 'salvar'   → grava direto em orcamentos (fonte='simulador', status FEITO)
  * acao 'detalhar' → reconstrói a quebra por item de uma venda antiga (só se conferir)
+ * acao 'salvar_cortinas' → grava as cortinas do orçamento completo (motor src/lib/cortina.ts)
  *
  * Qualquer usuário APROVADO usa; custo e margem nunca saem para não-admin.
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { simular } from '../../../src/lib/simulador.ts'
+import type { AmbienteCortina } from '../../../src/lib/cortina.ts'
+import { linhasCortinaParaGravar, montarItensCortina } from '../../../src/lib/cortinaPedido.ts'
+import { RESPONSAVEIS } from '../../../src/lib/constants.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -92,6 +96,61 @@ Deno.serve(async (req) => {
             + `${c.tipo_custo === 'por_metro' || c.tipo_custo === 'opcional_ml' ? ' (por metro)' : ''}`,
         })),
       })
+    }
+
+    /* ══════════════ SALVAR CORTINAS (orçamento completo) ══════════════
+       O n8n não sabe cortina; aqui elas entram no MESMO pedido das persianas.
+       O navegador manda só o que foi preenchido — o valor é recalculado aqui,
+       com o motor de sempre e os preços do banco. Ou grava tudo, ou nada. */
+    if (acao === 'salvar_cortinas') {
+      const responsavel = String(body.responsavel ?? '').trim()
+      if (!RESPONSAVEIS.includes(responsavel)) return resposta(400, { error: 'Responsável inválido' })
+      const cliente = String(body.cliente ?? '').trim()
+      if (!cliente) return resposta(400, { error: 'Cliente é obrigatório' })
+
+      const txt = (v: unknown) => String(v ?? '').trim()
+      // deno-lint-ignore no-explicit-any
+      const ambientes: AmbienteCortina[] = (Array.isArray(body.ambientes) ? body.ambientes : []).map((a: any, ai: number) => ({
+        id: ai + 1,
+        nome: txt(a?.nome),
+        // deno-lint-ignore no-explicit-any
+        cortinas: (Array.isArray(a?.cortinas) ? a.cortinas : []).map((c: any, ci: number) => ({
+          id: ci + 1,
+          modelo: ['wave', 'pregas', 'franzida'].includes(c?.modelo) ? c.modelo : 'wave',
+          tecido: txt(c?.tecido),
+          forro: txt(c?.forro) || null,
+          suporte: ['trilho_simples', 'trilho_duplo', 'varao_simples', 'varao_duplo'].includes(c?.suporte) ? c.suporte : 'trilho_simples',
+          franzido: c?.franzido === true,
+          franzidoTecido: txt(c?.franzidoTecido) || null,
+          incluirColocacao: c?.incluirColocacao === true,
+          // deno-lint-ignore no-explicit-any
+          medidas: (Array.isArray(c?.medidas) ? c.medidas : []).map((m: any) => ({
+            largura: txt(m?.largura), altura: txt(m?.altura), quantidade: txt(m?.quantidade) || '1',
+          })),
+        })),
+      }))
+      const medidasPedidas = ambientes.reduce((s, a) => s + a.cortinas.reduce((n, c) => n + c.medidas.length, 0), 0)
+      if (medidasPedidas === 0) return resposta(400, { error: 'Nenhuma cortina para gravar' })
+
+      const [{ data: tecidosCortina }, { data: valoresCortina }] = await Promise.all([
+        db.from('precos_cortina_tecidos').select('*'),
+        db.from('precos_cortina_valores').select('*'),
+      ])
+      const calc = montarItensCortina(ambientes, { tecidos: tecidosCortina ?? [], valores: valoresCortina ?? [] })
+      if (calc.erros.length > 0) return resposta(200, { erro: calc.erros[0] })
+      // o motor pula em silêncio a medida sem tecido ou sem tamanho; aqui isso é pedido incompleto
+      if (calc.itens.length !== medidasPedidas) return resposta(200, { erro: 'Há cortina sem tecido ou sem medida.' })
+
+      const { data: novas, error: erroCortinas } = await db.from('orcamentos').insert(
+        linhasCortinaParaGravar(calc.itens, {
+          responsavel, cliente,
+          telefone: String(body.telefone ?? '').replace(/\D/g, '') || null,
+          pedidoId: typeof body.pedido_id === 'string' && body.pedido_id.trim() ? body.pedido_id.trim() : null,
+          userId: caller.id,
+        }),
+      ).select('id')
+      if (erroCortinas) return resposta(500, { error: `Falha ao salvar: ${erroCortinas.message}` })
+      return resposta(200, { ids: (novas ?? []).map(n => n.id), parcelado: calc.parcelado, avista: calc.avista })
     }
 
     /* ══════════════ DETALHAR ══════════════

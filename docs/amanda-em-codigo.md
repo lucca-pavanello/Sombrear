@@ -139,3 +139,33 @@ Siga o `docs/meta-virada.md` até a caixa nova existir. Depois:
    Confira que `*Amanda*` sai na primeira linha, que o handoff põe a etiqueta e avisa o grupo, e que uma resposta
    pelo celular da loja põe a etiqueta `humano`.
 8. **Voltar atrás.** Ponha `modo = 'desligado'` e religue o gatilho do n8n. A memória fica na mesma tabela, então nada se perde.
+
+## Testar IA (sub-aba do Agente IA)
+
+Desde 10/12/2026 a equipe conversa com a Amanda pelo dash, em Agente IA › Testar IA, no molde da tela Testar IA do
+CRM da MIP. A edge function `amanda-teste` roda o mesmo caminho da resposta (`_amanda/teste.ts`): frases fixas do
+handoff, Secretaria com as 5 ferramentas, bolhas. Ela usa esta mesma cópia do n8n (`_amanda/vivo`), então **mudou o
+prompt no n8n, refaça a foto e publique a function de novo**, senão o teste responde com o roteiro antigo (a tela
+mostra a data da cópia).
+
+- **Não envia nem grava nada da operação.** As portas do teste (`portasDeTeste`) só têm o modelo e a leitura de
+  `precos_*` e `modelo_fotos_referencia`; qualquer escrita ou envio lança. A única tabela que a function escreve é
+  `amanda_teste_feedback` (0044).
+- **Não depende do `amanda_controle`.** O teste funciona com a Amanda em código desligada.
+- **Corrigir vale só no teste.** A correção entra por cima do prompt nas próximas respostas do teste e fica como
+  proposta pendente. Quem mantém a Amanda lê as pendentes, leva o que fizer sentido para o prompt do n8n e marca
+  como aplicada (botão "Já apliquei", só admin, ou `incorporada_em`):
+
+  ```sql
+  select id, criado_em, autor, comentario, resposta, conversa from amanda_teste_feedback
+   where nota = 'corrigir' and retirada_em is null and incorporada_em is null order by criado_em;
+  ```
+- **Frase fixa do handoff** aparece marcada como "resposta pronta do roteiro": ela vem do nó
+  `code_handoff | pedido_ou_pessoa`, não do prompt, e correção nenhuma muda o texto dela no teste.
+- **Modelo:** o do nó da Secretaria (`TEXTOS.modelo`). A chave é `META_API_KEY_AGENTE` se existir; hoje só existe
+  `META_API_KEY` (a do dash), e a tela diz isso.
+- **Nome de ferramenta com acento:** a API do Muse recusa `Calcular_Orçamento` (400). O teste manda
+  `Calcular_Or_amento`, como o n8n. O caminho de produção (`amanda.ts`) ainda manda o nome com acento: corrigir
+  antes de ligar a sombra.
+
+Deploy: `npx supabase functions deploy amanda-teste --no-verify-jwt` (o JWT é conferido dentro da function).

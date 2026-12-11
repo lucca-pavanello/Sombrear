@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
  * Contador que roda antes de aparecer é contador que ninguém vê: a pessoa rola até a
  * seção e encontra o valor final parado. Observa uma vez e desliga.
  */
-function useVisivel<T extends HTMLElement>() {
+export function useVisivel<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   const [visivel, setVisivel] = useState(false)
 
@@ -64,7 +64,8 @@ export function SecaoAnalise({
 }: {
   icone: LucideIcon
   titulo: string
-  pergunta: string
+  /** a pergunta da seção numa linha curta — opcional: menos texto na tela (12/2026) */
+  pergunta?: string
   direita?: ReactNode
   children: ReactNode
   className?: string
@@ -72,7 +73,7 @@ export function SecaoAnalise({
   return (
     <section className={cn('reveal', className)}>
       <SectionTitle icon={icone} right={direita}>{titulo}</SectionTitle>
-      <p className="mt-1 text-xs text-foreground/50">{pergunta}</p>
+      {pergunta && <p className="mt-1 text-xs text-foreground/50">{pergunta}</p>}
       <div className="mt-3 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
         {children}
       </div>
@@ -131,38 +132,29 @@ export function Delta({ pct, rotulo, bom = 'subir' }: {
  * Barra horizontal de proporção. Cresce com `transform: scaleX` a partir da esquerda —
  * o compositor resolve, e `width` animada forçaria layout a cada quadro.
  */
-export function BarraProporcao({ fatia, cor, className, titulo }: {
+export function BarraProporcao({ fatia, cor, className, titulo, intensidade }: {
   fatia: number
   cor?: string
   className?: string
   titulo?: string
+  /** opacidade da barra — o ranking começa forte e vai clareando (ver `intensidadeDaPosicao`) */
+  intensidade?: number
 }) {
   const { ref, visivel } = useVisivel<HTMLDivElement>()
   return (
     <div ref={ref} title={titulo} className={cn('h-3 overflow-hidden rounded-full bg-muted/70', className)}>
       <div
         className={cn('h-full origin-left rounded-full transition-transform duration-500 ease-out motion-reduce:transition-none', cor ?? 'bg-primary')}
-        style={{ transform: `scaleX(${visivel ? Math.max(0, Math.min(1, fatia)) : 0})` }}
+        style={{ transform: `scaleX(${visivel ? Math.max(0, Math.min(1, fatia)) : 0})`, opacity: intensidade }}
       />
     </div>
   )
 }
 
 /**
- * Medidor de cobertura de dado. Diferente da barra acima porque o que ele mede não é
- * uma quantidade e sim uma confiança: quanto do universo a gente realmente enxerga.
+ * Cor forte → fraca pela posição no ranking, o mesmo degradê do `RankingEtiquetas` do
+ * Agente IA: a primeira barra é o laranja cheio e cada uma depois clareia, até 30%.
  */
-export function Medidor({ pct, tom = 'neutro' }: { pct: number; tom?: 'neutro' | 'atencao' }) {
-  const { ref, visivel } = useVisivel<HTMLDivElement>()
-  return (
-    <div ref={ref} className="h-2 overflow-hidden rounded-full bg-muted/70" role="presentation">
-      <div
-        className={cn(
-          'h-full origin-left rounded-full transition-transform duration-700 ease-out motion-reduce:transition-none',
-          tom === 'atencao' ? 'bg-amber-500' : 'bg-primary',
-        )}
-        style={{ transform: `scaleX(${visivel ? Math.max(0, Math.min(1, pct / 100)) : 0})` }}
-      />
-    </div>
-  )
+export function intensidadeDaPosicao(i: number): number {
+  return Math.max(0.3, 1 - i * 0.13)
 }

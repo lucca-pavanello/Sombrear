@@ -197,9 +197,6 @@ export function FunilAtendimento({ funil }: { funil: Funil }) {
         </div>
       )}
 
-      <p className="mt-5 border-t pt-3 text-[11px] text-muted-foreground">
-        Cada lead conta uma vez por etapa: quem foi marcado no WhatsApp e também lançado no Fechamento é um convertido só.
-      </p>
     </div>
   )
 }

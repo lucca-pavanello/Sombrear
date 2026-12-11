@@ -72,10 +72,12 @@ export function precisaDeHumano(raw: string | null | undefined) {
   return s === '4' || s === 'aguardando_atendimento' || s === 'aguardando_atendente' || s === 'transferido'
 }
 
-export default function SeloStatus({ status, motivo, className }: {
+export default function SeloStatus({ status, motivo, extra, className }: {
   status: string | null | undefined
   /** frase do que aconteceu na conversa — vira tooltip */
   motivo?: string | null
+  /** linha a mais no tooltip (ex.: a leitura da IA), sem virar outro selo */
+  extra?: string
   className?: string
 }) {
   const e = acharStatus(status)
@@ -83,7 +85,7 @@ export default function SeloStatus({ status, motivo, className }: {
   return (
     <span
       role="status"
-      title={motivo?.trim() ? `${e.rotulo} — ${motivo.trim()}` : `${e.rotulo} — ${e.explica}`}
+      title={(motivo?.trim() ? `${e.rotulo} — ${motivo.trim()}` : `${e.rotulo} — ${e.explica}`) + (extra ? `\n${extra}` : '')}
       className={cn(
         'inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold',
         e.cor, className,

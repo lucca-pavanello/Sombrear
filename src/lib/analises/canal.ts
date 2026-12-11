@@ -15,6 +15,7 @@
 import type { Orcamento } from '@/lib/supabase'
 import { type CrmLead, isLeadHistorico } from '@/hooks/useAgenteIA'
 import { acharCanal, contarGoogleSite, SEM_ORIGEM } from '@/components/agente/SeloOrigem'
+import { acharTemperatura } from '@/components/agente/SeloTemperatura'
 import { valorNumerico } from '@/lib/utils'
 import type { Intervalo } from '@/lib/periodos'
 import { dataAtividade, dataVenda, ehVenda, noPeriodo, receita } from './base'
@@ -158,4 +159,37 @@ export function destaqueDeCanal(c: Canais): { linha: LinhaCanal; vezes: number }
   const regua = c.semCanal.taxaOrcamento
   if (melhor.taxaOrcamento <= 0 || regua <= 0) return null
   return { linha: melhor, vezes: melhor.taxaOrcamento / regua }
+}
+
+/** Quantos leads de cada temperatura chegaram por um canal (só os que a Amanda avaliou). */
+export type TemperaturaCanal = {
+  quente: number; morno: number; frio: number; gelado: number; descarte: number
+  /** soma das cinco acima — leads sem avaliação ficam fora */
+  avaliados: number
+}
+
+/**
+ * A mistura de temperatura por canal, para a barrinha da coluna Qualidade.
+ *
+ * Usa EXATAMENTE a mesma base de `analiseDeCanal` (sem histórico, data da última
+ * atividade dentro do período, sem origem → "sem canal"), para a barrinha e o número de
+ * conversas da mesma linha falarem dos mesmos leads. A antiga aba "Por canal" contava pela
+ * data de criação do lead, e as duas telas da área davam bases diferentes.
+ */
+export function temperaturaPorCanal(
+  leads: CrmLead[],
+  faixa: Intervalo | null,
+): Map<string, TemperaturaCanal> {
+  const mapa = new Map<string, TemperaturaCanal>()
+  for (const l of leads) {
+    if (isLeadHistorico(l) || !noPeriodo(dataAtividade(l), faixa)) continue
+    const id = temOrigem(l.origem) ? acharCanal(l.origem).id : SEM_ORIGEM.id
+    const t = acharTemperatura(l.lead_temperatura).id
+    if (t === 'sem_temperatura') continue
+    const linha = mapa.get(id) ?? { quente: 0, morno: 0, frio: 0, gelado: 0, descarte: 0, avaliados: 0 }
+    linha[t]++
+    linha.avaliados++
+    mapa.set(id, linha)
+  }
+  return mapa
 }
