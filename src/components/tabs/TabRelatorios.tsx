@@ -22,7 +22,7 @@ import { intervaloAtual, periodoAnterior, rotuloAnterior, variacaoPct } from '@/
 import {
   baseObjecoes, rankearObjecoes, coberturaIA, sensibilidadePreco,
   calcularFunil, demandaVsReceita, termometro, analiseDeCanal, temperaturaPorCanal,
-  resumoDinheiro, receitaPorMes, movimento, rentabilidadePorModelo, destaqueDeCanal,
+  resumoDinheiro, receitaPorMes, movimento, rentabilidadePorModelo, rentabilidadePorTecido, destaqueDeCanal,
   manchete as montarManchete,
 } from '@/lib/analises'
 import { mesAMes } from '@/lib/relatorios/porCanal'
@@ -152,6 +152,7 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
       porMes: receitaPorMes(data),
       movimento: movimento(leads, data, faixaAtual),
       porModelo: rentabilidadePorModelo(data, faixaAtual),
+      porTecido: rentabilidadePorTecido(data, faixaAtual),
       deltas: {
         receita: anterior ? variacaoPct(dinheiro.receita, anterior.dinheiro.receita) : null,
         pedidos: anterior ? variacaoPct(dinheiro.pedidos, anterior.dinheiro.pedidos) : null,
@@ -254,7 +255,7 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
           <Canais canais={calc.canais} temperaturas={calc.temperaturas}
             porMes={calc.canaisMesAMes} destaque={calc.destaqueCanal} />
 
-          <BlocoDinheiro porModelo={calc.porModelo} />
+          <BlocoDinheiro porModelo={calc.porModelo} porTecido={calc.porTecido} />
 
           <ParedeObjecoes
             linhas={calc.objecoes}

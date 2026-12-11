@@ -50,9 +50,9 @@ function NomeCanal({ id, rotulo, regua, divisao }: {
 }
 
 function BarraTemperatura({ t }: { t: TemperaturaCanal | undefined }) {
-  if (!t || t.avaliados === 0) return <span className="h-1.5 w-16 rounded-full bg-muted/50" />
+  if (!t || t.avaliados === 0) return <span className="block h-1.5 w-full rounded-full bg-muted/50" />
   return (
-    <span className="flex h-1.5 w-16 gap-px overflow-hidden rounded-full" role="img"
+    <span className="flex h-1.5 w-full gap-px overflow-hidden rounded-full" role="img"
       aria-label={`${t.avaliados} leads avaliados`}>
       {TEMPERATURAS.map((d) => {
         const n = t[d.id]
@@ -64,52 +64,73 @@ function BarraTemperatura({ t }: { t: TemperaturaCanal | undefined }) {
   )
 }
 
-function Linha({ l, i, maiorTaxa, temperatura, regua, divisao }: {
-  l: LinhaCanal; i: number; maiorTaxa: number
+/** Um canal: quantos chegam, quantos pedem orçamento, a qualidade e o que virou venda. */
+function CartaoCanal({ l, i, maiorTaxa, temperatura, total, regua, divisao }: {
+  l: LinhaCanal; i: number; maiorTaxa: number; total: number
   temperatura: TemperaturaCanal | undefined
   regua?: boolean
   divisao?: { google: number; site: number }
 }) {
+  const Icone = acharOrigem(l.id).icone
+  const forte = i === 0 && !regua
+  const fatia = total > 0 ? (l.leads / total) * 100 : 0
   const ticket = l.pedidos > 0 ? l.receita / l.pedidos : 0
   return (
-    <tr className={tabela.tr}>
-      <td className={cn(tabela.td, 'text-left')}>
-        <NomeCanal id={l.id} rotulo={l.rotulo} regua={regua} divisao={divisao} />
-      </td>
-      <td className={cn(tabela.td, 'text-center tabular-nums text-foreground/80')}>{l.leads || '—'}</td>
-      <td className={tabela.td}>
-        <div className="mx-auto flex max-w-[170px] items-center gap-2">
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted/60">
-            <div
-              className={cn('h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none',
-                regua ? 'bg-muted-foreground/40' : 'bg-primary')}
-              style={{
-                width: `${maiorTaxa > 0 ? Math.max((l.taxaOrcamento / maiorTaxa) * 100, l.taxaOrcamento > 0 ? 3 : 0) : 0}%`,
-                opacity: regua ? undefined : intensidadeDaPosicao(i),
-              }}
-            />
+    <li className={cn('flex flex-col rounded-xl border p-4',
+      regua ? 'border-dashed border-border bg-muted/20'
+        : forte ? 'border-primary/30 bg-primary/[0.05] dark:bg-primary/[0.09]' : 'border-border bg-card')}>
+      <div className="flex items-start justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
+            regua ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary')}>
+            <Icone className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <span className={cn('block truncate text-sm font-semibold', regua ? 'text-muted-foreground' : 'text-foreground')}>
+              {regua ? 'Sem canal marcado' : l.rotulo}
+            </span>
+            {divisao && <DivisaoGoogleSite {...divisao} className="block" />}
+          </span>
+        </span>
+        <span className="shrink-0 rounded-full bg-muted/70 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground/70">
+          {fatia.toFixed(0)}%
+        </span>
+      </div>
+
+      <p className="mt-3 font-display text-3xl font-bold leading-none tabular-nums text-foreground">
+        {l.leads}<span className="ml-1.5 text-xs font-medium text-muted-foreground">conversas</span>
+      </p>
+
+      <div className="mt-4 space-y-2.5 text-xs">
+        <div>
+          <div className="mb-1 flex justify-between text-muted-foreground">
+            <span>Pediram orçamento</span>
+            <span className="font-semibold tabular-nums text-foreground">{l.leads > 0 ? `${l.taxaOrcamento.toFixed(0)}%` : '—'}</span>
           </div>
-          <span className="w-9 shrink-0 text-right text-sm font-semibold tabular-nums">
-            {l.leads > 0 ? `${l.taxaOrcamento.toFixed(0)}%` : '—'}
-          </span>
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted/70">
+            <div className={cn('h-full rounded-full', regua ? 'bg-muted-foreground/40' : 'bg-primary')}
+              style={{ width: `${maiorTaxa > 0 ? Math.max((l.taxaOrcamento / maiorTaxa) * 100, l.taxaOrcamento > 0 ? 3 : 0) : 0}%` }} />
+          </div>
         </div>
-      </td>
-      <td className={tabela.td}>
-        <div className="flex items-center justify-center gap-2">
-          <span className="w-6 text-right text-sm tabular-nums text-foreground/80">
-            {l.scoreMedio !== null ? l.scoreMedio.toFixed(0) : '—'}
-          </span>
+        <div>
+          <div className="mb-1 flex justify-between text-muted-foreground">
+            <InfoTooltip label="Qualidade" tip={LEGENDA_TEMPERATURA} />
+            <span className="font-semibold tabular-nums text-foreground">{l.scoreMedio !== null ? l.scoreMedio.toFixed(0) : '—'}</span>
+          </div>
           <BarraTemperatura t={temperatura} />
         </div>
-      </td>
-      <td className={cn(tabela.td, 'text-center tabular-nums')}>{l.pedidos || '—'}</td>
-      <td className={cn(tabela.td, 'text-right tabular-nums')}
+      </div>
+
+      <div className="mt-4 flex items-baseline justify-between border-t border-border/60 pt-3"
         title={ticket > 0 ? `Ticket: ${formatCurrency(ticket)} por pedido` : undefined}>
-        {l.receita > 0
-          ? <span className="font-bold text-foreground">{formatCurrency(l.receita)}</span>
-          : <span className="text-muted-foreground/40">—</span>}
-      </td>
-    </tr>
+        <span className="text-xs text-muted-foreground">
+          {l.pedidos > 0 ? `${l.pedidos} pedido${l.pedidos > 1 ? 's' : ''}` : 'Nenhum pedido ligado'}
+        </span>
+        <span className={cn('text-sm font-bold tabular-nums', l.receita > 0 ? 'text-foreground' : 'text-muted-foreground/40')}>
+          {l.receita > 0 ? formatCurrency(l.receita) : '—'}
+        </span>
+      </div>
+    </li>
   )
 }
 
@@ -171,21 +192,12 @@ function Participacao({ linhas, semCanal, total }: { linhas: LinhaCanal[]; semCa
     ...(semCanal && semCanal.leads > 0 ? [{ l: semCanal, cor: 'bg-muted-foreground/30', opacidade: 1 }] : []),
   ]
   return (
-    <div className="mb-5">
-      <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full" role="img" aria-label="Conversas por canal">
+    <div className="mb-4">
+      <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full" role="img" aria-label="Conversas por canal">
         {fatias.map(({ l, cor, opacidade }) => (
           <div key={l.id} className={cn('h-full first:rounded-l-full last:rounded-r-full', cor)}
             style={{ width: `${(l.leads / total) * 100}%`, opacity: opacidade }}
             title={`${l.rotulo}: ${l.leads} conversas`} />
-        ))}
-      </div>
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-        {fatias.map(({ l, cor, opacidade }) => (
-          <span key={l.id} className="inline-flex items-center gap-1.5 text-xs text-foreground/70">
-            <span className={cn('h-2 w-2 rounded-full', cor)} style={{ opacity: opacidade }} aria-hidden="true" />
-            {l.rotulo}
-            <span className="font-semibold tabular-nums text-foreground">{((l.leads / total) * 100).toFixed(0)}%</span>
-          </span>
         ))}
       </div>
     </div>
@@ -204,9 +216,6 @@ export default function Canais({ canais, temperaturas, porMes, destaque }: {
   const todas = mostraSemCanal ? [...linhas, canais.semCanal] : linhas
   const maiorTaxa = Math.max(1, ...todas.map((l) => l.taxaOrcamento))
 
-  const cotados = todas.reduce((s, l) => s + l.cotados, 0)
-  const pedidos = todas.reduce((s, l) => s + l.pedidos, 0)
-  const receita = canais.receitaTotal
   const baixa = canais.pctCobertura < 50
 
   // todo o texto de apoio mora no ⓘ do cabeçalho (12/2026: a tela estava poluída)
@@ -248,44 +257,17 @@ export default function Canais({ canais, temperaturas, porMes, destaque }: {
       ) : (
         <>
           <Participacao linhas={linhas} semCanal={mostraSemCanal ? canais.semCanal : null} total={canais.total} />
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px]">
-              <thead>
-                <tr className={tabela.theadRow}>
-                  <th className={cn(tabela.th, 'text-left')}>Canal</th>
-                  <th className={cn(tabela.th, 'text-center')}>Conversas</th>
-                  <th className={cn(tabela.th, 'text-center')}>Pediram orçamento</th>
-                  <th className={cn(tabela.th, 'text-center')}>
-                    <InfoTooltip label="Qualidade" tip={LEGENDA_TEMPERATURA} />
-                  </th>
-                  <th className={cn(tabela.th, 'text-center')}>Pedidos</th>
-                  <th className={cn(tabela.th, 'text-right')}>Faturamento</th>
-                </tr>
-              </thead>
-              <tbody>
-                {linhas.map((l, i) => (
-                  <Linha key={l.id} l={l} i={i} maiorTaxa={maiorTaxa} temperatura={temperaturas.get(l.id)}
-                    divisao={l.id === GOOGLE_SITE.id ? canais.divisaoGoogleSite : undefined} />
-                ))}
-                {mostraSemCanal && (
-                  <Linha l={canais.semCanal} i={linhas.length} maiorTaxa={maiorTaxa}
-                    temperatura={temperaturas.get(SEM_ORIGEM.id)} regua />
-                )}
-              </tbody>
-              <tfoot>
-                <tr className={tabela.tfootRow}>
-                  <td className={cn(tabela.tfootCell, 'text-left')}>Total</td>
-                  <td className={cn(tabela.tfootCell, 'text-center tabular-nums')}>{canais.total}</td>
-                  <td className={cn(tabela.tfootCell, 'text-center tabular-nums')}>
-                    {canais.total > 0 ? `${((cotados / canais.total) * 100).toFixed(0)}%` : '—'}
-                  </td>
-                  <td className={tabela.tfootCell} />
-                  <td className={cn(tabela.tfootCell, 'text-center tabular-nums')}>{pedidos}</td>
-                  <td className={cn(tabela.tfootCell, 'text-right tabular-nums text-foreground')}>{formatCurrency(receita)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {linhas.map((l, i) => (
+              <CartaoCanal key={l.id} l={l} i={i} maiorTaxa={maiorTaxa} total={canais.total}
+                temperatura={temperaturas.get(l.id)}
+                divisao={l.id === GOOGLE_SITE.id ? canais.divisaoGoogleSite : undefined} />
+            ))}
+            {mostraSemCanal && (
+              <CartaoCanal l={canais.semCanal} i={linhas.length} maiorTaxa={maiorTaxa} total={canais.total}
+                temperatura={temperaturas.get(SEM_ORIGEM.id)} regua />
+            )}
+          </ul>
         </>
       )}
     </SecaoAnalise>
