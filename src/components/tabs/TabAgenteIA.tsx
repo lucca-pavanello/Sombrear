@@ -370,7 +370,7 @@ function InterruptorIA({ toast }: { toast: (t: 'success' | 'error' | 'info', m: 
 
 function RotuloPainel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-2 text-center text-[11px] font-bold uppercase tracking-widest text-foreground/45">
+    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
       {children}
     </p>
   )
@@ -383,11 +383,12 @@ function CampoLead({ rotulo, valor, destaque }: {
   destaque?: boolean
 }) {
   if (valor == null || valor === '') return null
+  // 11/12 (Lucca): ficha em linhas (rótulo à esquerda, valor à direita) no lugar da grade
+  // centralizada, que cortava texto ("Interesse: rolo blackout quar…")
   return (
-    <div className="min-w-0 text-center">
-      <dt className="mb-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">{rotulo}</dt>
-      <dd className={cn('truncate text-sm', destaque ? 'font-bold tabular-nums text-primary' : 'font-medium')}
-        title={String(valor)}>
+    <div className="flex items-baseline justify-between gap-4 py-1.5">
+      <dt className="shrink-0 text-xs text-muted-foreground">{rotulo}</dt>
+      <dd className={cn('min-w-0 text-right text-sm', destaque ? 'font-semibold tabular-nums' : 'font-medium')}>
         {valor}
       </dd>
     </div>
@@ -1198,70 +1199,44 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                           {expanded && (
                             <tr key={`${lead.id}-exp`} className="border-b bg-muted/10">
                               <td colSpan={6} className="px-6 py-5">
-                                <div className="mx-auto w-full max-w-4xl space-y-4">
+                                <div className="mx-auto grid w-full max-w-5xl gap-6 md:grid-cols-[minmax(0,1fr)_17rem]">
+                                <div className="min-w-0 space-y-4">
                                 {lead.resumo_conversa && (
-                                  <div className="rounded-xl border bg-card p-4">
+                                  <div>
                                     <RotuloPainel>Resumo da conversa</RotuloPainel>
                                     {/* prosa longa fica presa em ~70ch: a tabela é larga demais pra ler corrido */}
-                                    <p className="mx-auto max-w-[68ch] text-pretty text-center text-sm leading-relaxed text-foreground/75">
+                                    <p className="max-w-[68ch] text-pretty text-sm leading-relaxed text-foreground/80">
                                       {lead.resumo_conversa}
                                     </p>
                                   </div>
                                 )}
-
-                                {/* auto-fit: os campos preenchem a linha em vez de deixar buraco */}
-                                <dl className="grid gap-x-6 gap-y-3 [grid-template-columns:repeat(auto-fit,minmax(170px,1fr))]">
-                                  <div className="min-w-0 text-center">
-                                    <dt className="mb-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
-                                      Origem
-                                    </dt>
-                                    <dd onClick={e => e.stopPropagation()}>
-                                      <CustomSelect
-                                        value={acharOrigem(lead.origem).id === SEM_ORIGEM.id ? '' : acharOrigem(lead.origem).id}
-                                        onChange={(v: string) => definirOrigem({ id: lead.id, origem: v || null })}
-                                        options={[
-                                          { value: '', label: 'Sem origem' },
-                                          ...ORIGENS.map(o => ({ value: o.id, label: o.rotulo })),
-                                        ]}
-                                        className={cn('w-full py-1.5', salvandoOrigem && 'opacity-60')}
-                                      />
-                                    </dd>
+                                {lead.status_motivo && (
+                                  <div>
+                                    <RotuloPainel>Por que está neste estágio</RotuloPainel>
+                                    <p className="max-w-[68ch] text-sm leading-relaxed text-foreground/80">{lead.status_motivo}</p>
                                   </div>
-                                  <CampoLead rotulo="Campanha" valor={lead.origem_campanha} />
-                                  <CampoLead rotulo="Por que está neste estágio" valor={lead.status_motivo} />
-                                  <CampoLead rotulo="Medidas" valor={lead.medidas_coletadas} />
-                                  <CampoLead rotulo="Tecido / Cor" valor={lead.tecido_cor} />
-                                  <CampoLead rotulo="Acabamento" valor={lead.acabamento_desejado} />
-                                  <CampoLead rotulo="Instalação" valor={lead.precisa_instalacao} />
-                                  <CampoLead rotulo="Data medição" valor={lead.data_medicao_instalacao} destaque />
-                                  <CampoLead rotulo="CEP" valor={lead.endereco_cep} />
-                                  <CampoLead rotulo="Cidade" valor={lead.cidade} />
-                                  <CampoLead rotulo="Tipo de imóvel" valor={lead.tipo_imovel} />
-                                  <CampoLead rotulo="Quantidade" valor={lead.quantidade} />
-                                  <CampoLead rotulo="Último valor cotado" valor={lead.ultimo_valor_cotado} destaque />
-                                </dl>
-
+                                )}
                                 {/* Orçamentos da IA vinculados a este lead */}
                                 {(() => {
                                   const orcs = orcsDoLead(lead)
                                   if (orcs.length === 0) return null
                                   return (
-                                    <div className="border-t border-border/40 pt-4">
+                                    <div>
                                       <RotuloPainel>Orçamentos da IA deste lead ({orcs.length})</RotuloPainel>
-                                      <div className="flex flex-wrap justify-center gap-2">
+                                      <div className="flex flex-wrap gap-2">
                                         {orcs.map(o => {
                                           const total = (o.valor_venda_total_base ?? 0) + (o.valor_venda_acabamento_total ?? 0) + (o.valor_colocacao ?? 0)
                                           return (
                                             <span key={o.id}
                                               className="inline-flex items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-xs">
-                                              <FileText className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+                                              <FileText className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
                                               {o.modelo ? <span className="font-medium">{o.modelo}</span> : !o.ambiente && <span className="text-muted-foreground">—</span>}
                                               {o.largura && o.altura && (
                                                 <span className="tabular-nums text-muted-foreground">{o.largura}×{o.altura}m</span>
                                               )}
                                               {/* valor sempre no mesmo lugar: sem ele as pastilhas ficavam desencontradas */}
                                               <span className={cn('ml-auto tabular-nums',
-                                                total > 0 ? 'font-bold text-primary' : 'text-muted-foreground/40')}>
+                                                total > 0 ? 'font-bold text-foreground' : 'text-muted-foreground/40')}>
                                                 {total > 0 ? formatCurrency(total) : 'sem valor'}
                                               </span>
                                               <span className="tabular-nums text-muted-foreground/60">{fmtDate(o.created_at)}</span>
@@ -1274,7 +1249,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                                 })()}
 
                                 {/* Ações do lead */}
-                                <div className="flex flex-wrap justify-center gap-2 border-t border-border/40 pt-4">
+                                <div className="flex flex-wrap gap-2 pt-1">
                                   <Button size="sm"
                                     onClick={(e) => { e.stopPropagation(); setOrcFechado(false); setLeadOrcamento(lead) }}>
                                     <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1293,6 +1268,36 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                                     </a>
                                   )}
                                 </div>
+                                </div>
+
+                                {/* Ficha do pedido: rótulo à esquerda, valor à direita */}
+                                <dl className="h-fit divide-y divide-border/50 rounded-xl border bg-card px-4 py-1.5">
+                                  <div className="flex items-center justify-between gap-4 py-1.5">
+                                    <dt className="shrink-0 text-xs text-muted-foreground">Origem</dt>
+                                    <dd className="w-32" onClick={e => e.stopPropagation()}>
+                                      <CustomSelect
+                                        value={acharOrigem(lead.origem).id === SEM_ORIGEM.id ? '' : acharOrigem(lead.origem).id}
+                                        onChange={(v: string) => definirOrigem({ id: lead.id, origem: v || null })}
+                                        options={[
+                                          { value: '', label: 'Sem origem' },
+                                          ...ORIGENS.map(o => ({ value: o.id, label: o.rotulo })),
+                                        ]}
+                                        className={cn('w-full py-1 text-xs', salvandoOrigem && 'opacity-60')}
+                                      />
+                                    </dd>
+                                  </div>
+                                  <CampoLead rotulo="Campanha" valor={lead.origem_campanha} />
+                                  <CampoLead rotulo="Medidas" valor={lead.medidas_coletadas} />
+                                  <CampoLead rotulo="Tecido / Cor" valor={lead.tecido_cor} />
+                                  <CampoLead rotulo="Acabamento" valor={lead.acabamento_desejado} />
+                                  <CampoLead rotulo="Quantidade" valor={lead.quantidade} />
+                                  <CampoLead rotulo="Instalação" valor={lead.precisa_instalacao} />
+                                  <CampoLead rotulo="Data medição" valor={lead.data_medicao_instalacao} destaque />
+                                  <CampoLead rotulo="Cidade" valor={lead.cidade} />
+                                  <CampoLead rotulo="CEP" valor={lead.endereco_cep} />
+                                  <CampoLead rotulo="Tipo de imóvel" valor={lead.tipo_imovel} />
+                                  <CampoLead rotulo="Último valor cotado" valor={lead.ultimo_valor_cotado} destaque />
+                                </dl>
                                 </div>
                               </td>
                             </tr>
