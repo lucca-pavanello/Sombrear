@@ -95,7 +95,7 @@ export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: 
               </span>
               <span className="flex items-center gap-2 justify-self-end">
                 <Delta pct={delta} rotulo={rotuloDelta} />
-                <span className="w-16 text-right text-sm font-semibold tabular-nums">
+                <span className="w-24 whitespace-nowrap text-right text-sm font-semibold tabular-nums">
                   {n} <span className="text-xs font-normal text-muted-foreground">· {pct.toFixed(0)}%</span>
                 </span>
               </span>

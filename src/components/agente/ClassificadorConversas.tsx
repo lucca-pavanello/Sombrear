@@ -28,6 +28,17 @@ const ESTILO: Record<Resultado, { label: string; classe: string; Icone: typeof C
 
 const ORDEM: Resultado[] = ['venda', 'negociacao', 'perdida', 'pos_venda', 'sem_interesse', 'indefinido']
 
+/** 11/12 (Lucca): uma barra só no lugar de 6 chips coloridos. Só venda (verde) e perdida
+ *  (vermelho) têm cor própria; o resto é laranja que vai clareando e cinza. */
+const COR_BARRA: Record<Resultado, string> = {
+  venda: 'bg-emerald-500',
+  negociacao: 'bg-primary',
+  perdida: 'bg-red-500',
+  pos_venda: 'bg-primary/45',
+  sem_interesse: 'bg-muted-foreground/35',
+  indefinido: 'bg-muted-foreground/15',
+}
+
 /** Selo compacto pra linha do lead. */
 export function SeloClassificacao({ lead, className, neutro }: {
   lead: CrmLead; className?: string
@@ -107,15 +118,15 @@ export default function ClassificadorConversas({ leads, toast }: Props) {
         <p className="text-[11px] font-bold uppercase tracking-wider text-foreground/50">
           Leitura das conversas pela IA
         </p>
-        <span className="text-[11px] text-muted-foreground">
-          {classificadas.length} de {total} analisada{total > 1 ? 's' : ''}
-          {nHistoricas > 0 && <> · inclui {nHistoricas} do histórico da loja</>}
+        <span className="text-[11px] text-muted-foreground"
+          title={nHistoricas > 0 ? `inclui ${nHistoricas} do histórico da loja` : undefined}>
+          {classificadas.length} de {total} lidas
         </span>
         <button
           type="button"
           onClick={analisar}
           disabled={rodando}
-          className="ml-auto flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-1.5 text-[11px] font-bold text-primary transition-colors hover:bg-primary/20 disabled:opacity-60"
+          className="ml-auto flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-60"
         >
           {rodando ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
           {rodando
@@ -132,22 +143,26 @@ export default function ClassificadorConversas({ leads, toast }: Props) {
           </p>
         ) : (
           <>
-            <div className="flex flex-wrap gap-2">
-              {contagem.map(({ r, n }) => {
-                const { label, classe, Icone } = ESTILO[r]
-                return (
-                  <span key={r} className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold', classe)}>
-                    <Icone className="h-3.5 w-3.5 shrink-0" />
-                    {n} {label.toLowerCase()}
-                  </span>
-                )
-              })}
+            <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted/50">
+              {contagem.map(({ r, n }) => (
+                <span key={r} className={cn('h-full border-r-2 border-card last:border-r-0', COR_BARRA[r])}
+                  style={{ width: `${(n / classificadas.length) * 100}%` }}
+                  title={`${n} ${ESTILO[r].label.toLowerCase()}`} />
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+              {contagem.map(({ r, n }) => (
+                <span key={r} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className={cn('h-2.5 w-2.5 rounded-sm', COR_BARRA[r])} aria-hidden="true" />
+                  <span className="font-semibold tabular-nums text-foreground">{n}</span> {ESTILO[r].label.toLowerCase()}
+                </span>
+              ))}
             </div>
 
             {motivosPerdidas.length > 0 && (
               <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
                 <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-foreground/45">
-                  Por que perdemos (nas palavras da IA)
+                  Por que perdemos
                 </p>
                 <ul className="space-y-1">
                   {motivosPerdidas.map((m, i) => (

@@ -31,12 +31,13 @@ type Leitura = { falhas?: string[]; objecoes?: string[]; preco?: string; numeros
 
 const ASSUNTOS: [FiltroAssunto, string][] = [['tudo', 'Tudo'], ['venda', 'Venda'], ['pos_venda', 'Pós-venda']]
 
+/** 11/12 (Lucca): faixa única com divisórias no lugar de 6 cartõezinhos; a explicação
+ *  de cada número vai pro tooltip, não pra tela */
 function Numero({ rotulo, valor, sub }: { rotulo: string; valor: string | number; sub?: string }) {
   return (
-    <div className="rounded-lg border px-3 py-2.5">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{rotulo}</p>
-      <p className="font-display text-lg font-bold tabular-nums text-foreground">{valor}</p>
-      {sub && <p className="text-[11px] text-muted-foreground">{sub}</p>}
+    <div className="px-3 py-3 text-center" title={sub}>
+      <p className="font-display text-xl font-bold tabular-nums text-foreground">{valor}</p>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">{rotulo}</p>
     </div>
   )
 }
@@ -202,14 +203,13 @@ Não cite nome de atendente.`
       </div>
 
       {/* DADOS BRUTOS: saem das mensagens e do CRM, nada aqui passa pela IA */}
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60">Dados brutos</p>
       {semNumeros ? (
         <p className="mb-5 rounded-lg bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
           Os números da equipe ainda não estão disponíveis (falta a migration 0029 no banco).
         </p>
       ) : (
-        <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          <Numero rotulo="Resposta no horário" valor={tempoLegivel(nu.medianaResposta)} sub="mediana, seg a sex, 8h às 18h" />
+        <div className="mb-6 grid grid-cols-2 divide-x divide-y divide-border/60 overflow-hidden rounded-lg border sm:grid-cols-3 sm:divide-y-0 lg:grid-cols-6">
+          <Numero rotulo="Tempo de resposta" valor={tempoLegivel(nu.medianaResposta)} sub="mediana, seg a sex, 8h às 18h" />
           <Numero rotulo="Esperas de +1h" valor={nu.esperasLongas} sub={`de ${nu.respostas} respostas`} />
           <Numero rotulo="Orçamentos" valor={nu.orcamentos} sub={`de ${recorte.length} conversas`} />
           <Numero rotulo="Medições" valor={nu.medicoes} sub="marcadas pela equipe" />
@@ -220,7 +220,6 @@ Não cite nome de atendente.`
       )}
 
       {/* LEITURA DA IA: etiquetas no trecho da equipe */}
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60">Leitura da IA</p>
       {r.lidas.length < MIN_LIDAS ? (
         <div className="flex items-center gap-3 rounded-lg bg-muted/40 px-4 py-3.5">
           <Sparkles className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />
@@ -291,9 +290,6 @@ Não cite nome de atendente.`
                   </section>
                 ) : null
               )}
-              <p className="text-xs text-muted-foreground">
-                Leitura da IA sobre as contagens acima. O que fazer a respeito fica com quem acompanha a equipe.
-              </p>
             </div>
           )}
         </>
