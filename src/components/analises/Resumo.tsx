@@ -10,12 +10,11 @@
  * "Faturou / Pedidos / Ticket" da antiga "Por canal" — os três diziam o mesmo número.
  */
 import { useId } from 'react'
-import { AlertTriangle, CheckCircle2, Lightbulb } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import ChartTooltip from '@/components/shared/ChartTooltip'
 import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { formatCurrency, cn } from '@/lib/utils'
-import type { ResumoDinheiro, Observacao, MesReceita } from '@/lib/analises'
+import type { ResumoDinheiro, MesReceita } from '@/lib/analises'
 import { NumeroAnimado, Delta } from './base'
 
 const reais = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `${v.toFixed(0)}`)
@@ -42,10 +41,8 @@ function Mini({ rotulo, valor, formatar, vazio, rodape, i }: {
 }
 
 export default function Resumo({
-  manchete, observacoes, dinheiro, rotuloComparacao, rotuloPeriodo, deltas, porMes, resetKey,
+  dinheiro, rotuloComparacao, rotuloPeriodo, deltas, porMes, resetKey,
 }: {
-  manchete: string
-  observacoes: Observacao[]
   dinheiro: ResumoDinheiro
   rotuloComparacao: string
   rotuloPeriodo: string
@@ -63,7 +60,7 @@ export default function Resumo({
       <div className="overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.08] via-card to-card shadow-sm dark:from-primary/[0.13]">
         <div className="grid gap-6 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:p-6">
           {/* esquerda: o número forte e os três que clareiam */}
-          <div className="flex flex-col justify-between gap-4">
+          <div className="flex flex-col justify-center gap-6">
             <div className="text-center sm:text-left">
               <p className="text-[11px] font-bold uppercase tracking-wider text-primary/80">
                 Faturamento · {rotuloPeriodo.toLowerCase()}
@@ -72,7 +69,6 @@ export default function Resumo({
                 <NumeroAnimado valor={dinheiro.receita} formatar={formatCurrency} />
               </p>
               <div className="mt-2"><Delta pct={deltas.receita} rotulo={rotuloComparacao} /></div>
-              <p className="mt-3 max-w-md text-sm leading-snug text-foreground/65">{manchete}</p>
             </div>
 
             <div className="grid grid-cols-3 divide-x divide-border/70 border-t border-border/70 pt-1">
@@ -138,27 +134,6 @@ export default function Resumo({
         </div>
       </div>
 
-      {observacoes.length > 0 && (
-        <ul className={cn('grid gap-3', observacoes.length >= 3 ? 'md:grid-cols-3' : observacoes.length === 2 ? 'md:grid-cols-2' : '')}>
-          {observacoes.slice(0, 3).map((o) => {
-            const Icone = o.tom === 'atencao' ? AlertTriangle : o.tom === 'bom' ? CheckCircle2 : Lightbulb
-            return (
-              <li key={o.texto}
-                className="flex items-start gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
-                <span className={cn('mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg',
-                  o.tom === 'atencao' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                    : o.tom === 'bom' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                    : 'bg-primary/10 text-primary')}>
-                  <Icone className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <p className="text-[13px] leading-snug text-foreground/75">
-                  {o.texto.charAt(0).toUpperCase() + o.texto.slice(1)}
-                </p>
-              </li>
-            )
-          })}
-        </ul>
-      )}
     </section>
   )
 }

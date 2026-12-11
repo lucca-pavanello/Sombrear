@@ -22,8 +22,8 @@ import { intervaloAtual, periodoAnterior, rotuloAnterior, variacaoPct } from '@/
 import {
   baseObjecoes, rankearObjecoes, coberturaIA, sensibilidadePreco,
   calcularFunil, demandaVsReceita, termometro, analiseDeCanal, temperaturaPorCanal,
-  resumoDinheiro, receitaPorMes, rentabilidadePorModelo, destaqueDeCanal,
-  manchete as montarManchete, observacoes as montarObservacoes,
+  resumoDinheiro, receitaPorMes, movimento, rentabilidadePorModelo, destaqueDeCanal,
+  manchete as montarManchete,
 } from '@/lib/analises'
 import { mesAMes } from '@/lib/relatorios/porCanal'
 import { acharCanal } from '@/components/agente/SeloOrigem'
@@ -37,7 +37,7 @@ import ResumosIA from '@/components/relatorios/ResumosIA'
 import { cn } from '@/lib/utils'
 
 import Resumo from '@/components/analises/Resumo'
-import FunilPeriodo from '@/components/analises/FunilPeriodo'
+import Movimento from '@/components/analises/Movimento'
 import Canais from '@/components/analises/Canais'
 import CoberturaIA from '@/components/analises/CoberturaIA'
 import ParedeObjecoes from '@/components/analises/ParedeObjecoes'
@@ -150,13 +150,13 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
       canaisMesAMes: mesAMes(data, canalDaVenda),
       destaqueCanal: destaqueDeCanal(canais),
       porMes: receitaPorMes(data),
+      movimento: movimento(leads, data, faixaAtual),
       porModelo: rentabilidadePorModelo(data, faixaAtual),
       deltas: {
         receita: anterior ? variacaoPct(dinheiro.receita, anterior.dinheiro.receita) : null,
         pedidos: anterior ? variacaoPct(dinheiro.pedidos, anterior.dinheiro.pedidos) : null,
         ticket: anterior ? variacaoPct(dinheiro.ticketPorPedido ?? 0, anterior.dinheiro.ticketPorPedido ?? 0) : null,
       },
-      observacoes: montarObservacoes(objecoes, demanda.linhas, dinheiro, base.analisadas.length),
       naoAnalisadoAnterior: baseAnterior.analisadas.length === 0,
     }
   }, [leads, data, faixaAtual, faixaAnterior, mapaTel])
@@ -241,8 +241,6 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
           )}
 
           <Resumo
-            manchete={manchete}
-            observacoes={calc.observacoes}
             dinheiro={calc.dinheiro}
             rotuloComparacao={rotuloComparacao}
             rotuloPeriodo={rotuloPeriodo}
@@ -251,7 +249,7 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
             resetKey={resetKey}
           />
 
-          <FunilPeriodo funil={calc.funil} />
+          <Movimento pontos={calc.movimento.pontos} granularidade={calc.movimento.granularidade} resetKey={resetKey} />
 
           <Canais canais={calc.canais} temperaturas={calc.temperaturas}
             porMes={calc.canaisMesAMes} destaque={calc.destaqueCanal} />
