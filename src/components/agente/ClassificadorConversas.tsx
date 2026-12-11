@@ -40,6 +40,11 @@ const DICA: Record<Resultado, string> = {
 const ORDEM: Resultado[] = ['venda', 'negociacao', 'perdida', 'pos_venda', 'sem_interesse', 'indefinido']
 
 
+/** Só o rótulo da leitura da IA ("Negociando"), pra quem mostra em tooltip. */
+export function rotuloClassificacao(lead: CrmLead): string | null {
+  return ESTILO[(lead.classificacao_ia ?? '') as Resultado]?.label ?? null
+}
+
 /** Selo compacto pra linha do lead. */
 export function SeloClassificacao({ lead, className, neutro }: {
   lead: CrmLead; className?: string

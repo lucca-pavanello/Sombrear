@@ -16,7 +16,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect'
 import { useCountUp } from '@/hooks/useCountUp'
 import {
   Bot, DollarSign, FileText, Moon, Users, CalendarCheck,
-  ChevronDown, ChevronUp, ChevronsUpDown, Phone, ChevronRight,
+  ChevronDown, ChevronUp, ChevronsUpDown, ChevronRight,
   MessageSquare, CheckCircle2, Bell, Check, HandCoins,
   Clock, MessageCircle,  ChevronLeft,
   Minimize2, Maximize2, FilePlus2, ExternalLink, Headset, Eye,
@@ -29,7 +29,7 @@ import AvisoErro from '@/components/shared/AvisoErro'
 import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import NovoOrcamentoForm from '@/components/orcamentos/NovoOrcamentoForm'
 import InsightsAmanda from '@/components/agente/InsightsAmanda'
-import ClassificadorConversas, { SeloClassificacao } from '@/components/agente/ClassificadorConversas'
+import ClassificadorConversas, { SeloClassificacao, rotuloClassificacao } from '@/components/agente/ClassificadorConversas'
 import { useProfile } from '@/hooks/useProfile'
 import { ADMIN_EMAIL } from '@/lib/constants'
 import { filterByPeriod } from '@/hooks/usePeriodFilter'
@@ -133,6 +133,33 @@ function fmtTime(iso: string | null) {
   if (!iso) return ''
   return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 }
+function fmtDiaMes(iso: string | null) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+}
+/** curto pra caber numa linha: "hoje 11:47", "ontem", "há 3 dias", senão dd/mm */
+function fmtRelativo(iso: string | null) {
+  if (!iso) return '—'
+  const dia = diaDaCasa(iso)
+  const hoje = diaDaCasa(new Date().toISOString())
+  if (!dia || !hoje) return '—'
+  const dias = Math.round((Date.parse(hoje) - Date.parse(dia)) / 86_400_000)
+  if (dias <= 0) return `hoje ${fmtTime(iso)}`
+  if (dias === 1) return 'ontem'
+  if (dias < 7) return `há ${dias} dias`
+  return fmtDiaMes(iso)
+}
+
+const PARTICULAS = new Set(['da', 'das', 'de', 'do', 'dos', 'e'])
+/** "MARIA DA SILVA" → "Maria da Silva"; nome já em caixa mista fica como veio */
+function nomeLegivel(nome: string | null) {
+  const t = nome?.trim()
+  if (!t) return 'Sem nome'
+  if (t !== t.toLocaleUpperCase('pt-BR') || t === t.toLocaleLowerCase('pt-BR')) return t
+  return t.toLocaleLowerCase('pt-BR').split(/\s+/)
+    .map((p, i) => i > 0 && PARTICULAS.has(p) ? p : p.charAt(0).toLocaleUpperCase('pt-BR') + p.slice(1))
+    .join(' ')
+}
 
 // ── Sistema de cores de status (paleta da marca) ──────────────────────────────
 
@@ -217,10 +244,52 @@ function KpiCard({ label, value, icon: Icon, sub, attention, destaque, delay, fo
   )
 }
 
-type LeadSortKey = 'created_at' | 'nome' | 'timestamp_ultima_msg' | 'origem' | 'valor' | 'status'
+type LeadSortKey = 'created_at' | 'nome' | 'timestamp_ultima_msg' | 'valor' | 'status'
 type LeadSort = { key: LeadSortKey; dir: 'asc' | 'desc' }
 
 type OrcSort  = { key: 'created_at' | 'modelo' | 'valor'; dir: 'asc' | 'desc' }
+
+/** Rótulo de cabeçalho que ordena a coluna; `discreto` = minúsculo, ao lado de outro */
+function BotaoOrdenar({ rotulo, ativo, dir, onClick, discreto }: {
+  rotulo: string; ativo: boolean; dir: 'asc' | 'desc'; onClick: () => void; discreto?: boolean
+}) {
+  return (
+    <button type="button" onClick={onClick}
+      className={cn('inline-flex items-center gap-1 uppercase tracking-wider transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 rounded',
+        discreto && 'normal-case tracking-normal font-normal',
+        ativo && 'text-foreground')}>
+      {rotulo}
+      {ativo
+        ? (dir === 'asc' ? <ChevronUp className="h-3 w-3 text-primary" /> : <ChevronDown className="h-3 w-3 text-primary" />)
+        : <ChevronsUpDown className="h-3 w-3 opacity-40" />}
+    </button>
+  )
+}
+
+/** Cabeçalho das listas do fim da página: título e contagem à esquerda, ações à direita */
+function CabecalhoLista({ icone: Icone, titulo, total, aberto, onAlternar, children }: {
+  icone: React.ElementType; titulo: string; total: number; aberto: boolean
+  onAlternar: () => void; children?: React.ReactNode
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+      <h2 className="mr-auto">
+        <button type="button" onClick={onAlternar} aria-expanded={aberto}
+          className="inline-flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+          <Icone className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          <span className="font-display text-sm font-semibold tracking-wide">{titulo}</span>
+          <span className="text-xs font-normal tabular-nums text-muted-foreground">{total}</span>
+        </button>
+      </h2>
+      {children}
+      <button type="button" onClick={onAlternar}
+        aria-label={aberto ? 'Recolher a lista' : 'Abrir a lista inteira'} title={aberto ? 'Recolher' : 'Ver todos'}
+        className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+        {aberto ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+      </button>
+    </div>
+  )
+}
 
 // ── Componente principal ─────────────────────────────────────────────────────
 /** Chip de canal: mostra quantos leads vieram dali e filtra a tela inteira */
@@ -634,9 +703,6 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
       let av: string, bv: string
       if (leadSort.key === 'nome') { av = a.nome ?? ''; bv = b.nome ?? '' }
       else if (leadSort.key === 'timestamp_ultima_msg') { av = a.timestamp_ultima_msg ?? ''; bv = b.timestamp_ultima_msg ?? '' }
-      // ordena pelo RÓTULO normalizado do canal, não pelo texto cru: assim "google" e
-      // "google_ads" ficam juntos em vez de separados por causa da grafia
-      else if (leadSort.key === 'origem') { av = acharOrigem(a.origem).rotulo; bv = acharOrigem(b.origem).rotulo }
       else if (leadSort.key === 'status') { av = a.status_lead ?? ''; bv = b.status_lead ?? '' }
       else { av = a.created_at; bv = b.created_at }
 
@@ -704,32 +770,23 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
   }
 
   // ── Th helpers ───────────────────────────────────────────────────────────────
-  function LeadTh({ label, k }: { label: string; k?: LeadSortKey }) {
-    const active = k && leadSort.key === k
+  function ordenarLeads(k: LeadSortKey) {
+    setLeadSort(s => s.key === k ? { key: k, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: 'desc' })
+  }
+
+  function LeadTh({ label, k, align = 'left' }: { label: string; k: LeadSortKey; align?: 'left' | 'right' }) {
     return (
-      <th className={cn(tabela.th, tabela.regua, 'text-center', k && tabela.thOrdenavel)}
-        onClick={() => k && setLeadSort(s => s.key === k ? { key: k, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: 'desc' })}>
-        <span className="inline-flex items-center gap-1 justify-center">
-          {label}
-          {k && (active
-            ? (leadSort.dir === 'asc' ? <ChevronUp className="h-3 w-3 text-primary" /> : <ChevronDown className="h-3 w-3 text-primary" />)
-            : <ChevronsUpDown className="h-3 w-3 opacity-40" />)}
-        </span>
+      <th className={cn(tabela.th, align === 'right' ? 'text-right' : 'text-left')}>
+        <BotaoOrdenar rotulo={label} ativo={leadSort.key === k} dir={leadSort.dir} onClick={() => ordenarLeads(k)} />
       </th>
     )
   }
 
-  function OrcTh({ label, k }: { label: string; k?: 'created_at' | 'modelo' | 'valor' }) {
-    const active = k && orcSort.key === k
+  function OrcTh({ label, k, align = 'left' }: { label: string; k: OrcSort['key']; align?: 'left' | 'right' }) {
     return (
-      <th className={cn(tabela.th, tabela.regua, 'text-center', k && tabela.thOrdenavel)}
-        onClick={() => k && setOrcSort(s => s.key === k ? { key: k, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: 'desc' })}>
-        <span className="inline-flex items-center gap-1 justify-center">
-          {label}
-          {k && (active
-            ? (orcSort.dir === 'asc' ? <ChevronUp className="h-3 w-3 text-primary" /> : <ChevronDown className="h-3 w-3 text-primary" />)
-            : <ChevronsUpDown className="h-3 w-3 opacity-40" />)}
-        </span>
+      <th className={cn(tabela.th, align === 'right' ? 'text-right' : 'text-left')}>
+        <BotaoOrdenar rotulo={label} ativo={orcSort.key === k} dir={orcSort.dir}
+          onClick={() => setOrcSort(s => s.key === k ? { key: k, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: 'desc' })} />
       </th>
     )
   }
@@ -894,64 +951,51 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
 
       {/* ── Tabela de Leads ── */}
       <div id="leads-agente" className="scroll-mt-20 rounded-xl border bg-card shadow-sm">
-        {/* Header centralizado — clicável para colapsar */}
-        <button
-          type="button"
-          onClick={() => { setLeadsCollapsed(v => !v); setLeadsPage(1) }}
-          aria-expanded={!leadsCollapsed}
-          className="relative flex w-full items-center justify-center border-b px-5 py-4 hover:bg-muted/30 transition-colors rounded-t-xl"
+        <CabecalhoLista
+          icone={Bot}
+          titulo="Leads"
+          total={leadsVisiveis.length}
+          aberto={!leadsCollapsed}
+          onAlternar={() => { setLeadsCollapsed(v => !v); setLeadsPage(1) }}
         >
-          <div className="flex items-center gap-2">
-            <Bot className="h-4 w-4 text-primary" />
-            <h2 className="font-display text-sm font-semibold tracking-wide">Leads do Agente IA</h2>
-            <span className="text-xs text-muted-foreground">{leadsVisiveis.length} lead{leadsVisiveis.length !== 1 ? 's' : ''}</span>
+          {/* O eco do canal existe porque o filtro vive ACIMA do card — quem chega aqui
+              vendo 17 linhas em vez de 87 não tinha como saber por quê, nem como voltar. */}
+          {origemFiltro !== 'todas' && (
+            <button
+              type="button"
+              onClick={() => setOrigemFiltro('todas')}
+              title="Remover o filtro de canal"
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-muted/40"
+            >
+              {acharOrigem(origemFiltro).rotulo}
+              <X className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
+          <div className="relative w-full sm:w-56">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" aria-hidden="true" />
+            <input
+              type="search"
+              value={busca}
+              onChange={e => setBusca(e.target.value)}
+              placeholder="Nome ou telefone…"
+              aria-label="Buscar lead por nome ou telefone"
+              className={cn(campoBusca, 'py-1.5')}
+            />
           </div>
-          <span className="absolute right-4 rounded-lg p-1.5 text-muted-foreground">
-            {leadsCollapsed ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
-          </span>
-        </button>
+          <button
+            type="button"
+            onClick={exportarLeads}
+            disabled={leadsVisiveis.length === 0}
+            title="Baixar em CSV tudo que está filtrado, não só esta página"
+            className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:bg-muted/40 disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            CSV
+          </button>
+        </CabecalhoLista>
 
         {(
           <>
-            {/* Barra de ferramentas da tabela: busca, eco do filtro ativo e exportação.
-                O eco existe porque o filtro de canal vive ACIMA do card — quem chega aqui
-                vendo 17 linhas em vez de 87 não tinha como saber por quê, nem como voltar. */}
-            {!leadsCollapsed && <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-              <div className="relative min-w-[200px] flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" aria-hidden="true" />
-                <input
-                  type="search"
-                  value={busca}
-                  onChange={e => setBusca(e.target.value)}
-                  placeholder="Buscar por nome ou telefone…"
-                  aria-label="Buscar lead por nome ou telefone"
-                  className={campoBusca}
-                />
-              </div>
-
-              {origemFiltro !== 'todas' && (
-                <button
-                  type="button"
-                  onClick={() => setOrigemFiltro('todas')}
-                  title="Remover o filtro de canal"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
-                >
-                  {acharOrigem(origemFiltro).rotulo}
-                  <X className="h-3 w-3" aria-hidden="true" />
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={exportarLeads}
-                disabled={leadsVisiveis.length === 0}
-                title="Baixar em CSV tudo que está filtrado, não só esta página"
-                className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-50"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Exportar
-              </button>
-            </div>}
 
             {leadsVisiveis.length === 0 ? (
             <div className="py-12 text-center space-y-1">
@@ -974,15 +1018,18 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className={tabela.theadRow}>
-                      <LeadTh label="Entrada"       k="created_at" />
-                      <LeadTh label="Nome"           k="nome" />
-                      <LeadTh label="Origem" k="origem" />
-                      <th className={cn(tabela.th, tabela.regua, 'text-center')}>WhatsApp</th>
-                      <th className={cn(tabela.th, tabela.regua, 'text-center')}>Modelo / Ambiente</th>
-                      <LeadTh label="Último valor" k="valor" />
-                      <LeadTh label="Últ. mensagem"  k="timestamp_ultima_msg" />
-                      <LeadTh label="Status" k="status" />
-                      <th className="whitespace-nowrap px-4 py-3 text-center text-xs font-semibold text-muted-foreground">Ação</th>
+                      {/* Cliente ordena por nome; "entrada" (a data da linha de baixo) volta à ordem padrão */}
+                      <th className={cn(tabela.th, 'text-left')}>
+                        <span className="inline-flex items-center gap-2">
+                          <BotaoOrdenar rotulo="Cliente" ativo={leadSort.key === 'nome'} dir={leadSort.dir} onClick={() => ordenarLeads('nome')} />
+                          <BotaoOrdenar rotulo="entrada" ativo={leadSort.key === 'created_at'} dir={leadSort.dir} onClick={() => ordenarLeads('created_at')} discreto />
+                        </span>
+                      </th>
+                      <th className={cn(tabela.th, 'text-left')}>Interesse</th>
+                      <LeadTh label="Último valor" k="valor" align="right" />
+                      <LeadTh label="Última msg" k="timestamp_ultima_msg" />
+                      <LeadTh label="Situação" k="status" />
+                      <th className={cn(tabela.th, 'text-right')}><span className="sr-only">Ações</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -992,6 +1039,11 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                       const foraEntr  = isForaDoHorario(lead.created_at)
                       const expanded  = expandedId === lead.id
                       const emEspera  = !conv && horasDecorridas(lead.timestamp_ultima_msg) > ESPERA_HORAS
+                      const origem    = acharOrigem(lead.origem)
+                      const IconeOrigem = origem.icone
+                      const leituraIA = rotuloClassificacao(lead)
+                      const valorNum  = lead.ultimo_valor_cotado ? parseFloat(lead.ultimo_valor_cotado) : NaN
+                      const valorTxt  = !Number.isNaN(valorNum) ? formatCurrency(valorNum) : (lead.ultimo_valor_cotado ?? null)
 
                       return (
                         <React.Fragment key={lead.id}>
@@ -1007,82 +1059,80 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                             )}
                             onClick={() => setExpandedId(expanded ? null : lead.id)}
                           >
-                            <td className="px-4 py-3.5 text-center text-muted-foreground tabular-nums whitespace-nowrap border-r border-border/20">
-                              <span className="block">{fmtDate(lead.created_at)}</span>
-                              <span className="flex items-center justify-center gap-1 text-xs opacity-70">
-                                {fmtTime(lead.created_at)}
-                                {foraEntr && <Moon className="h-2.5 w-2.5 text-amber-500" />}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3.5 text-center font-medium border-r border-border/20">
-                              <span className="block">{lead.nome ?? '—'}</span>
-                              <span className="mt-1 flex flex-wrap items-center justify-center gap-1">
-                                <SeloClassificacao lead={lead} neutro />
-                                {estaComEquipe(lead) && <SeloComEquipe />}
-                              </span>
-                            </td>
-                            <td className="border-r border-border/20 px-4 py-3.5 text-center">
-                              {/* clicar no selo filtra por aquele canal — é o gesto que a
-                                  pessoa tenta ao ver a coluna e querer "só os do Google" */}
-                              <button
-                                type="button"
-                                onClick={() => setOrigemFiltro(acharCanal(lead.origem).id)}
-                                title={`Ver só os leads de ${acharCanal(lead.origem).rotulo}`}
-                                className="rounded-full transition-opacity hover:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                              >
-                                <SeloOrigem origem={lead.origem} campanha={lead.origem_campanha} neutro />
-                              </button>
-                            </td>
-                            <td className="px-4 py-3.5 text-center border-r border-border/20" onClick={() => setExpandedId(expanded ? null : lead.id)}>
-                              {lead.whatsapp ? (
-                                <span className="flex items-center justify-center gap-1.5">
-                                  <span className="text-muted-foreground text-xs flex items-center gap-1">
-                                    <Phone className="h-3 w-3 shrink-0" />
-                                    {lead.whatsapp}
+                            <td className="px-4 py-2">
+                              <span className="flex max-w-[15rem] items-center gap-1.5">
+                                <span className={cn('truncate font-semibold', !lead.nome && 'font-normal text-muted-foreground')} title={lead.nome ?? undefined}>
+                                  {nomeLegivel(lead.nome)}
+                                </span>
+                                {estaComEquipe(lead) && (
+                                  <span title="Com a equipe: uma atendente assumiu esta conversa e a IA não responde aqui"
+                                    aria-label="Com a equipe" className="shrink-0 text-muted-foreground">
+                                    <Headset className="h-3.5 w-3.5" aria-hidden="true" />
                                   </span>
+                                )}
+                              </span>
+                              <span className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
+                                {/* clicar no ícone filtra por aquele canal — o gesto de quem quer "só os do Google" */}
+                                <button
+                                  type="button"
+                                  onClick={(e) => { e.stopPropagation(); setOrigemFiltro(acharCanal(lead.origem).id) }}
+                                  title={`${lead.origem_campanha ? `${origem.rotulo} · ${lead.origem_campanha}` : origem.rotulo} — ver só os leads deste canal`}
+                                  aria-label={`Ver só os leads de ${acharCanal(lead.origem).rotulo}`}
+                                  className="rounded transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                                >
+                                  <IconeOrigem className="h-3 w-3" aria-hidden="true" />
+                                </button>
+                                <span title={`Entrou em ${fmtDate(lead.created_at)} às ${fmtTime(lead.created_at)}`}>
+                                  entrou {fmtDiaMes(lead.created_at)}
+                                </span>
+                                {foraEntr && (
+                                  <span title="Entrou fora do horário comercial">
+                                    <Moon className="h-2.5 w-2.5 text-amber-500" aria-hidden="true" />
+                                  </span>
+                                )}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2">
+                              <span className="block max-w-[14rem] truncate"
+                                title={[lead.modelo_interesse, lead.ambiente].filter(Boolean).join(' · ') || undefined}>
+                                {lead.modelo_interesse ? <span className="font-medium">{lead.modelo_interesse}</span> : !lead.ambiente && <span className="text-muted-foreground">—</span>}
+                                {lead.ambiente && <span className="text-muted-foreground">{lead.modelo_interesse ? ' · ' : ''}{lead.ambiente}</span>}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2 text-right font-semibold tabular-nums whitespace-nowrap">
+                              {valorTxt ?? <span className="font-normal text-muted-foreground">—</span>}
+                            </td>
+                            <td className="px-4 py-2 tabular-nums whitespace-nowrap text-muted-foreground"
+                              title={lead.timestamp_ultima_msg
+                                ? `${fmtDate(lead.timestamp_ultima_msg)} às ${fmtTime(lead.timestamp_ultima_msg)}${foraMsg ? ' · fora do horário comercial' : ''}${emEspera ? ' · esperando resposta' : ''}`
+                                : undefined}>
+                              <span className="inline-flex items-center gap-1">
+                                {emEspera && <Clock className="h-3 w-3 shrink-0 text-amber-500" aria-hidden="true" />}
+                                {fmtRelativo(lead.timestamp_ultima_msg)}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2">
+                              <SeloStatus status={lead.status_lead} motivo={lead.status_motivo}
+                                extra={leituraIA ? `Leitura da IA: ${leituraIA}` : undefined} />
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex items-center justify-end gap-1">
+                                {lead.whatsapp && (
                                   <a
                                     href={`https://wa.me/${formatWaNumber(lead.whatsapp)}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     onClick={(e) => e.stopPropagation()}
-                                    title="Abrir no WhatsApp"
-                                    className="flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
+                                    title={`WhatsApp ${lead.whatsapp}`}
+                                    aria-label={`Abrir ${lead.whatsapp} no WhatsApp`}
+                                    className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                   >
-                                    <MessageCircle className="h-3 w-3 shrink-0" />
-                                    WA
+                                    <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                                   </a>
-                                </span>
-                              ) : (
-                                <span className="text-muted-foreground">—</span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3.5 text-center border-r border-border/20" onClick={() => setExpandedId(expanded ? null : lead.id)}>
-                              <span className="block font-medium">{lead.modelo_interesse ?? '—'}</span>
-                              {lead.ambiente && <span className="text-xs text-muted-foreground">{lead.ambiente}</span>}
-                            </td>
-                            <td className="px-4 py-3.5 text-center font-medium tabular-nums border-r border-border/20" onClick={() => setExpandedId(expanded ? null : lead.id)}>
-                              {lead.ultimo_valor_cotado && !isNaN(parseFloat(lead.ultimo_valor_cotado))
-                                ? formatCurrency(parseFloat(lead.ultimo_valor_cotado))
-                                : (lead.ultimo_valor_cotado ?? '—')}
-                            </td>
-                            <td className="px-4 py-3.5 text-center tabular-nums whitespace-nowrap border-r border-border/20" onClick={() => setExpandedId(expanded ? null : lead.id)}>
-                              <span className="flex items-center justify-center gap-1 text-sm text-muted-foreground">
-                                {emEspera && <Clock className="h-3 w-3 text-amber-500 shrink-0" />}
-                                {fmtDate(lead.timestamp_ultima_msg)}
-                              </span>
-                              <span className="flex items-center justify-center gap-1 text-xs opacity-70">
-                                {fmtTime(lead.timestamp_ultima_msg)}
-                                {foraMsg && <MessageSquare className="h-2.5 w-2.5 text-amber-500" />}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3.5 text-center border-r border-border/20" onClick={() => setExpandedId(expanded ? null : lead.id)}>
-                              <SeloStatus status={lead.status_lead} motivo={lead.status_motivo} />
-                            </td>
-                            <td className="px-4 py-3.5 text-center">
-                              <div className="inline-flex items-center gap-1.5 justify-center">
+                                )}
                                 {!conv && (
                                   confirmId === lead.id ? (
-                                    <div className="flex items-center justify-center gap-1">
+                                    <div className="flex items-center gap-1">
                                       <button
                                         onClick={(e) => {
                                           e.stopPropagation()
@@ -1098,13 +1148,13 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                                           setConfirmId(null)
                                         }}
                                         disabled={marcando}
-                                        className="rounded-lg bg-primary px-2.5 py-1 text-xs font-semibold text-white hover:bg-primary/90 disabled:opacity-60 transition-colors"
+                                        className="rounded-md bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60 transition-colors"
                                       >
                                         {marcando ? '…' : <><Check className="inline h-3 w-3 mr-1" />Confirmar</>}
                                       </button>
                                       <button
                                         onClick={(e) => { e.stopPropagation(); setConfirmId(null) }}
-                                        className="rounded-lg border px-2 py-1 text-xs text-muted-foreground hover:bg-muted transition-colors"
+                                        className="rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted transition-colors"
                                       >
                                         Não
                                       </button>
@@ -1113,9 +1163,9 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                                     <button
                                       onClick={(e) => { e.stopPropagation(); setConfirmId(lead.id) }}
                                       title="Marca este lead como convertido no CRM. Para registrar o faturamento, feche o orçamento correspondente na aba Planilha."
-                                      className="flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:border-primary/50 hover:text-primary hover:bg-primary/5 transition-colors"
+                                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
-                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                                       Converteu
                                     </button>
                                   )
@@ -1127,14 +1177,17 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                                     rel="noopener noreferrer"
                                     onClick={(e) => e.stopPropagation()}
                                     title="Abrir conversa no Chatwoot"
-                                    className="rounded-lg border p-1.5 text-muted-foreground hover:border-primary/50 hover:text-primary hover:bg-primary/5 transition-colors"
+                                    aria-label="Abrir conversa no Chatwoot"
+                                    className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                   >
-                                    <MessageSquare className="h-3.5 w-3.5" />
+                                    <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
                                   </a>
                                 )}
                                 <button
                                   onClick={(e) => { e.stopPropagation(); setExpandedId(expanded ? null : lead.id) }}
-                                  className="rounded p-1 hover:bg-muted transition-colors"
+                                  aria-label={expanded ? 'Recolher detalhes' : 'Ver detalhes'}
+                                  aria-expanded={expanded}
+                                  className="rounded-md p-1 hover:bg-muted transition-colors"
                                 >
                                   <ChevronRight className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${expanded ? 'rotate-90' : ''}`} />
                                 </button>
@@ -1144,7 +1197,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
 
                           {expanded && (
                             <tr key={`${lead.id}-exp`} className="border-b bg-muted/10">
-                              <td colSpan={9} className="px-6 py-5">
+                              <td colSpan={6} className="px-6 py-5">
                                 <div className="mx-auto w-full max-w-4xl space-y-4">
                                 {lead.resumo_conversa && (
                                   <div className="rounded-xl border bg-card p-4">
@@ -1202,7 +1255,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                                             <span key={o.id}
                                               className="inline-flex items-center gap-2 rounded-lg border bg-background px-2.5 py-1.5 text-xs">
                                               <FileText className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
-                                              <span className="font-medium">{o.modelo ?? '—'}</span>
+                                              {o.modelo ? <span className="font-medium">{o.modelo}</span> : !o.ambiente && <span className="text-muted-foreground">—</span>}
                                               {o.largura && o.altura && (
                                                 <span className="tabular-nums text-muted-foreground">{o.largura}×{o.altura}m</span>
                                               )}
@@ -1294,7 +1347,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                           </span>
                           <div className="flex items-center gap-1.5">
                             {lead.ultimo_valor_cotado && !isNaN(parseFloat(lead.ultimo_valor_cotado)) && (
-                              <span className="text-sm font-bold text-primary">{formatCurrency(parseFloat(lead.ultimo_valor_cotado))}</span>
+                              <span className="text-sm font-bold tabular-nums">{formatCurrency(parseFloat(lead.ultimo_valor_cotado))}</span>
                             )}
                             {!conv && (
                               mobileConfirmId === lead.id ? (
@@ -1432,22 +1485,13 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
         <AvisoErro mensagem="Não consegui ler os orçamentos da IA agora." aoTentar={() => void refetchOrc()} />
       )}
       <div className="rounded-xl border bg-card shadow-sm">
-        {/* Header centralizado — clicável para colapsar */}
-        <button
-          type="button"
-          onClick={() => { setOrcsCollapsed(v => !v); setOrcsPage(1) }}
-          aria-expanded={!orcsCollapsed}
-          className="relative flex w-full items-center justify-center border-b px-5 py-4 hover:bg-muted/30 transition-colors rounded-t-xl"
-        >
-          <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-primary" />
-            <h2 className="font-display text-sm font-semibold tracking-wide">Orçamentos gerados pela IA</h2>
-            <span className="text-xs text-muted-foreground">{orcFiltrados.length} orçamento{orcFiltrados.length !== 1 ? 's' : ''}</span>
-          </div>
-          <span className="absolute right-4 rounded-lg p-1.5 text-muted-foreground">
-            {orcsCollapsed ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
-          </span>
-        </button>
+        <CabecalhoLista
+          icone={FileText}
+          titulo="Orçamentos da IA"
+          total={orcFiltrados.length}
+          aberto={!orcsCollapsed}
+          onAlternar={() => { setOrcsCollapsed(v => !v); setOrcsPage(1) }}
+        />
 
         {(
           orcFiltrados.length === 0 ? (
@@ -1465,71 +1509,70 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                   <thead>
                     <tr className={tabela.theadRow}>
                       <OrcTh label="Data" k="created_at" />
-                      <th className={cn(tabela.th, tabela.regua, 'text-center')}>Cliente</th>
-                      <OrcTh label="Modelo" k="modelo" />
-                      <th className={cn(tabela.th, tabela.regua, 'text-center')}>Medidas / Qtd</th>
-                      <th className={cn(tabela.th, tabela.regua, 'text-center')}>Tecido / Acab.</th>
-                      {/* custo e margem são de admin no dash inteiro — aqui não podia ser diferente */}
-                      {ehAdmin && (
-                        <th className={cn(tabela.th, tabela.regua, 'text-center')}>Custo</th>
-                      )}
-                      <th className={cn(tabela.th, tabela.regua, 'text-center')}>Produto</th>
-                      <th className={cn(tabela.th, tabela.regua, 'text-center')}>Colocação</th>
-                      <OrcTh label="Total" k="valor" />
+                      <th className={cn(tabela.th, 'text-left')}>Cliente</th>
+                      <OrcTh label="Produto" k="modelo" />
+                      <th className={cn(tabela.th, 'text-left')}>Medidas</th>
+                      <th className={cn(tabela.th, 'text-left')}>Tecido</th>
+                      <OrcTh label="Total" k="valor" align="right" />
                     </tr>
                   </thead>
                   <tbody>
                     {paginatedOrcs.map((o, rowIdx) => {
                       const total = (o.valor_venda_total_base ?? 0) + (o.valor_venda_acabamento_total ?? 0) + (o.valor_colocacao ?? 0)
                       const dono = leadPorOrc.get(o.id)
-                      const custoBase = o.custo_total_base != null ? formatCurrency(o.custo_total_base) : null
-                      const custoAcab = o.custo_acabamento_total != null ? formatCurrency(o.custo_acabamento_total) : null
+                      const origemDono = dono ? acharOrigem(dono.origem) : null
+                      const IconeOrigem = origemDono?.icone
+                      // custo e margem são de admin no dash inteiro — aqui não podia ser diferente
+                      const custo = o.custo_total_base != null || o.custo_acabamento_total != null
+                        ? (o.custo_total_base ?? 0) + (o.custo_acabamento_total ?? 0) : null
+                      const detalheTotal = [
+                        ehAdmin && custo != null ? `Custo ${formatCurrency(custo)}` : null,
+                        o.valor_venda_total_base != null
+                          ? `Produto ${formatCurrency((o.valor_venda_total_base ?? 0) + (o.valor_venda_acabamento_total ?? 0))}` : null,
+                        o.valor_colocacao != null ? `Colocação ${formatCurrency(o.valor_colocacao)}` : null,
+                      ].filter(Boolean).join(' · ')
                       return (
-                        <tr key={o.id} className={`border-b last:border-0 transition-colors ${rowIdx % 2 === 1 ? 'bg-muted/[0.15] hover:bg-muted/30' : 'hover:bg-primary/[0.04]'}`}>
-                          <td className="px-4 py-3.5 text-center text-muted-foreground tabular-nums whitespace-nowrap border-r border-border/20">
-                            <span className="block">{fmtDate(o.created_at)}</span>
-                            <span className="text-xs opacity-70">{fmtTime(o.created_at)}</span>
+                        <tr key={o.id} className={cn('border-b last:border-0 transition-colors hover:bg-muted/30', rowIdx % 2 === 1 && 'bg-muted/[0.15]')}>
+                          <td className="px-4 py-2.5 text-muted-foreground tabular-nums whitespace-nowrap"
+                            title={`${fmtDate(o.created_at)} às ${fmtTime(o.created_at)}`}>
+                            {fmtDiaMes(o.created_at)}
                           </td>
-                          <td className="border-r border-border/20 px-4 py-3.5 text-center">
+                          <td className="px-4 py-2.5">
                             {dono ? (
-                              <>
-                                <span className="block truncate font-medium" title={dono.nome ?? undefined}>
-                                  {dono.nome ?? 'Sem nome'}
-                                </span>
-                                <SeloOrigem origem={dono.origem} campanha={dono.origem_campanha}
-                                  className="mt-1" />
-                              </>
+                              <span className="flex max-w-[13rem] items-center gap-1.5">
+                                {IconeOrigem && (
+                                  <span title={dono.origem_campanha ? `${origemDono!.rotulo} · ${dono.origem_campanha}` : origemDono!.rotulo}
+                                    className="shrink-0 text-muted-foreground">
+                                    <IconeOrigem className="h-3 w-3" aria-hidden="true" />
+                                  </span>
+                                )}
+                                <span className="truncate font-medium" title={dono.nome ?? undefined}>{nomeLegivel(dono.nome)}</span>
+                              </span>
                             ) : (
-                              <span className="text-xs text-muted-foreground/50">sem lead vinculado</span>
+                              <span className="text-xs text-muted-foreground/60">sem lead vinculado</span>
                             )}
                           </td>
-                          <td className="border-r border-border/20 px-4 py-3.5 text-center">
-                            <span className="block font-medium">{o.modelo ?? '—'}</span>
-                            {o.ambiente && <span className="text-xs text-muted-foreground">{o.ambiente}</span>}
-                          </td>
-                          <td className="px-4 py-3.5 text-center tabular-nums whitespace-nowrap border-r border-border/20">
-                            <span className="block">
-                              {o.largura && o.altura ? `${o.largura}×${o.altura}m` : '—'}
-                              {o.quantidade && o.quantidade > 1 ? ` (×${o.quantidade})` : ''}
+                          <td className="px-4 py-2.5">
+                            <span className="block max-w-[14rem] truncate" title={[o.modelo, o.ambiente].filter(Boolean).join(' · ') || undefined}>
+                              <span className="font-medium">{o.modelo ?? '—'}</span>
+                              {o.ambiente && <span className="text-muted-foreground">{o.modelo ? ' · ' : ''}{o.ambiente}</span>}
                             </span>
                           </td>
-                          <td className="px-4 py-3.5 text-center border-r border-border/20">
-                            <span className="block">{o.tecido ?? '—'}</span>
-                            {o.acabamento && <span className="text-xs text-muted-foreground">{o.acabamento}</span>}
+                          <td className="px-4 py-2.5 tabular-nums whitespace-nowrap">
+                            {o.largura && o.altura ? `${o.largura}×${o.altura}m` : <span className="text-muted-foreground">—</span>}
+                            {o.quantidade && o.quantidade > 1 ? <span className="text-muted-foreground"> ×{o.quantidade}</span> : null}
                           </td>
-                          {ehAdmin && (
-                            <td className="border-r border-border/20 px-4 py-3.5 text-center tabular-nums text-muted-foreground">
-                              {custoBase ? <span className="block">{custoBase}</span> : <span>—</span>}
-                              {custoAcab && <span className="text-xs opacity-70">{custoAcab}</span>}
-                            </td>
-                          )}
-                          <td className="border-r border-border/20 px-4 py-3.5 text-center tabular-nums">
-                            {o.valor_venda_total_base != null
-                              ? formatCurrency((o.valor_venda_total_base ?? 0) + (o.valor_venda_acabamento_total ?? 0))
-                              : '—'}
+                          <td className="px-4 py-2.5">
+                            <span className="block max-w-[14rem] truncate" title={[o.tecido, o.acabamento].filter(Boolean).join(' · ') || undefined}>
+                              {o.tecido ?? <span className="text-muted-foreground">—</span>}
+                              {o.acabamento && <span className="text-muted-foreground"> · {o.acabamento}</span>}
+                            </span>
                           </td>
-                          <td className="px-4 py-3.5 text-center tabular-nums text-muted-foreground border-r border-border/20">{o.valor_colocacao != null ? formatCurrency(o.valor_colocacao) : '—'}</td>
-                          <td className="px-4 py-3.5 text-center font-bold text-primary tabular-nums">{total > 0 ? formatCurrency(total) : '—'}</td>
+                          <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap" title={detalheTotal || undefined}>
+                            {total > 0
+                              ? <span className="font-bold">{formatCurrency(total)}</span>
+                              : <span className="text-muted-foreground">—</span>}
+                          </td>
                         </tr>
                       )
                     })}
@@ -1551,7 +1594,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                             {[o.modelo, o.ambiente].filter(Boolean).join(' · ') || '—'}
                           </p>
                         </div>
-                        {total > 0 && <span className="shrink-0 text-sm font-bold text-primary tabular-nums">{formatCurrency(total)}</span>}
+                        {total > 0 && <span className="shrink-0 text-sm font-bold tabular-nums">{formatCurrency(total)}</span>}
                       </div>
                       <p className="text-xs text-muted-foreground">
                         {o.largura && o.altura ? `${o.largura}×${o.altura}m · ` : ''}{o.tecido ?? ''}
