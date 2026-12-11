@@ -5,10 +5,9 @@ import { useProfile } from '@/hooks/useProfile'
 import { ADMIN_EMAIL } from '@/lib/constants'
 import { tabela } from '@/components/shared/estilos'
 import {
-  Blinds, Calculator, CheckCircle2, ChevronDown, CircleDollarSign, Cog, Download, FileSpreadsheet, FileText, Layers, Loader2, Pencil, Percent, Printer, Ruler, Search, Settings2, Sparkles, Tag, TriangleAlert, Wrench,
+  Blinds, Calculator, ChevronDown, CircleDollarSign, Cog, Download, FileSpreadsheet, FileText, Layers, Loader2, Pencil, Percent, Printer, Ruler, Search, Settings2, Sparkles, Tag, Wrench,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { useCountUp } from '@/hooks/useCountUp'
 import PrecosGrid, { ColunaDef } from './PrecosGrid'
 import PrecosIA from './PrecosIA'
 import { GRUPOS, TABELAS as TABELAS_EXPORT, baixarPrecosExcel, baixarPrecosPDF } from '@/lib/exportarPrecos'
@@ -86,88 +85,21 @@ export default function TabPrecos({ toast }: Props) {
     catch { toast('error', 'Erro ao adicionar — confira os dados') }
   }
 
-  const { data: kpiTecidos } = usePrecosTecidos()
-  const { data: kpiPromos } = usePrecosPromocoes()
-  const { data: kpiParams } = usePrecosParametros()
-  const { data: kpiFamilias } = usePrecosFerragemFamilias()
-  const promosAtivas = (kpiPromos ?? []).filter(p => statusPromocao(p) === 'ativa').length
-  const promosVencendo = (kpiPromos ?? []).filter(p => statusPromocao(p) === 'ativa'
-    && (new Date(p.fim + 'T23:59:59').getTime() - Date.now()) / 86400000 <= 3).length
-  const syncEpoch = Number((kpiParams ?? []).find(p => p.chave === 'ultimo_sync_epoch')?.valor ?? 0)
-  const minSync = syncEpoch > 0 ? Math.max(0, Math.round((Date.now() - syncEpoch) / 60000)) : null
-  const syncOk = minSync != null && minSync <= 45
-  const parametrosVisiveis = (kpiParams ?? []).filter(p => p.chave !== 'ultimo_sync_epoch').length
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-base font-semibold">Tabela de Preços</h2>
-          <p className="text-xs text-muted-foreground">
-            Fonte central de preços e promoções. Esta tela é a fonte da verdade — o motor de orçamento lê direto daqui.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <BotaoBaixarTabelas toast={toast} />
-        </div>
+      {/* topo enxuto: atalho do simulador à esquerda, baixar tabelas à direita */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          onClick={() => navigate('/orcamentos/calcular-orcamento?modo=na-hora')}
+          className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium shadow-sm transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          <Calculator className="h-4 w-4 text-primary" />
+          Simulador de orçamento
+          <span className="text-xs font-semibold text-primary">→</span>
+        </button>
+        <BotaoBaixarTabelas toast={toast} />
       </div>
-
-      {/* Saúde do sistema: a cliente bate o olho e sabe que está tudo em ordem */}
-      <div className={cn(
-        'flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border-2 px-4 py-2.5 text-sm',
-        syncOk ? 'border-emerald-500/25 bg-emerald-500/5' : 'border-amber-500/30 bg-amber-500/5',
-      )}>
-        {syncOk
-          ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-          : <TriangleAlert className="h-4 w-4 shrink-0 text-amber-600" />}
-        <span className="font-semibold">
-          {minSync == null ? 'Planilha ainda não sincronizada'
-            : syncOk ? 'Tudo em ordem'
-            : 'Sincronização atrasada'}
-        </span>
-        {minSync != null && (
-          <span className="text-muted-foreground">
-            planilha sincronizada {minSync === 0 ? 'agora mesmo' : `há ${minSync >= 60 ? `${Math.floor(minSync / 60)}h${minSync % 60 ? ` ${minSync % 60}min` : ''}` : `${minSync} min`}`}
-          </span>
-        )}
-        <span className="text-muted-foreground">
-          {promosAtivas === 0 ? 'nenhuma promoção ativa' : `${promosAtivas} promoção${promosAtivas > 1 ? 'ões' : ''} ativa${promosAtivas > 1 ? 's' : ''}`}
-        </span>
-        {promosVencendo > 0 && (
-          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-600">
-            {promosVencendo} vence{promosVencendo > 1 ? 'm' : ''} em breve
-          </span>
-        )}
-      </div>
-
-      <div className="kpi-cascade grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: 'Tecidos', value: new Set((kpiTecidos ?? []).map(t => t.nome)).size },
-          { label: 'Promoções ativas', value: promosAtivas },
-          { label: 'Famílias de ferragem', value: (kpiFamilias ?? []).length },
-          { label: 'Parâmetros', value: parametrosVisiveis },
-        ].map(({ label, value }) => (
-          <div key={label} className="rounded-xl border-2 border-primary/20 bg-primary/10 dark:bg-primary/15 p-4 shadow-sm flex flex-col items-center text-center gap-1">
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{label}</p>
-            <p className="font-display text-2xl font-bold text-primary tabular-nums"><KpiContagem n={value} /></p>
-          </div>
-        ))}
-      </div>
-
-      {/* Simulador virou área própria (balcão) — atalho no lugar */}
-      <button
-        onClick={() => navigate('/orcamentos/calcular-orcamento?modo=na-hora')}
-        className="flex w-full items-center gap-2.5 rounded-xl border-2 bg-card px-5 py-4 text-left shadow-sm transition-all hover:border-primary/40 hover:shadow-md"
-      >
-        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
-          <Calculator className="h-3.5 w-3.5 text-primary" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="font-display text-sm font-semibold tracking-wide">Simulador de orçamento</p>
-          <p className="text-xs text-muted-foreground">agora é uma área própria — feita pro balcão, com salvar em um toque</p>
-        </div>
-        <span className="text-xs font-semibold text-primary">Abrir →</span>
-      </button>
 
       <div className="flex flex-wrap items-stretch gap-1 rounded-xl bg-muted/50 p-1">
         {secoesVisiveis.map(({ id, label, icon: Icon, fimGrupo }) => (
@@ -206,12 +138,6 @@ export default function TabPrecos({ toast }: Props) {
       )}
     </div>
   )
-}
-
-/** Número de KPI que conta de 0 na montagem da aba */
-function KpiContagem({ n }: { n: number }) {
-  const v = useCountUp(n, 650)
-  return <>{Math.round(v)}</>
 }
 
 /* ─── helpers de seção ───────────────────────────────────── */
