@@ -179,10 +179,6 @@ Não cite nome de atendente.`
 
   return (
     <div>
-      {/* de onde vem o número: sem isto, "12 conversas" não se sabe sobre o quê */}
-      <p className="mb-4 text-xs text-muted-foreground">
-        <span className="font-semibold tabular-nums text-foreground">{r.lidas.length}</span> de {r.conversas.length} conversas com a equipe lidas
-      </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className={segmentado.trilho}>
@@ -193,12 +189,17 @@ Não cite nome de atendente.`
             </button>
           ))}
         </div>
+        {/* de onde vem o número: sem isto, "12 conversas" não se sabe sobre o quê */}
+        <span className="ml-auto text-xs text-muted-foreground">
+          <span className="font-semibold tabular-nums text-foreground">{r.lidas.length}</span> de {r.conversas.length} lidas
+        </span>
         <button
           onClick={() => void baixar()}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary active:scale-95"
+          title="Baixar dados da equipe (planilha)"
+          className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary active:scale-95"
         >
           <Download className="h-3 w-3" aria-hidden="true" />
-          Baixar dados da equipe
+          Baixar
         </button>
       </div>
 

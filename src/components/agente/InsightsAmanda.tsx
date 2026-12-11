@@ -247,13 +247,13 @@ A Sombrear FAZ limpeza e manutenção em alguns modelos — nunca proponha regra
 
   return (
     <div className="rounded-xl border bg-card p-5 shadow-sm">
-      <div className="mb-1 flex flex-wrap items-center gap-2">
+      {/* 11/12 (Lucca): título e lado (IA/equipe) numa linha só; a cobertura vai pra linha
+          dos controles, ao lado do botão — antes eram 3 faixas empilhadas antes do conteúdo */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <Brain className="h-4 w-4 text-primary" aria-hidden="true" />
         <h2 className="font-display text-sm font-semibold tracking-wide">Insights do atendimento</h2>
-      </div>
-
       {/* A conversa é partida na passagem para a equipe (02/10): cada lado vê só o seu trecho. */}
-      <div className={cn(segmentado.trilho, 'mb-3 mt-3 w-fit')}>
+      <div className={cn(segmentado.trilho, 'ml-auto w-fit')}>
         {([['ia', 'Atendimento da IA'], ['equipe', 'Atendimento da equipe']] as const).map(([id, rotulo]) => (
           <button key={id} onClick={() => setLado(id)} aria-pressed={lado === id}
             className={cn(segmentado.item, lado === id ? segmentado.ativo : segmentado.inativo)}>
@@ -261,16 +261,13 @@ A Sombrear FAZ limpeza e manutenção em alguns modelos — nunca proponha regra
           </button>
         ))}
       </div>
+      </div>
 
       {lado === 'equipe' ? (
         <InsightsEquipe leads={base.doRecorte} anteriores={base.doPeriodoAnterior}
           compraram={compraram} rotuloDelta={rotuloDelta} toast={toast} />
       ) : (
       <>
-      {/* Cobertura: de onde vem o número. Sem isto, "12 conversas" não se sabe sobre o quê. */}
-      <p className="mb-4 text-xs text-muted-foreground">
-        <span className="font-semibold text-foreground tabular-nums">{base.analisadas.length}</span> de {base.conversas.length} conversas lidas ({cobertura}%)
-      </p>
 
       {base.analisadas.length < MIN_ANALISADAS ? (
         <div className="flex items-center gap-3 rounded-lg bg-muted/40 px-4 py-3.5">
@@ -295,10 +292,14 @@ A Sombrear FAZ limpeza e manutenção em alguns modelos — nunca proponha regra
                 </button>
               ))}
             </div>
+            {/* Cobertura: de onde vem o número. Sem isto, "12 conversas" não se sabe sobre o quê. */}
+            <span className="ml-auto text-xs text-muted-foreground">
+              <span className="font-semibold text-foreground tabular-nums">{base.analisadas.length}</span> de {base.conversas.length} lidas ({cobertura}%)
+            </span>
             <button
               onClick={gerar}
               disabled={gerando}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-60"
             >
               <RefreshCw className={cn('h-3 w-3', gerando && 'animate-spin')} aria-hidden="true" />
               {analise ? 'Refazer leitura' : 'Ler o período'}

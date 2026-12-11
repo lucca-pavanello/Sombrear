@@ -108,19 +108,19 @@ export function RankingEtiquetas({ linhas, conversasDe, fraseDe, rotuloDelta }: 
                     <Info className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />{dica}
                   </p>
                 )}
-                <ul className="divide-y divide-border/40 rounded-lg border border-border/60 bg-card">
+                <ul className="space-y-0.5">
                   {mostradas.map(l => {
                     const url = linkChatwoot(l)
                     const frase = fraseDe(l) || 'sem motivo registrado'
                     return (
-                      <li key={l.id} className="group/c flex items-center gap-3 px-3 py-2">
-                        <span className="w-12 shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                      <li key={l.id} className="group/c grid grid-cols-[2.75rem_minmax(0,9rem)_minmax(0,1fr)_1rem] items-center gap-3 rounded-md px-2 py-1.5 hover:bg-muted/40">
+                        <span className="text-[11px] tabular-nums text-muted-foreground">
                           {new Date(dataAtividade(l)).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
                         </span>
-                        <span className="min-w-0 flex-1 truncate text-xs" title={frase}>
-                          <span className="font-semibold">{l.nome || 'sem nome'}</span>
-                          <span className="text-muted-foreground"> — {frase}</span>
+                        <span className="truncate text-xs font-semibold capitalize" title={l.nome ?? undefined}>
+                          {(l.nome || 'sem nome').toLowerCase()}
                         </span>
+                        <span className="truncate text-xs text-muted-foreground" title={frase}>{frase}</span>
                         {url && (
                           <a
                             href={url}
