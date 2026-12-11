@@ -290,7 +290,7 @@ function SecaoTecidos({ salvar, excluir, adicionar, onCriarPromocao }: SecaoProp
             return (
               <button key={c.value} onClick={() => setCategoria(c.value)}
                 className={cn('rounded-full px-3 py-1 text-xs font-semibold transition-colors active:scale-95',
-                  categoria === c.value ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground')}>
+                  categoria === c.value ? 'border border-primary/40 bg-card text-primary shadow-sm' : 'border border-transparent bg-muted text-muted-foreground hover:text-foreground')}>
                 {c.label} · {n}
               </button>
             )
@@ -346,7 +346,7 @@ function VinculoModelos({ tecidos, tecido, setTecido }: {
               <button key={m} onClick={() => alternar(m)} disabled={mexendo === m}
                 className={cn(
                   'rounded-full px-3 py-1 text-xs font-semibold transition-colors active:scale-95',
-                  meus.has(m) ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground',
+                  meus.has(m) ? 'border border-primary/40 bg-card text-primary shadow-sm' : 'border border-transparent bg-muted text-muted-foreground hover:text-foreground',
                 )}>
                 {mexendo === m ? '…' : m.replace('_', ' ')}
               </button>
@@ -533,7 +533,7 @@ function SecaoFerragens({ salvar }: SecaoProps) {
           return (
             <button key={c} onClick={() => setFam(c)}
               className={cn('rounded-full px-3 py-1 text-xs font-semibold',
-                atual === c ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground')}>
+                atual === c ? 'border border-primary/40 bg-card text-primary shadow-sm' : 'border border-transparent bg-muted text-muted-foreground hover:text-foreground')}>
               {label}
             </button>
           )
