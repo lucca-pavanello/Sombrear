@@ -1,90 +1,92 @@
 /**
- * O dinheiro.
+ * Rentabilidade por modelo — uma barra por modelo, do tamanho da receita, dividida em
+ * custo (cinza) e lucro (laranja). Receita e margem ao lado; o resto vai no title.
  *
- * Duas correções em relação ao painel antigo: a receita usa `valor_cobrado` quando
- * existe (era o que fazia esta aba e a "Por canal" mostrarem faturamentos diferentes
- * para o mesmo mês), e o ticket médio é por PEDIDO, não por item — três persianas num
- * pedido só são três linhas em `orcamentos`, e dividir por linha dava um ticket que não
- * existe em nota fiscal nenhuma.
+ * Receita, custo e margem saem SÓ das vendas fechadas do período. Cotação é uso da
+ * calculadora pelo balcão — misturar o custo das cotações com a receita das vendas já
+ * produziu margem de -1851% nesta tela. Ticket e margem do período moram no topo.
  */
 import { Wallet } from 'lucide-react'
-import { tabela } from '@/components/shared/estilos'
 import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import type { LinhaModelo } from '@/lib/analises'
 import { formatCurrency, cn } from '@/lib/utils'
-import { SecaoAnalise } from './base'
+import { SecaoAnalise, useVisivel } from './base'
 
-export default function BlocoDinheiro({
-  porModelo,
-}: {
-  porModelo: LinhaModelo[]
-}) {
-  const comVenda = porModelo.filter((l) => l.vendas > 0)
-  const totais = comVenda.reduce(
-    (s, l) => ({ vendas: s.vendas + l.vendas, receita: s.receita + l.receita, custo: s.custo + l.custo }),
-    { vendas: 0, receita: 0, custo: 0 },
+function Legenda({ cor, rotulo }: { cor: string; rotulo: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      <span className={cn('h-2.5 w-2.5 rounded-sm', cor)} aria-hidden="true" />
+      {rotulo}
+    </span>
   )
+}
+
+export default function BlocoDinheiro({ porModelo }: { porModelo: LinhaModelo[] }) {
+  const { ref, visivel } = useVisivel<HTMLUListElement>()
+  const comVenda = porModelo.filter((l) => l.vendas > 0).sort((a, b) => b.receita - a.receita)
+  const maior = Math.max(1, ...comVenda.map((l) => l.receita))
+  const totais = comVenda.reduce(
+    (s, l) => ({ receita: s.receita + l.receita, custo: s.custo + l.custo }),
+    { receita: 0, custo: 0 },
+  )
+  const margemTotal = totais.receita > 0 && totais.custo > 0
+    ? ((totais.receita - totais.custo) / totais.receita) * 100 : null
 
   return (
     <SecaoAnalise
       icone={Wallet}
       titulo="Rentabilidade por modelo"
+      direita={
+        <span className="flex items-center gap-3">
+          <Legenda cor="bg-muted-foreground/30" rotulo="Custo" />
+          <Legenda cor="bg-primary" rotulo="Lucro" />
+          <span className="text-[11px] text-muted-foreground">
+            <InfoTooltip label="" tip="Só vendas fechadas do período. Passe o mouse numa linha para ver vendas, cotações e custo." />
+          </span>
+        </span>
+      }
     >
       {comVenda.length === 0 ? (
         <p className="py-6 text-center text-sm text-foreground/50">Nenhuma venda fechada neste período.</p>
       ) : (
-        <div>
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-foreground/50">
-            <InfoTooltip label="Só vendas fechadas"
-              tip="Receita, custo e margem saem só das vendas fechadas do período. Cotação é uso da calculadora pelo balcão e fica em coluna própria — misturar o custo das cotações com a receita das vendas já produziu margem de -1851% nesta tela." />
-          </p>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-center">
-              <thead>
-                <tr className={tabela.theadRow}>
-                  <th className={cn(tabela.th, 'text-center')}>Modelo</th>
-                  <th className={tabela.th}>Cotações</th>
-                  <th className={tabela.th}>Vendas</th>
-                  <th className={tabela.th}>Receita</th>
-                  <th className={tabela.th}>Custo</th>
-                  <th className={tabela.th}>Margem</th>
-                </tr>
-              </thead>
-              <tbody>
-                {comVenda.map((l) => (
-                  <tr key={l.modelo} className={tabela.tr}>
-                    <td className={cn(tabela.td, 'text-center font-medium')}>{l.modelo}</td>
-                    <td className={cn(tabela.td, 'tabular-nums text-muted-foreground')}>{l.cotacoes}</td>
-                    <td className={cn(tabela.td, 'tabular-nums')}>{l.vendas}</td>
-                    <td className={cn(tabela.td, 'tabular-nums font-semibold')}>{formatCurrency(l.receita)}</td>
-                    <td className={cn(tabela.td, 'tabular-nums text-muted-foreground')}>
-                      {l.custo > 0 ? formatCurrency(l.custo) : '—'}
-                    </td>
-                    <td className={cn(tabela.td, 'tabular-nums')}>
-                      {l.margem !== null ? `${l.margem.toFixed(0)}%` : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className={tabela.tfootRow}>
-                  <td className={cn(tabela.tfootCell, 'text-center')}>Total</td>
-                  <td className={tabela.tfootCell} />
-                  <td className={cn(tabela.tfootCell, 'tabular-nums')}>{totais.vendas}</td>
-                  <td className={cn(tabela.tfootCell, 'tabular-nums')}>{formatCurrency(totais.receita)}</td>
-                  <td className={cn(tabela.tfootCell, 'tabular-nums')}>
-                    {totais.custo > 0 ? formatCurrency(totais.custo) : '—'}
-                  </td>
-                  <td className={cn(tabela.tfootCell, 'tabular-nums')}>
-                    {totais.receita > 0 && totais.custo > 0
-                      ? `${(((totais.receita - totais.custo) / totais.receita) * 100).toFixed(0)}%`
-                      : '—'}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </div>
+        <>
+          <ul ref={ref} className="space-y-3.5">
+            {comVenda.map((l) => {
+              const largura = (l.receita / maior) * 100
+              const temCusto = l.custo > 0
+              const parteCusto = temCusto ? Math.min(1, l.custo / l.receita) : 0
+              return (
+                <li key={l.modelo}
+                  className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-4"
+                  title={`${l.vendas} venda${l.vendas === 1 ? '' : 's'} · ${l.cotacoes} cotaç${l.cotacoes === 1 ? 'ão' : 'ões'}${temCusto ? ` · custo ${formatCurrency(l.custo)}` : ' · sem custo registrado'}`}>
+                  <span className="truncate text-sm font-semibold text-foreground/85">{l.modelo}</span>
+                  <div className="h-3 overflow-hidden rounded-full bg-muted/60">
+                    <div className="flex h-full origin-left transition-transform duration-700 ease-out motion-reduce:transition-none"
+                      style={{ width: `${largura}%`, transform: `scaleX(${visivel ? 1 : 0})` }}>
+                      {temCusto ? (
+                        <>
+                          <div className="h-full bg-muted-foreground/30" style={{ width: `${parteCusto * 100}%` }} />
+                          <div className="h-full bg-primary" style={{ width: `${(1 - parteCusto) * 100}%` }} />
+                        </>
+                      ) : <div className="h-full w-full bg-primary/40" />}
+                    </div>
+                  </div>
+                  <span className="w-36 text-right text-sm tabular-nums">
+                    <span className="font-bold text-foreground">{formatCurrency(l.receita)}</span>
+                    <span className="ml-2 text-muted-foreground">{l.margem !== null ? `${l.margem.toFixed(0)}%` : '—'}</span>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+          {comVenda.length > 1 && (
+            <p className="mt-4 border-t border-border/60 pt-3 text-right text-sm tabular-nums">
+              <span className="text-muted-foreground">Total </span>
+              <span className="font-bold text-foreground">{formatCurrency(totais.receita)}</span>
+              <span className="ml-2 text-muted-foreground">{margemTotal !== null ? `${margemTotal.toFixed(0)}%` : '—'}</span>
+            </p>
+          )}
+        </>
       )}
     </SecaoAnalise>
   )
