@@ -18,7 +18,7 @@ import os
 
 from livekit.plugins import openai
 
-MODELO_LLM = "muse-spark-1.3"
+MODELO_LLM = "muse-ember-1.1"
 URL_MUSE = "https://api.meta.ai/v1"
 
 GOOGLE = ("https://generativelanguage.googleapis.com/v1beta/openai/", "GEMINI_API_KEY")

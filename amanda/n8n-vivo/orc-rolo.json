@@ -4,7 +4,7 @@
   "id": "ox3dY1ErAF7AflDS",
   "nome": "Orçamentos | Rolo",
   "ativo": true,
-  "atualizado_no_n8n": "2026-09-24T09:27:57.115Z"
+  "atualizado_no_n8n": "2026-12-17T13:43:45.644Z"
  },
  "nodes": [
   {
@@ -189,7 +189,7 @@
    "parameters": {
     "model": {
      "__rl": true,
-     "value": "muse-spark-1.3",
+     "value": "muse-ember-1.1",
      "mode": "id"
     },
     "options": {
@@ -211,7 +211,7 @@
    "parameters": {
     "model": {
      "__rl": true,
-     "value": "muse-spark-1.3",
+     "value": "muse-ember-1.1",
      "mode": "id"
     },
     "options": {

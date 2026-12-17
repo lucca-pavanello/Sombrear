@@ -4,7 +4,7 @@
   "id": "4YOzsi5c4kgFebId",
   "nome": "Amanda | CRM",
   "ativo": true,
-  "atualizado_no_n8n": "2026-11-16T19:01:13.378Z"
+  "atualizado_no_n8n": "2026-12-17T13:43:34.294Z"
  },
  "nodes": [
   {
@@ -209,7 +209,7 @@
    "parameters": {
     "model": {
      "__rl": true,
-     "value": "muse-spark-1.3",
+     "value": "muse-ember-1.1",
      "mode": "id"
     },
     "options": {

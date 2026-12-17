@@ -4,7 +4,7 @@
   "id": "qBqV9aZraMPftrgD",
   "nome": "Amanda | Calc PV",
   "ativo": true,
-  "atualizado_no_n8n": "2026-09-24T09:27:57.673Z"
+  "atualizado_no_n8n": "2026-12-17T13:43:46.322Z"
  },
  "nodes": [
   {
@@ -171,7 +171,7 @@
    "parameters": {
     "model": {
      "__rl": true,
-     "value": "muse-spark-1.3",
+     "value": "muse-ember-1.1",
      "mode": "id"
     },
     "options": {

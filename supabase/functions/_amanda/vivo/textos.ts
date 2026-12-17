@@ -10,11 +10,11 @@ export const TEXTOS = {
  "modelo": {
   "model": {
    "__rl": true,
-   "value": "muse-spark-1.3",
+   "value": "muse-ember-1.1",
    "mode": "id"
   },
   "options": {
-   "reasoningEffort": "minimal",
+   "reasoningEffort": "medium",
    "maxRetries": 3
   },
   "responsesApiEnabled": false
@@ -162,7 +162,7 @@ export const TEXTOS = {
  },
  "midia": {
   "imagem": {
-   "model": "muse-spark-1.3",
+   "model": "muse-ember-1.1",
    "max_tokens": 1500,
    "reasoning_effort": "minimal",
    "messages": [
@@ -188,7 +188,7 @@ export const TEXTOS = {
    ]
   },
   "documento": {
-   "model": "muse-spark-1.3",
+   "model": "muse-ember-1.1",
    "max_tokens": 1500,
    "reasoning_effort": "minimal",
    "messages": [
@@ -211,7 +211,7 @@ export const TEXTOS = {
    ]
   },
   "video": {
-   "model": "muse-spark-1.3",
+   "model": "muse-ember-1.1",
    "max_tokens": 1500,
    "reasoning_effort": "minimal",
    "messages": [
