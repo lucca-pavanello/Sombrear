@@ -1,6 +1,6 @@
 // GERADO por scripts/amanda/gerar-vivo.mjs. De que foto saiu o código (data de atualização no n8n de cada workflow).
 export const ORIGEM = {
- "agente": "2026-12-17T13:43:19.445Z",
+ "agente": "2026-12-17T15:27:15.583Z",
  "crm": "2026-12-17T13:43:34.294Z",
  "sub-roteador-de-orcamentos": "2026-09-18T10:34:18.201Z",
  "sub-calc-rolo": "2026-12-17T13:43:33.624Z",
