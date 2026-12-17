@@ -4,7 +4,7 @@
   "id": "BaV8KNysupDwjaWW",
   "nome": "Amanda | Consultor de ambientes",
   "ativo": true,
-  "atualizado_no_n8n": "2026-09-24T09:27:48.655Z"
+  "atualizado_no_n8n": "2026-12-17T13:43:35.595Z"
  },
  "nodes": [
   {
@@ -31,7 +31,7 @@
    "parameters": {
     "model": {
      "__rl": true,
-     "value": "muse-spark-1.3-contributor",
+     "value": "muse-ember-1.1",
      "mode": "id"
     },
     "options": {

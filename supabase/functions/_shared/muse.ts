@@ -12,7 +12,7 @@
 import { deMuse, paraMuse, type PedidoGemini, type RespostaGemini } from '../../../src/lib/ia/museGemini.ts'
 
 const URL_MUSE = 'https://api.meta.ai/v1/chat/completions'
-export const MODELO_PADRAO = 'muse-spark-1.3-contributor'
+export const MODELO_PADRAO = 'muse-ember-1.1'
 
 export type ResultadoMuse = { ok: true; texto: string } | { ok: false; erro: string }
 

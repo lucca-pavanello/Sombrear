@@ -135,7 +135,7 @@ describe('mídia (Switch3 e os set*)', () => {
   })
   it('o corpo da leitura de imagem é o do nó vivo, com o arquivo no lugar', () => {
     const c = midia.corpoComArquivo(TEXTOS.midia.imagem, 'image/png', 'QUJD') as any
-    expect(c.model).toBe('muse-spark-1.3-contributor')
+    expect(c.model).toBe('muse-ember-1.1')
     expect(c.messages[1].content[1].image_url.url).toBe('data:image/png;base64,QUJD')
     expect(c.messages[0].content).toContain('O cliente enviou uma imagem do tipo')
   })

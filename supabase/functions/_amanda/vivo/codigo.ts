@@ -48,9 +48,9 @@ const montarAviso = ({ nome, telefone, situacao, resumo, link }) => {
 // v5 (feedback da loja): quando o cliente cita a Stella, a Amanda NAO pergunta o que ele prefere — ela se apresenta
 // e AFIRMA que vai informar a Stella. Se o nome do cliente ja e conhecido, avisa o time na hora; se nao, pede o nome
 // e so avisa quando ele responder. O estado mora nas etiquetas da conversa (ja vem no payload do webhook).
-// ---- v15 (10/12, Lucca): trava de cortina DESLIGADA — a Amanda cota cortina pela calculadora.
-// So o SERVICO na cortina (lavagem, limpeza, conserto) continua indo pra equipe (ver querCortina).
-const CORTINA_PARA_EQUIPE = false;
+// ---- v16 (17/12, Lucca): trava de cortina LIGADA de novo — a Stella quer testar o calculo antes de a Amanda
+// cotar cortina sozinha. Cortina vai pra equipe (coleta ambiente + medida + nome). Quando liberar, vire para false.
+const CORTINA_PARA_EQUIPE = true;
 
 const si4 = $('setarInfo4').first().json.msg || {};
 const body = $('Webhook3').first().json.body || {};

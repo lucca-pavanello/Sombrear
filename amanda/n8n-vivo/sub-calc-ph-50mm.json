@@ -4,7 +4,7 @@
   "id": "m9A8x2mzprKAujKQ",
   "nome": "Amanda | Calc PH 50mm",
   "ativo": true,
-  "atualizado_no_n8n": "2026-09-24T09:27:56.585Z"
+  "atualizado_no_n8n": "2026-12-17T13:43:44.904Z"
  },
  "nodes": [
   {
@@ -177,7 +177,7 @@
    "parameters": {
     "model": {
      "__rl": true,
-     "value": "muse-spark-1.3-contributor",
+     "value": "muse-ember-1.1",
      "mode": "id"
     },
     "options": {
