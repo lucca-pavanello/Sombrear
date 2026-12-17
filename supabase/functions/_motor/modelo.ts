@@ -1,7 +1,7 @@
 // CÓPIA de be-authority-ecossistema/plataforma/motor (scripts/amanda/copiar-motor.mjs). NÃO EDITAR AQUI: muda lá e roda de novo.
 // Etapa 11 do motor: um adaptador só pro modelo, com dois provedores. O do Garimpo é o
-// Muse (nó "🧠 Muse Spark 1.3 | Pepita": muse-spark-1.3-contributor, reasoningEffort
-// minimal, maxRetries 3, sem temperatura). Fetch puro: roda no Deno (edge function) e no
+// Muse (o nó "🧠 Muse Spark 1.3 | Pepita" do n8n; desde 16/12/2026 muse-ember-1.1, porque a Meta tirou o
+// -contributor da API; reasoningEffort minimal, maxRetries 3, sem temperatura). Fetch puro: roda no Deno (edge function) e no
 // Node (teste e avaliador). Qual modelo cada cliente usa fica na versão, não no código.
 
 /** `assinatura`: o thoughtSignature do Gemini 3, que tem que voltar junto da chamada na volta seguinte (sem ele: 400) */
@@ -16,7 +16,7 @@ export type Uso = { entrada: number; saida: number; raciocinio?: number; cache?:
 export type Rodada = { texto: string; chamadas: ChamadaFerramenta[]; uso: Uso }
 
 export interface Modelo {
-  /** "muse:muse-spark-1.3-contributor", vai pra motor_execucoes.modelo */
+  /** "muse:muse-ember-1.1", vai pra motor_execucoes.modelo */
   nome: string
   rodada(o: { sistema: string; mensagens: MsgModelo[]; ferramentas: DefFerramenta[]; semFerramentas?: boolean }): Promise<Rodada>
 }
@@ -52,8 +52,10 @@ async function erroDe(r: Response, quem: string): Promise<ErroModelo> {
 }
 
 /** Muse (Meta), API compatível com OpenAI */
-export function muse(o: { chave: string; modelo?: string; raciocinio?: 'minimal' | 'low' | 'medium'; tentativas?: number; timeoutMs?: number; fetch?: Fetch }): Modelo {
-  const modelo = o.modelo ?? 'muse-spark-1.3-contributor'
+export type Raciocinio = 'minimal' | 'low' | 'medium'
+/** `raciocinio`: fixo ou lido a cada chamada (o motor no ar lê o da versão ativa, borda/portas.ts) */
+export function muse(o: { chave: string; modelo?: string; raciocinio?: Raciocinio | (() => Raciocinio | undefined); tentativas?: number; timeoutMs?: number; fetch?: Fetch; url?: string; rotulo?: string }): Modelo {
+  const modelo = o.modelo ?? 'muse-ember-1.1'
   const f = o.fetch ?? fetch
   return {
     nome: `muse:${modelo}`,
@@ -62,15 +64,15 @@ export function muse(o: { chave: string; modelo?: string; raciocinio?: 'minimal'
         m.role === 'assistant' ? { role: 'assistant', content: m.content, ...(m.tool_calls?.length ? { tool_calls: m.tool_calls.map(c => ({ id: c.id, type: 'function', function: { name: c.nome, arguments: c.args } })) } : {}) }
           : m.role === 'tool' ? { role: 'tool', tool_call_id: m.tool_call_id, content: m.content }
             : m)]
-      const r = await f('https://api.meta.ai/v1/chat/completions', {
+      const r = await f(o.url ?? 'https://api.meta.ai/v1/chat/completions', {
         method: 'POST', signal: AbortSignal.timeout(o.timeoutMs ?? 120_000),
         headers: { Authorization: `Bearer ${o.chave}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: modelo, reasoning_effort: o.raciocinio ?? 'minimal', messages,
+          model: modelo, reasoning_effort: (typeof o.raciocinio === 'function' ? o.raciocinio() : o.raciocinio) ?? 'minimal', messages,
           ...(ferramentas.length ? { tools: ferramentas.map(t => ({ type: 'function', function: t })), tool_choice: semFerramentas ? 'none' : 'auto' } : {}),
         }),
-      }).catch(e => { throw new ErroModelo(`Muse sem resposta (${(e as Error).name})`) })
-      if (!r.ok) throw await erroDe(r, 'Muse')
+      }).catch(e => { throw new ErroModelo(`${o.rotulo ?? 'Muse'} sem resposta (${(e as Error).name})`) })
+      if (!r.ok) throw await erroDe(r, o.rotulo ?? 'Muse')
       const j = await r.json()
       const m = j?.choices?.[0]?.message ?? {}
       return {
@@ -128,5 +130,39 @@ export function gemini(o: { chave: string; modelo?: string; tentativas?: number;
         },
       }
     }),
+  }
+}
+
+/**
+ * DeepSeek V4.1 Flash, a reserva do Muse (16/12/2026: a Meta tirou o contributor da API sem aviso e as IAs ficaram
+ * mudas por horas). Mesma API de chat do Muse, então reaproveita o muse() com outro endereço. Raciocínio low: o
+ * padrão dela é high, que gasta bem mais saída.
+ */
+export function deepseek(o: { chave: string; modelo?: string; tentativas?: number; fetch?: Fetch }): Modelo {
+  const modelo = o.modelo ?? 'deepseek-flash'
+  const m = muse({ chave: o.chave, modelo, raciocinio: 'low', tentativas: o.tentativas ?? 2, fetch: o.fetch, url: 'https://api.deepseek.com/chat/completions', rotulo: 'DeepSeek' })
+  return { ...m, nome: `deepseek:${modelo}` }
+}
+
+let ultimoAvisoReserva = 0
+/**
+ * O principal responde; se ele falhar (depois das próprias tentativas), a reserva responde no lugar e a equipe MIP
+ * recebe um aviso, no máximo um a cada 15 minutos por instância, pra não lotar o grupo quando o principal cai de vez.
+ */
+export function comReserva(principal: Modelo, reserva: Modelo | null, avisar?: (texto: string) => Promise<void>, agora: () => number = Date.now): Modelo {
+  if (!reserva) return principal
+  return {
+    nome: principal.nome,
+    async rodada(x) {
+      try {
+        return await principal.rodada(x)
+      } catch (e) {
+        if (avisar && agora() - ultimoAvisoReserva > 15 * 60_000) {
+          ultimoAvisoReserva = agora()
+          avisar(`⚠️ ${principal.nome} falhou (${(e as Error).message}). A resposta saiu pela reserva ${reserva.nome}. Novos avisos ficam calados por 15 min.`).catch(() => {})
+        }
+        return reserva.rodada(x)
+      }
+    },
   }
 }

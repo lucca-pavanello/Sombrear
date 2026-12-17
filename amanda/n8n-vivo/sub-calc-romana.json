@@ -169,7 +169,7 @@
    "parameters": {
     "model": {
      "__rl": true,
-     "value": "muse-spark-1.3-contributor",
+     "value": "muse-spark-1.3",
      "mode": "id"
     },
     "options": {

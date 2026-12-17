@@ -10,7 +10,7 @@ export const TEXTOS = {
  "modelo": {
   "model": {
    "__rl": true,
-   "value": "muse-spark-1.3-contributor",
+   "value": "muse-spark-1.3",
    "mode": "id"
   },
   "options": {
@@ -162,7 +162,7 @@ export const TEXTOS = {
  },
  "midia": {
   "imagem": {
-   "model": "muse-spark-1.3-contributor",
+   "model": "muse-spark-1.3",
    "max_tokens": 1500,
    "reasoning_effort": "minimal",
    "messages": [
@@ -188,7 +188,7 @@ export const TEXTOS = {
    ]
   },
   "documento": {
-   "model": "muse-spark-1.3-contributor",
+   "model": "muse-spark-1.3",
    "max_tokens": 1500,
    "reasoning_effort": "minimal",
    "messages": [
@@ -211,7 +211,7 @@ export const TEXTOS = {
    ]
   },
   "video": {
-   "model": "muse-spark-1.3-contributor",
+   "model": "muse-spark-1.3",
    "max_tokens": 1500,
    "reasoning_effort": "minimal",
    "messages": [
