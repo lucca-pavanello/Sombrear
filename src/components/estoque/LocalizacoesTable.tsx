@@ -209,7 +209,7 @@ export default function LocalizacoesTable({ toast }: Props) {
     <>
       {/* Toolbar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pb-3 justify-center">
-        <div className={tbl.searchWrap}>
+        <div className={cn(tbl.searchWrap, 'max-w-none')}>
           <Search className={tbl.searchIcon} />
           <input
             value={search}
@@ -282,8 +282,8 @@ export default function LocalizacoesTable({ toast }: Props) {
                   className={cn(tbl.th, 'cursor-pointer hover:bg-muted/60 select-none group')}
                   onClick={e => toggleFilter('setor', e)}
                 >
-                  <div className="flex items-center justify-between gap-0.5 w-full">
-                    <span className="flex-1 text-left">Setor</span>
+                  <div className="flex items-center justify-center gap-1 w-full">
+                    <span>Setor</span>
                     <button
                       onClick={(e) => { e.stopPropagation(); toggleSort('setor') }}
                       className="shrink-0 rounded p-0.5 hover:bg-primary/10 transition-colors"
@@ -439,7 +439,7 @@ export default function LocalizacoesTable({ toast }: Props) {
 
 function FiltroHeader({ label, active }: { label: string; active: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-1.5 w-full">
+    <div className="flex items-center justify-center gap-1.5 w-full">
       <span>{label}</span>
       <Filter className={cn(
         'h-3 w-3 shrink-0 transition-colors',

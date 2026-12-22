@@ -43,7 +43,7 @@ const SUPORTES: { id: SuporteCortina; label: string }[] = [
 /* receita compartilhada — ver src/components/shared/estilos.ts */
 const labelCls = rotulo
 const inputCls = campo
-const cardCls = 'rounded-xl border bg-card p-4 shadow-sm sm:p-5'
+const cardCls = 'superficie p-4 sm:p-5'
 
 let proximoId = 1
 const novaMedida = () => ({ largura: '', altura: '', quantidade: '1' })

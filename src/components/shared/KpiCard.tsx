@@ -17,29 +17,28 @@ interface KpiCardProps {
   backContent?: ReactNode
 }
 
-// Acento da variante: borda inteira tingida + banho sutil de fundo
-// (sem listra lateral — anti-padrão; o chip do ícone já carrega a cor)
+// Acento da variante: a barra de peso no pé do tecido (--peso) e o chip do ícone; o card fica branco
 const VARIANTS: Record<KpiVariant, { icon: string; border: string }> = {
   default: { icon: 'bg-muted text-muted-foreground', border: '' },
   emerald: {
     icon: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400',
-    border: 'border-emerald-500/25 bg-emerald-500/[0.04] dark:bg-emerald-500/[0.07]',
+    border: '[--peso:theme(colors.emerald.500)]',
   },
   blue: {
     icon: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
-    border: 'border-blue-500/25 bg-blue-500/[0.04] dark:bg-blue-500/[0.07]',
+    border: '[--peso:theme(colors.blue.500)]',
   },
   orange: {
     icon: 'bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400',
-    border: 'border-primary/25 bg-primary/[0.04] dark:bg-primary/[0.07]',
+    border: '[--peso:hsl(var(--primary))]',
   },
   purple: {
     icon: 'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400',
-    border: 'border-purple-500/25 bg-purple-500/[0.04] dark:bg-purple-500/[0.07]',
+    border: '[--peso:theme(colors.purple.500)]',
   },
   amber: {
     icon: 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400',
-    border: 'border-amber-500/25 bg-amber-500/[0.04] dark:bg-amber-500/[0.07]',
+    border: '[--peso:theme(colors.amber.500)]',
   },
 }
 
@@ -105,7 +104,7 @@ export default function KpiCard({
     }
   }, [value])
 
-  const cardBase = `rounded-xl border bg-card shadow-sm will-change-transform dark:bg-card/75 dark:backdrop-blur-sm dark:border-white/[0.06] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] ${styles.border} ${className}`
+  const cardBase = `superficie kpi-tecido ${styles.border} ${className}`
 
   if (!backContent) {
     return (

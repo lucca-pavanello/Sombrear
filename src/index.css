@@ -40,6 +40,13 @@
     --funil-3: 25 81% 43%;  --funil-3-tinta: 0 0% 100%;
     --funil-4: 29 86% 66%;  --funil-4-tinta: 24 70% 14%;
     --radius: 0.75rem;
+    /* Material da loja (ver "Persiana" abaixo): alumínio grafite do trilho e do bandô,
+       a barra de peso, e a sombra que o tecido faz na parede (a luz vem sempre do alto). */
+    --grafite: 24 9% 15%;
+    --grafite-claro: 24 7% 27%;
+    --tecido-pe: 30 24% 97%;
+    --fio: 0 0% 100%;
+    --sombra-tecido: 0 1px 1px rgb(68 42 20 / 0.05), 0 6px 12px -6px rgb(68 42 20 / 0.12), 0 18px 32px -22px rgb(68 42 20 / 0.30);
   }
 
   .dark {
@@ -63,6 +70,11 @@
     /* 0 72% 62%: texto de erro legível no dark (antes 2,82:1 — reprovava AA) */
     --destructive: 0 72% 62%;
     --destructive-foreground: 0 0% 100%;
+    --grafite: 24 8% 12%;
+    --grafite-claro: 24 7% 24%;
+    --tecido-pe: 222 22% 10.5%;
+    --fio: 220 20% 34%;
+    --sombra-tecido: 0 1px 2px rgb(0 0 0 / 0.35), 0 16px 28px -18px rgb(0 0 0 / 0.75);
     /* ver nota em :root — passos próprios do modo escuro, não um espelho do claro */
     --serie-1: 25 82% 47%;   /* #DA6816 */
     --serie-2: 197 82% 42%;  /* #1391C4 */
@@ -161,34 +173,9 @@
     animation: splash-fade 400ms ease-out forwards;
   }
 
-  /* ── Header aurora gradient ── */
-  .header-aurora::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      120deg,
-      hsl(var(--primary) / 0.10) 0%,
-      transparent 35%,
-      hsl(var(--primary) / 0.04) 65%,
-      hsl(var(--primary) / 0.12) 100%
-    );
-    background-size: 300% 300%;
-    animation: header-aurora 8s ease infinite;
-    pointer-events: none;
-    z-index: 0;
-  }
-
   /* ── KPI value flash ── */
   .kpi-value-flash {
     animation: kpi-value-flash 800ms ease-out forwards;
-  }
-
-  /* ── Sliding tab indicator ── */
-  /* transform (compositor) em vez de left/width (layout) */
-  .tab-indicator {
-    transition: transform 250ms cubic-bezier(0.4, 0, 0.2, 1);
-    will-change: transform;
   }
 
   /* ── Typing dots (indicador "pensando" dos chats de IA) ── */
@@ -305,13 +292,6 @@
   @keyframes splash-fade {
     0%   { opacity: 1; }
     100% { opacity: 0; }
-  }
-
-  /* ── Header aurora ── */
-  @keyframes header-aurora {
-    0%   { background-position: 0% 50%; }
-    50%  { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
   }
 
   /* ── KPI value flash + bounce on update ── */
@@ -446,6 +426,135 @@
   }
 }
 
+/* ══ Persiana ═════════════════════════════════════════════════════════════
+   A linguagem do dash vem do que a loja vende. Quatro peças, sempre as mesmas:
+   · trilho  — alumínio grafite, de onde tudo pende (a barra do topo é o bandô)
+   · tecido  — toda superfície: topo quase reto (preso no trilho), pé arredondado, luz do alto
+   · barra   — o peso do pé do tecido; é nela que mora a cor do número ou da aba
+   · lâmina  — só no cartão principal da Home, no lado sem texto: abre no hover e deixa a luz passar
+   Pouca linha: atrás de texto o tecido é sempre liso.
+   Tudo é gradiente e sombra parados; o que se move é só transform/opacity. */
+@layer components {
+  .superficie {
+    border-width: 1px;
+    border-color: hsl(var(--border) / 0.75);
+    border-radius: 5px 5px 16px 16px;
+    background: linear-gradient(180deg, hsl(var(--card)) 60%, hsl(var(--tecido-pe)));
+    box-shadow: inset 0 1px 0 hsl(var(--fio) / 0.9), var(--sombra-tecido);
+  }
+  .dark .superficie { box-shadow: inset 0 1px 0 hsl(var(--fio) / 0.45), var(--sombra-tecido); }
+
+  /* superfície principal da tela (tabelas): pende de um trilho aparente */
+  .superficie-trilho {
+    border-top-width: 0;
+    padding-top: 5px;
+    background:
+      linear-gradient(180deg, hsl(var(--grafite-claro)), hsl(var(--grafite)) 55%) 0 0 / 100% 5px no-repeat,
+      hsl(var(--card));
+    box-shadow: var(--sombra-tecido);
+  }
+  .dark .superficie-trilho { box-shadow: var(--sombra-tecido); }
+
+  /* número: tecido com a barra de peso no pé. --peso = cor do que o número diz */
+  .kpi-tecido { position: relative; overflow: hidden; }
+  .kpi-tecido::after {
+    content: ''; position: absolute; left: 50%; bottom: 0; width: 38%; height: 4px;
+    transform: translateX(-50%); transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    border-radius: 4px 4px 0 0; background: var(--peso, hsl(var(--muted-foreground) / 0.38));
+  }
+  .kpi-tecido:hover::after { transform: translateX(-50%) scaleX(1.5); }
+
+  /* o bandô: a barra do topo, igual no claro e no escuro */
+  .bando {
+    color: hsl(30 12% 96%);
+    background: linear-gradient(180deg, hsl(var(--grafite-claro)) 0, hsl(var(--grafite)) 32%, hsl(var(--grafite)) 100%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 -1px 0 rgb(0 0 0 / 0.5), 0 8px 18px -10px rgb(0 0 0 / 0.45);
+  }
+  /* luz da janela batendo no alumínio, no lado do sol */
+  .bando::before {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(26rem 6rem at 88% -20%, hsl(28 90% 60% / 0.26), transparent 70%),
+      radial-gradient(20rem 5rem at 6% 130%, hsl(28 90% 60% / 0.14), transparent 70%);
+  }
+
+  /* o que pende do bandô: sub-abas (lâminas) e a régua de ações da tela */
+  .lamina-aba {
+    position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 0.375rem;
+    height: 3.25rem; flex: none; padding: 0 1.125rem 0.75rem; white-space: nowrap;
+    font-size: 0.875rem; line-height: 1.25rem; font-weight: 600;
+    border: 1px solid hsl(var(--border) / 0.7); border-top: 0; border-radius: 0 0 14px 14px;
+    background: linear-gradient(180deg, hsl(var(--muted)), hsl(var(--card)) 130%);
+    color: hsl(var(--muted-foreground));
+    transform: translateY(-9px);
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease-out;
+  }
+  .lamina-aba:hover { transform: translateY(-4px); color: hsl(var(--foreground)); }
+  .lamina-aba:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: -3px; }
+  .lamina-aba[data-ativa='true'] {
+    transform: none; color: hsl(var(--foreground));
+    background: hsl(var(--card)); box-shadow: var(--sombra-tecido);
+  }
+  .lamina-aba::after {
+    content: ''; position: absolute; left: 14px; right: 14px; bottom: 0; height: 4px; border-radius: 4px 4px 0 0;
+    background: hsl(var(--primary)); transform: scaleX(0); transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .lamina-aba[data-ativa='true']::after { transform: none; }
+  .lamina-aba[data-ativa='true'] > svg:first-child { color: hsl(var(--primary)); }
+
+  .regua-acoes {
+    border: 1px solid hsl(var(--border) / 0.7); border-top: 0; border-radius: 0 0 14px 14px;
+    background: hsl(var(--card)); box-shadow: var(--sombra-tecido);
+  }
+
+  .regua-acoes:has(> [data-laminas]) { border: 0; padding: 0 0 12px; background: none; box-shadow: none; overflow: hidden; }
+  .faixa-area:has([data-larga]) > p { display: none; }
+  .regua-acoes:has(> [data-larga]) { flex: 1 1 auto; }
+
+  /* ── Home: cartões de área ── */
+  .area-card {
+    isolation: isolate; overflow: hidden;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease-out, border-color 180ms ease-out;
+  }
+  .area-card:is(:hover, :focus-visible) { --sobe: -4px; border-color: hsl(var(--primary) / 0.55); box-shadow: var(--sombra-tecido), 0 16px 30px -18px hsl(24 80% 35% / 0.55); }
+  .area-card:active { --sobe: 0px; }
+  .area-faixa { transform: translateY(var(--sobe, 0px)); }
+
+  /* "Acessar": tem cara de botão e acende com o cartão, que é quem recebe o clique */
+  .area-acao {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;
+    height: 2.5rem; min-width: 8.5rem; padding: 0 1.125rem; border-radius: 0.5rem;
+    font-size: 0.875rem; font-weight: 600;
+    color: hsl(22 85% 33%); background: hsl(var(--primary) / 0.1); box-shadow: inset 0 0 0 1px hsl(var(--primary) / 0.38);
+    transition: color 150ms ease-out, background-color 150ms ease-out;
+  }
+  .dark .area-acao { color: hsl(30 95% 72%); }
+  .area-acao-icone { height: 2rem; width: 2rem; min-width: 0; padding: 0; }
+  @media (max-width: 639px) { .area-acao { height: 2rem; width: 2rem; min-width: 0; padding: 0; } }
+  .area-acao-cheia, .dark .area-acao-cheia, .area-card:is(:hover, :focus-visible, :active) .area-acao {
+    color: #fff; background-color: hsl(23 84% 44%); box-shadow: none;
+  }
+  .area-principal:is(:hover, :focus-visible) .area-acao { background-color: hsl(var(--primary)); }
+
+  /* a principal é a janela da loja: grafite liso onde se lê, e na beirada direita poucas lâminas largas com o sol atrás */
+  .area-principal { color: hsl(30 20% 96%); border-color: hsl(24 8% 10%); background: hsl(24 9% 14%); box-shadow: var(--sombra-tecido); }
+  @media (max-width: 639px) { .area-principal :is(.area-luz, .area-laminas) { display: none; } }
+  .area-luz, .area-laminas { position: absolute; inset: 0 0 0 auto; width: clamp(3rem, calc((100% - 19rem) / 2), 14rem); z-index: -1; /* 19rem = largura do texto */ }
+  .area-luz { background: radial-gradient(120% 90% at 100% 0, hsl(40 100% 80%), hsl(30 95% 62%) 35%, hsl(24 55% 32%) 75%, hsl(24 20% 16%)); }
+  .area-laminas { display: grid; grid-auto-rows: 1fr; row-gap: 2px; }
+  .area-laminas > i {
+    display: block; transform-origin: 50% 0;
+    background: linear-gradient(180deg, hsl(24 7% 24%), hsl(24 9% 17%) 30%, hsl(24 9% 14%));
+    transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1); transition-delay: calc(var(--n) * 25ms);
+  }
+  /* as lâminas nascem do escuro: nenhuma linha chega ao texto */
+  .area-laminas::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, hsl(24 9% 14%), hsl(24 9% 14% / 0) 70%);
+  }
+  .area-principal:hover .area-laminas > i, .area-principal:focus-visible .area-laminas > i { transform: scaleY(0.8); }
+}
+
 /* ── Abertura da Home: coreografia curta (1ª visita da sessão) ou fade rápido ── */
 @keyframes home-pop {
   from { opacity: 0; transform: translateY(14px) scale(0.98); }
@@ -456,7 +565,8 @@
   to   { opacity: 1; }
 }
 .home-choreo .home-enter {
-  animation: home-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* `backwards`, não `both`: segurar o fim travaria o transform do hover dos cartões */
+  animation: home-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: var(--enter-delay, 0ms);
 }
 .home-quick .home-enter {
@@ -469,7 +579,7 @@
 }
 .home-choreo .home-logo { animation: logo-hello 480ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-/* ── Aurora: orbes da marca à deriva, bem sutis (Home) ── */
+/* ── Aurora: orbes da marca à deriva, bem sutis (orçamento público) ── */
 @keyframes aurora-a {
   0%, 100% { transform: translate3d(var(--par-x, 0), var(--par-y, 0), 0) scale(1); }
   50%      { transform: translate3d(calc(var(--par-x, 0px) + 3.5rem), calc(var(--par-y, 0px) + 2rem), 0) scale(1.07); }
@@ -480,6 +590,87 @@
 }
 .aurora-a { animation: aurora-a 22s ease-in-out infinite; will-change: transform; }
 .aurora-b { animation: aurora-b 26s ease-in-out infinite; will-change: transform; }
+
+/* ── Fundo da Home: sol pela persiana ──
+   Tudo é gradiente pintado uma vez (sem filter: blur) e só transform/opacity se movem,
+   então roda no compositor. Cada .ceu-plano acompanha o mouse na sua profundidade. */
+.ceu {
+  --ceu-sol: 0.34; --ceu-ambar: 0.30; --ceu-brasa: 0.22; --ceu-lamina: 0.20;
+  background: linear-gradient(180deg, hsl(var(--primary) / 0.13), hsl(33 95% 55% / 0.05) 45%, transparent 75%);
+}
+.dark .ceu {
+  --ceu-sol: 0.36; --ceu-ambar: 0.20; --ceu-brasa: 0.30; --ceu-lamina: 0.13;
+  background: linear-gradient(180deg, hsl(var(--primary) / 0.12), hsl(var(--primary) / 0.03) 45%, transparent 75%);
+}
+.ceu-plano {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(calc(var(--par-x, 0px) * var(--prof, 1)), calc(var(--par-y, 0px) * var(--prof, 1)), 0);
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ceu-orbe { position: absolute; border-radius: 9999px; will-change: transform; }
+.ceu-sol {
+  top: -22rem; right: -16rem; width: 54rem; height: 54rem;
+  background: radial-gradient(closest-side, hsl(var(--primary) / var(--ceu-sol)), hsl(var(--primary) / calc(var(--ceu-sol) * 0.45)) 45%, transparent);
+  animation: ceu-sol 19s ease-in-out infinite alternate;
+}
+.ceu-ambar {
+  top: -12rem; left: -20rem; width: 50rem; height: 50rem;
+  background: radial-gradient(closest-side, hsl(38 95% 55% / var(--ceu-ambar)), hsl(38 95% 55% / calc(var(--ceu-ambar) * 0.4)) 50%, transparent);
+  animation: ceu-ambar 25s ease-in-out infinite alternate;
+}
+.ceu-brasa {
+  bottom: -26rem; left: 12%; width: 60rem; height: 44rem;
+  background: radial-gradient(closest-side, hsl(22 85% 48% / var(--ceu-brasa)), hsl(22 85% 48% / calc(var(--ceu-brasa) * 0.4)) 50%, transparent);
+  animation: ceu-brasa 22s ease-in-out infinite alternate;
+}
+/* lâminas de luz: nascem no sol (canto direito) e somem antes do conteúdo */
+.ceu-laminas {
+  position: absolute; top: -30%; right: -18%; width: 80%; height: 130%;
+  background: repeating-linear-gradient(162deg,
+    transparent 0 34px, hsl(33 95% 58% / var(--ceu-lamina)) 44px 66px, transparent 76px 92px);
+  -webkit-mask-image: radial-gradient(closest-side, #000 10%, transparent);
+  mask-image: radial-gradient(closest-side, #000 10%, transparent);
+  will-change: transform, opacity;
+  animation: ceu-laminas 14s ease-in-out infinite alternate;
+}
+@keyframes ceu-sol {
+  from { transform: none; }
+  to   { transform: translate3d(-9rem, 5rem, 0) scale(1.12); }
+}
+@keyframes ceu-ambar {
+  from { transform: none; }
+  to   { transform: translate3d(8rem, 7rem, 0) scale(0.92); }
+}
+@keyframes ceu-brasa {
+  from { transform: none; }
+  to   { transform: translate3d(12rem, -6rem, 0) scale(1.08); }
+}
+@keyframes ceu-laminas {
+  from { transform: translate3d(0, -2.5rem, 0) rotate(-1.5deg); opacity: 0.55; }
+  to   { transform: translate3d(-3rem, 2.5rem, 0) rotate(2deg); opacity: 1; }
+}
+
+/* ── Luz das telas internas ──
+   A mesma janela da Home vista de dentro da loja: claridade no alto, um canto de sol e as
+   lâminas quase apagadas. Parada, sem orbe nem parallax: o espetáculo é só da Home. */
+.luz-interna {
+  --luz-alto: 0.075; --luz-sol: 0.15; --luz-lamina: 0.075;
+  position: absolute; inset: 0 0 auto; height: 30rem; z-index: -10;
+  overflow: hidden; pointer-events: none;
+  background:
+    radial-gradient(38rem 26rem at 100% 0, hsl(var(--primary) / var(--luz-sol)), transparent 70%),
+    radial-gradient(34rem 22rem at 0 0, hsl(38 95% 55% / calc(var(--luz-sol) * 0.7)), transparent 70%),
+    linear-gradient(180deg, hsl(var(--primary) / var(--luz-alto)), transparent 85%);
+}
+.dark .luz-interna { --luz-alto: 0.05; --luz-sol: 0.14; --luz-lamina: 0.05; }
+.luz-interna::after {
+  content: ''; position: absolute; top: -30%; right: -10%; width: 70%; height: 150%;
+  background: repeating-linear-gradient(162deg,
+    transparent 0 34px, hsl(33 95% 58% / var(--luz-lamina)) 44px 66px, transparent 76px 92px);
+  -webkit-mask-image: radial-gradient(closest-side, #000 10%, transparent);
+  mask-image: radial-gradient(closest-side, #000 10%, transparent);
+}
 
 /* ── Ícones com alma: um gesto por área no hover do card ── */
 @keyframes icon-press {
@@ -523,10 +714,9 @@
 
 /* ── Tilt 3D dos cards da Home (segue o mouse; brilho especular acompanha) ── */
 .tilt-card {
-  transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transform: perspective(900px) translateY(var(--sobe, 0px)) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease-out,
     border-color 180ms ease-out;
-  will-change: transform;
 }
 .tilt-card::after {
   content: '';
@@ -586,7 +776,7 @@
 
 /* ── PWA / celular ─────────────────────────────────────────── */
 /* App instalado no iPhone: header respeita o notch, conteúdo respeita a home bar */
-.header-aurora {
+.bando {
   padding-top: env(safe-area-inset-top, 0px);
 }
 body {

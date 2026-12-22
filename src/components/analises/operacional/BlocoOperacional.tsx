@@ -11,7 +11,7 @@
  * linear sobre dois meses de fechamento e apresentava o resultado como previsão, com
  * banda de confiança e tudo. Dois pontos não preveem nada.
  */
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
 import type { Orcamento } from '@/lib/supabase'
 
 
@@ -77,15 +77,15 @@ function PeakHourClock({ data }: { data: Orcamento[] }) {
   const labelRadius = R_INNER + R_MAX_ADD + 20
 
   return (
-    <div className="rounded-xl border border-border bg-card p-5 shadow-sm hover:shadow-elevated transition-all duration-200">
+    <div className="superficie p-5 hover:shadow-elevated transition-all duration-200">
       <div className="flex items-baseline justify-between mb-0.5">
-        <h3 className="font-display text-sm font-medium tracking-wide">Horário de pico</h3>
+        <h3 className="font-display text-sm font-semibold tracking-wide">Horário de pico</h3>
         <span className="text-xs text-muted-foreground">Hora com mais orçamentos criados</span>
       </div>
       <p className="mb-4 text-xs text-muted-foreground">Distribuição de orçamentos por hora do dia</p>
 
       <div className="flex flex-col sm:flex-row items-center gap-6">
-        <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} className="shrink-0 overflow-visible">
+        <svg width={SIZE} height={SIZE} viewBox={`-20 -20 ${SIZE + 40} ${SIZE + 40}`} className="shrink-0">
           {/* background ring */}
           <circle cx={CX} cy={CY} r={R_INNER + R_MAX_ADD / 2 + 2} fill="none" stroke="hsl(var(--border))" strokeWidth={R_MAX_ADD + 8} opacity={0.18} />
 
@@ -105,30 +105,15 @@ function PeakHourClock({ data }: { data: Orcamento[] }) {
             )
           })}
 
-          {/* peak pulse ring */}
-          {counts[peakHour] > 0 && (() => {
-            const peakAngleMid = ((peakHour + 0.5) / 24) * 360 - 90
-            const pr = R_INNER + (counts[peakHour] / maxCount) * R_MAX_ADD + 4
-            const px = CX + pr * Math.cos(toRad(peakAngleMid))
-            const py = CY + pr * Math.sin(toRad(peakAngleMid))
-            return (
-              <circle cx={px} cy={py} r={5} fill="hsl(var(--primary))" opacity={0.6}>
-                <animate attributeName="r" values="5;10;5" dur="2s" repeatCount="indefinite" />
-                <animate attributeName="opacity" values="0.6;0;0.6" dur="2s" repeatCount="indefinite" />
-              </circle>
-            )
-          })()}
-
           {/* current hour hand */}
           <line
-            x1={CX} y1={CY}
+            x1={CX + R_INNER * Math.cos(toRad(handAngle))} y1={CY + R_INNER * Math.sin(toRad(handAngle))}
             x2={handX} y2={handY}
             stroke="hsl(var(--muted-foreground))"
             strokeWidth={1.5}
             strokeDasharray="3 3"
             opacity={0.5}
           />
-          <circle cx={CX} cy={CY} r={3} fill="hsl(var(--muted-foreground))" opacity={0.5} />
 
           {/* hour labels */}
           {labelHours.map(h => {
@@ -223,10 +208,10 @@ function ActivityHeatmap({ data }: { data: Orcamento[] }) {
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+    <div className="superficie p-5">
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h3 className="font-display text-sm font-medium tracking-wide">Atividade — últimos 12 meses</h3>
+          <h3 className="font-display text-sm font-semibold tracking-wide">Atividade — últimos 12 meses</h3>
           <p className="text-xs text-muted-foreground mt-0.5">{totalOrcs} orçamentos em {activeDays} dia{activeDays !== 1 ? 's' : ''} ativo{activeDays !== 1 ? 's' : ''}</p>
         </div>
         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -235,47 +220,37 @@ function ActivityHeatmap({ data }: { data: Orcamento[] }) {
           <span>mais</span>
         </div>
       </div>
-      {/* Month labels */}
-      <div className="relative mb-0.5">
-        <div className="flex gap-[3px]">
+      {/* a grade ocupa o card inteiro; no celular rola para o lado */}
+      <div className="relative overflow-x-auto pb-1">
+        <div className="grid min-w-[720px] gap-[3px] text-[10px] leading-none text-muted-foreground"
+          style={{ gridTemplateColumns: `1.75rem repeat(${weeks.length}, minmax(0, 1fr))` }}>
+          <span aria-hidden="true" />
           {weeks.map((_, wi) => {
-            const ml = months.find(m => m.week === wi)
-            return (
-              <div key={wi} className="w-3 shrink-0 text-[9px] text-muted-foreground/60 truncate">
-                {ml ? ml.label : ''}
-              </div>
-            )
+            const i = months.findIndex(m => m.week === wi)
+            // mês que mal começou a grade não cabe antes do próximo: fica sem nome
+            const cabe = i >= 0 && (months[i + 1]?.week ?? weeks.length) - wi >= 2
+            return <span key={wi} className="h-4 overflow-visible whitespace-nowrap">{cabe ? months[i].label.replace('.', '') : ''}</span>
           })}
+          {['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map((dia, d) => (
+            <Fragment key={dia}>
+              <span className="self-center">{dia}</span>
+              {weeks.map((week, wi) => {
+                const cell = week[d]
+                if (!cell) return <span key={wi} aria-hidden="true" />
+                return (
+                  <div key={wi}
+                    title={cell.count >= 0 ? `${cell.date.toLocaleDateString('pt-BR')}: ${cell.count} orçamento${cell.count !== 1 ? 's' : ''}` : ''}
+                    className={`aspect-square rounded-[3px] transition-transform duration-100 ${level(cell.count)} ${cell.count > 0 ? 'cursor-default hover:scale-125 hover:ring-1 hover:ring-primary/50' : ''}`} />
+                )
+              })}
+            </Fragment>
+          ))}
         </div>
-      </div>
-      {/* Grid */}
-      <div className="flex gap-[3px] overflow-x-auto pb-1">
-        {weeks.map((week, wi) => (
-          <div key={wi} className="flex flex-col gap-[3px]">
-            {week.map((cell) => (
-              <div
-                key={cell.iso}
-                title={cell.count >= 0 ? `${cell.date.toLocaleDateString('pt-BR')}: ${cell.count} orçamento${cell.count !== 1 ? 's' : ''}` : ''}
-                className={`h-3 w-3 rounded-sm transition-transform duration-100 ${level(cell.count)} ${cell.count > 0 ? 'hover:scale-125 hover:ring-1 hover:ring-primary/50 cursor-default' : ''}`}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
-      {/* Day labels */}
-      <div className="flex items-center gap-1 mt-2 text-[10px] text-muted-foreground/50">
-        {['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(d => (
-          <span key={d} className="w-3 text-center shrink-0 mr-[3px]">{d.slice(0,1)}</span>
-        ))}
       </div>
     </div>
   )
 }
 
-/**
- * A gaveta. Monta o conteúdo só quando abre — `ResponsiveContainer` e qualquer medida de
- * largura leem 0 dentro de um container com `display:none`, e o gráfico nasce achatado.
- */
 /**
  * 12/2026: o bloco recolhido acabou — "vendas por responsável" virou a seção Vendedores e
  * "demanda por modelo" entrou na Rentabilidade. Aqui fica o "quando": hora de pico (segue

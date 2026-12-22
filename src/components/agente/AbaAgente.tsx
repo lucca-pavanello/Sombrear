@@ -12,7 +12,7 @@
  */
 import { lazy, Suspense, useState } from 'react'
 import TabAgenteIA from '@/components/tabs/TabAgenteIA'
-import { cn } from '@/lib/utils'
+import { AcoesDaArea } from '@/components/shared/CabecalhoArea'
 
 // só carrega quando alguém abre: a Visão geral é o que a maioria usa
 const Ligacoes = lazy(() => import('@/components/agente/Ligacoes'))
@@ -26,7 +26,7 @@ const VISOES: { id: Visao; rotulo: string }[] = [
   { id: 'testar', rotulo: 'Testar IA' },
 ]
 
-const CARREGANDO = <div className="h-64 animate-pulse rounded-xl border border-border bg-card shadow-sm" />
+const CARREGANDO = <div className="h-64 animate-pulse superficie" />
 
 export default function AbaAgente({ resetKey }: { resetKey?: number } = {}) {
   const [visao, setVisao] = useState<Visao>('geral')
@@ -36,23 +36,16 @@ export default function AbaAgente({ resetKey }: { resetKey?: number } = {}) {
 
   return (
     <div className="space-y-4">
-      {VISOES.length > 1 && (
-        <div className="flex justify-center">
-          <div role="group" aria-label="Visão da aba Agente IA"
-            className="inline-flex gap-1 rounded-full border border-border bg-muted/30 p-1">
-            {VISOES.map(v => (
-              <button key={v.id} type="button" onClick={() => setVisao(v.id)} aria-pressed={atual === v.id}
-                className={cn(
-                  'h-8 rounded-full px-4 text-xs font-semibold transition-colors',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                  atual === v.id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-                )}>
-                {v.rotulo}
-              </button>
-            ))}
-          </div>
+      <AcoesDaArea area="agente-ia">
+        <div data-laminas role="group" aria-label="Visão da aba Agente IA" className="flex gap-1.5">
+          {VISOES.map(v => (
+            <button key={v.id} type="button" onClick={() => setVisao(v.id)} aria-pressed={atual === v.id}
+              data-ativa={atual === v.id} className="lamina-aba">
+              {v.rotulo}
+            </button>
+          ))}
         </div>
-      )}
+      </AcoesDaArea>
 
       {/* a Visão geral fica montada: trocar de visão e voltar não recarrega a lista
           inteira de leads nem perde o filtro que a pessoa tinha escolhido */}

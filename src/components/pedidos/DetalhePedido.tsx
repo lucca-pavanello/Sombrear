@@ -72,7 +72,7 @@ export default function DetalhePedido({ pedido, admin, onEditar, onCopiado }: {
 
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[620px] table-fixed text-sm">
           <colgroup>
             <col className="w-[15%]" />

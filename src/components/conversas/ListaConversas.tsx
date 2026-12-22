@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Bell, BellOff, Bot, Check, Filter, Headset, MessagesSquare, Search, Settings2, X } from 'lucide-react'
+import { Bell, BellOff, Bot, Check, Filter, Headset, MessagesSquare, Search, Settings2, X } from 'lucide-react'
 import EmptyState from '@/components/shared/EmptyState'
 import AvisoErro from '@/components/shared/AvisoErro'
 import { useSomMensagem } from '@/lib/conversas/som'
@@ -32,7 +32,7 @@ const ficha = (ativa: boolean) => cn(
   ativa ? 'border-primary/60 bg-card text-primary shadow-sm' : 'border-border/80 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground',
 )
 
-export default function ListaConversas({ conversas, carregando, erro, tentar, selecionada, selecionar, provisoria, voltarInicio }: {
+export default function ListaConversas({ conversas, carregando, erro, tentar, selecionada, selecionar, provisoria }: {
   conversas: Conversa[]
   carregando: boolean
   erro: boolean
@@ -41,8 +41,6 @@ export default function ListaConversas({ conversas, carregando, erro, tentar, se
   selecionar: (c: Conversa) => void
   /** banco ainda sem a migration da aba: sem encerradas e sem não lidas */
   provisoria: boolean
-  /** "← Início" do dash: a aba ocupa a tela e esconde a barra de abas */
-  voltarInicio?: () => void
 }) {
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todas')
@@ -85,15 +83,6 @@ export default function ListaConversas({ conversas, carregando, erro, tentar, se
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 space-y-3 pb-2.5 pt-3">
         <div className="flex items-center gap-1 px-3">
-          {voltarInicio && (
-            <button
-              type="button" onClick={voltarInicio} title="Voltar ao início do dash"
-              className="-ml-1 inline-flex h-8 items-center gap-1 rounded-lg px-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />Início
-            </button>
-          )}
-          {voltarInicio && <span className="mx-1.5 h-4 w-px bg-border" aria-hidden="true" />}
           <h2 className="font-display text-xl font-bold tracking-tight">Conversas</h2>
           <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{contagem.todas}</span>
           <BotaoIcone

@@ -508,7 +508,7 @@ export default function PrecosIA({ toast }: Props) {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       {/* Chat */}
-      <div className="lg:col-span-2 rounded-xl border-2 bg-card shadow-sm overflow-hidden flex flex-col">
+      <div className="lg:col-span-2 superficie overflow-hidden flex flex-col">
         <div className="flex items-center gap-2.5 border-b px-5 py-4">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
             <Sparkles className="h-3.5 w-3.5 text-primary" />
@@ -552,7 +552,7 @@ export default function PrecosIA({ toast }: Props) {
                     </>
                   ) : <Resposta texto={m.texto} />}
                   {m.acoes && (
-                    <div className="mt-2.5 space-y-1.5 rounded-xl border-2 border-primary/25 bg-card p-3">
+                    <div className="mt-2.5 space-y-1.5 rounded-xl border border-primary/25 bg-card p-3">
                       <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">
                         Mudanças propostas ({m.acoes.length})
                       </p>
@@ -701,7 +701,7 @@ export default function PrecosIA({ toast }: Props) {
       </div>
 
       {/* Histórico */}
-      <div className="rounded-xl border-2 bg-card shadow-sm overflow-hidden">
+      <div className="superficie overflow-hidden">
         <div className="flex items-center gap-2.5 border-b px-5 py-4">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-muted">
             <History className="h-3.5 w-3.5 text-muted-foreground" />

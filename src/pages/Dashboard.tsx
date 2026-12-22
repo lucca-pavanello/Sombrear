@@ -2,25 +2,26 @@ import { useEffect, useState, useRef, Suspense, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { lazyComRecarga } from '@/lib/lazyComRecarga'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { FileText, Bot, Calculator, Wallet, Sun, Moon, LogOut, ShieldCheck, BarChart2, ClipboardList, Package, Volume2, VolumeX, Sparkles, Tv2, Users, UserRound, X, PackagePlus, Truck, AlertTriangle, CircleDollarSign, Scissors, Store, MessagesSquare } from 'lucide-react'
+import { Bot, Calculator, Wallet, Sun, Moon, LogOut, ShieldCheck, BarChart2, ClipboardList, Package, Volume2, VolumeX, Sparkles, Tv2, Users, UserRound, X, PackagePlus, Truck, AlertTriangle, CircleDollarSign, Scissors, Store, MessagesSquare } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useTheme } from '@/hooks/useTheme'
 import { useOrcamentos } from '@/hooks/useOrcamentos'
 import { useAgenteIARealtime } from '@/hooks/useAgenteIA'
 import { useConversasAoVivo } from '@/hooks/useConversas'
 import { useProfile, usePendingCount } from '@/hooks/useProfile'
-import { botaoDaBarra, gruposDaBarra, subDoCaminho } from '@/lib/estoque/abas'
+import { gruposDaBarra, subDoCaminho } from '@/lib/estoque/abas'
 import GavetaMaisEstoque, { BotaoMaisEstoque } from '@/components/estoque/GavetaMaisEstoque'
 import { useToast } from '@/hooks/useToast'
 import { useCommandPalette } from '@/hooks/useCommandPalette'
 import Toaster from '@/components/ui/Toaster'
 import CommandPalette from '@/components/shared/CommandPalette'
+import CabecalhoArea, { FaixaArea, MolduraArea } from '@/components/shared/CabecalhoArea'
 import AvatarInitials from '@/components/shared/AvatarInitials'
 import SkeletonCard from '@/components/shared/SkeletonCard'
 import TopLoadingBar from '@/components/shared/TopLoadingBar'
 import { cn } from '@/lib/utils'
 import { comTransicao } from '@/lib/viewTransition'
-import { ADMIN_EMAIL, ESTOQUE_EMAIL } from '@/lib/constants'
+import { ADMIN_EMAIL, ESTOQUE_EMAIL, MODO_TV_ATIVO } from '@/lib/constants'
 import { useUiSound } from '@/hooks/useUiSound'
 import { usePresence } from '@/hooks/usePresence'
 import { haptic } from '@/lib/haptic'
@@ -49,6 +50,12 @@ const TabPrecos       = lazyComRecarga(() => import('@/components/admin/TabPreco
 
 const VALID_TABS = ['calcular-orcamento', 'planilha', 'agente-ia', 'usuarios', 'estoque', 'relatorios', 'precos', 'fechamento', 'conversas']
 const DEFAULT_TAB = 'calcular-orcamento'
+
+// Botões de ícone do topo: todos do mesmo tamanho, no recorte do bandô (escuro nos dois temas)
+const BOTAO_TOPO = 'inline-flex h-8 w-8 max-[419px]:w-7 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60'
+const BOTAO_TOPO_INATIVO = 'text-white/70 hover:bg-white/10 hover:text-white'
+const BOTAO_TOPO_ATIVO = 'bg-white/15 text-[hsl(28_90%_66%)]'
+const GRUPO_TOPO = 'flex items-center gap-0.5 rounded-xl border border-white/10 bg-black/20 p-0.5 sm:p-1'
 function AskIATabBtn({ onMouseDown, onClick, active }: {
   onMouseDown: (e: React.MouseEvent<HTMLButtonElement>) => void
   onClick: () => void
@@ -61,16 +68,32 @@ function AskIATabBtn({ onMouseDown, onClick, active }: {
       title="Perguntar à IA"
       type="button"
       className={cn(
-        'flex-[1.5] min-w-0 relative flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-        'bg-brand-gradient hover:brightness-110 text-white shadow-brand',
-        active && 'ring-2 ring-primary/40 ring-offset-1',
+        'lamina-aba !text-primary',
+        active && '!translate-y-0',
       )}
     >
-      <Sparkles className="h-4 w-4 shrink-0" />
-      <span className="hidden sm:inline truncate">Perguntar à IA</span>
+      <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span><span className="max-sm:sr-only">Perguntar à </span>IA</span>
     </button>
   )
 }
+
+/** Nome, ícone e frase de cada área, como aparecem no cabeçalho das telas internas. */
+const AREAS: Record<string, { titulo: string; descricao: string; icone: typeof Package }> = {
+  orcamento:   { titulo: 'Orçamento',        icone: Calculator,       descricao: 'Calcular e acompanhar os pedidos' },
+  estoque:     { titulo: 'Estoque',          icone: Package,          descricao: 'Sobras, materiais e compras' },
+  usuarios:    { titulo: 'Usuários',         icone: Users,            descricao: 'Quem entra e o que cada um vê' },
+  conta:       { titulo: 'Minha conta',      icone: UserRound,        descricao: 'Seus dados de acesso' },
+  fechamento:  { titulo: 'Semanário',        icone: Wallet,           descricao: 'Vendas efetivadas, o que vai para a parceira e o que sobra para a loja' },
+  relatorios:  { titulo: 'Relatórios',       icone: BarChart2,        descricao: 'Vendas, conversas e produtos do período' },
+  'agente-ia': { titulo: 'Agente IA',        icone: Bot,              descricao: 'Os leads do WhatsApp e o que a IA fez com eles' },
+  precos:      { titulo: 'Tabela de Preços', icone: CircleDollarSign, descricao: 'A fonte central dos orçamentos' },
+  conversas:   { titulo: 'Conversas',        icone: MessagesSquare,   descricao: 'O WhatsApp da loja' },
+}
+
+// Sub-abas: lâminas que pendem do bandô (`.lamina-aba`). O trilho corta em cima, então a
+// lâmina apagada fica meio recolhida e a ativa desce inteira. pb = espaço da sombra.
+const TRILHO = 'relative -mx-1 flex min-w-0 items-start gap-1.5 overflow-x-auto overflow-y-hidden px-1 pb-3 scrollbar-none'
 
 // Área Estoque: abre o chat de estoque (drawer montado no TabEstoque)
 function ChatIATabBtn({ onMouseDown }: { onMouseDown: (e: React.MouseEvent<HTMLButtonElement>) => void }) {
@@ -103,9 +126,6 @@ export default function Dashboard() {
   const [unreadCount, setUnreadCount] = useState(0)
   const [showSplash, setShowSplash] = useState(true)
   const [splashFading, setSplashFading] = useState(false)
-  const [tabIndicator, setTabIndicator] = useState({ left: 0, width: 0 })
-  const [orcPulse, setOrcPulse] = useState(false)
-  const [scrollY, setScrollY] = useState(0)
   const [copilotOpen, setCopilotOpen] = useState(false)
   const [presentationOpen, setPresentationOpen] = useState(false)
   const [tabVersions, setTabVersions] = useState<Record<string, number>>({})
@@ -124,7 +144,6 @@ export default function Dashboard() {
       return v
     } catch { return null }
   })
-  const prevUnreadRef = useRef(0)
   const prevAdminSubRef = useRef('usuarios')
   const tabBarRef = useRef<HTMLDivElement>(null)
   const focusRef = useRef<HTMLDivElement>(null)
@@ -287,9 +306,7 @@ export default function Dashboard() {
   }
 
   function handleTabChange(id: string) {
-    const nextIdx = TABS.findIndex(t => t.id === id)
-    const prevIdx = TABS.findIndex(t => t.id === activeTab)
-    setTabDir(nextIdx >= prevIdx ? 'right' : 'left')
+    setTabDir('right')
     uiSound.play('tab')
     haptic('light')
     setUnreadCount(0)
@@ -368,7 +385,7 @@ export default function Dashboard() {
         el?.select()
       }
       // 'p' → modo apresentação
-      if (e.key === 'p' || e.key === 'P') {
+      if (MODO_TV_ATIVO && (e.key === 'p' || e.key === 'P')) {
         setPresentationOpen(v => !v)
       }
       // 'f' → abre/fecha seletor de Modo Foco
@@ -467,23 +484,6 @@ export default function Dashboard() {
   }, [isLoading, showSplash])
 
 
-  // ── Badge pulse no tab Orçamentos quando novo orçamento chega ──
-  useEffect(() => {
-    if (unreadCount > prevUnreadRef.current) {
-      setOrcPulse(true)
-      const t = setTimeout(() => setOrcPulse(false), 600)
-      return () => clearTimeout(t)
-    }
-    prevUnreadRef.current = unreadCount
-  }, [unreadCount])
-
-  // ── Parallax background orbs ──
-  useEffect(() => {
-    function onScroll() { setScrollY(window.scrollY) }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
-
   // ── Favicon badge ──
   useEffect(() => {
     const canvas = document.createElement('canvas')
@@ -527,33 +527,15 @@ export default function Dashboard() {
   }, [unreadCount])
 
 
-  // ── Sliding tab indicator ──
+  // Celular: o trilho das sub-abas rola de lado; a ativa nunca fica escondida
   useEffect(() => {
     const bar = tabBarRef.current
     if (!bar) return
     requestAnimationFrame(() => {
-      const indicatorTab = isEstoquePath ? botaoDaBarra(estoqueSub) : (isUsuariosPath && isAdmin) ? usuariosSub : activeTab
-      const activeBtn = bar.querySelector(`[data-tab="${indicatorTab}"]`) as HTMLButtonElement | null
-      if (!activeBtn) return
-      const barRect = bar.getBoundingClientRect()
-      const btnRect = activeBtn.getBoundingClientRect()
-      setTabIndicator({
-        left: btnRect.left - barRect.left + bar.scrollLeft,
-        width: btnRect.width,
-      })
-      // mobile: a barra rola na horizontal — garante a aba ativa visível
-      if (bar.scrollWidth > bar.clientWidth) {
-        activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
-      }
+      if (bar.scrollWidth <= bar.clientWidth) return
+      bar.querySelector('[data-ativa="true"]')?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
     })
   }, [activeTab, estoqueSub, isEstoquePath, usuariosSub, isUsuariosPath, isAdmin])
-
-  const TABS = useMemo(() => [
-    ...(canOrcamento ? [{ id: 'orcamento', label: 'Orçamentos', icon: FileText, badge: unreadCount }] : []),
-    // sem número na aba: o "abaixo do mínimo" vinha da contagem de abril e ninguém atendia
-    ...(canEstoque ? [{ id: 'estoque', label: 'Estoque', icon: Package, badge: 0 }] : []),
-    { id: 'usuarios', label: 'Usuários', icon: Users, badge: isAdmin ? pendingCount : 0 },
-  ], [isAdmin, canOrcamento, canEstoque, pendingCount, unreadCount])
 
   const ADMIN_SUBTABS = useMemo(() => [
     { id: 'usuarios',   label: 'Usuários',   icon: Users },
@@ -578,7 +560,12 @@ export default function Dashboard() {
   // só o admin tem sub-abas; o usuário comum cai na área solo "Minha conta"
   const isUsuariosArea = isUsuariosPath && isAdmin
   const isOrcamentoArea = isOrcamentoPath || ORCAMENTO_TABS.includes(rawPath)
-  const isRelatoriosArea = activeTab === 'relatorios' && !isOrcamentoPath
+  // a área que o cabeçalho mostra; URL desconhecida ou sem permissão cai no Calcular
+  const areaId = isEstoqueArea ? 'estoque'
+    : isUsuariosPath ? (isAdmin ? 'usuarios' : 'conta')
+    : ORCAMENTO_TABS.includes(activeTab) ? 'orcamento' : activeTab
+  const area = AREAS[areaId] ?? AREAS.orcamento
+  const temSubAbas = isEstoqueArea || isUsuariosArea || (areaId === 'orcamento' && (canOrcamento || profileLoading))
 
   function MagneticBtn({ children, style, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
     const [off, setOff] = useState({ x: 0, y: 0 })
@@ -629,7 +616,7 @@ export default function Dashboard() {
 
   function SkeletonTable() {
     return (
-      <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+      <div className="superficie superficie-trilho overflow-hidden">
         <div className="flex items-center gap-3 border-b px-4 py-3">
           <div className="h-9 flex-1 max-w-xs rounded-lg skeleton-shimmer" />
           <div className="h-9 w-32 rounded-xl skeleton-shimmer" />
@@ -655,7 +642,7 @@ export default function Dashboard() {
           <SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard />
           <SkeletonCard /><SkeletonCard /><SkeletonCard />
         </div>
-        <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+        <div className="superficie superficie-trilho overflow-hidden">
           <div className="flex items-center gap-3 border-b px-4 py-3">
             <div className="h-9 flex-1 max-w-xs rounded-lg skeleton-shimmer" />
             <div className="h-9 w-32 rounded-xl skeleton-shimmer" />
@@ -682,10 +669,10 @@ export default function Dashboard() {
           <SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard />
         </div>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="rounded-xl border bg-card shadow-sm p-4 h-64 skeleton-shimmer" />
-          <div className="rounded-xl border bg-card shadow-sm p-4 h-64 skeleton-shimmer" />
+          <div className="superficie p-4 h-64 skeleton-shimmer" />
+          <div className="superficie p-4 h-64 skeleton-shimmer" />
         </div>
-        <div className="rounded-xl border bg-card shadow-sm p-4 h-48 skeleton-shimmer" />
+        <div className="superficie p-4 h-48 skeleton-shimmer" />
       </div>
     )
   }
@@ -711,42 +698,21 @@ export default function Dashboard() {
       </div>
     )}
 
-    <div className={cn('bg-background', telaCheia ? 'flex h-dvh flex-col overflow-hidden' : 'min-h-dvh')}>
-      {/* Background: dot grid + orbs de glassmorphism */}
-      <div className="dot-grid fixed inset-0 -z-10 pointer-events-none" />
-      <div
-        className="fixed -z-10 pointer-events-none -top-40 -right-40 h-[550px] w-[550px] rounded-full bg-primary/[0.06] dark:bg-primary/[0.10] blur-3xl"
-        style={{ transform: `translateY(${scrollY * 0.15}px)` }}
-      />
-      <div
-        className="fixed -z-10 pointer-events-none -bottom-40 -left-40 h-[650px] w-[650px] rounded-full bg-amber-400/[0.05] dark:bg-amber-400/[0.08] blur-3xl"
-        style={{ transform: `translateY(${-scrollY * 0.10}px)` }}
-      />
+    {/* sem bg aqui: o fundo é o do body, e a luz (z negativo) fica entre os dois */}
+    <div className={cn('relative', telaCheia ? 'flex h-dvh flex-col overflow-hidden' : 'min-h-dvh')}>
+      {!telaCheia && <div className="luz-interna" aria-hidden="true" />}
 
       {/* Header */}
-      <header className="header-aurora sticky top-0 z-50 border-b border-primary/15 bg-gradient-to-r from-card via-card to-primary/[0.04] backdrop-blur-md shadow-sm">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between px-4 py-3 md:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-gradient shadow-brand">
-              <span className="font-display text-base font-bold text-white">S</span>
-            </div>
-            <div>
-              <h1 className="font-display text-lg font-bold leading-none text-foreground">Sombrear</h1>
-            </div>
-          </div>
+      <header className="bando sticky top-0 z-50">
+        <div className="relative mx-auto flex min-h-[3.75rem] max-w-[1600px] items-center justify-between gap-2 px-4 py-2 md:px-6">
+          <CabecalhoArea icone={area.icone} titulo={area.titulo} aoVoltar={voltarInicio}
+            estiloIcone={vtStyle(vtVolta || vtIcone === areaId || (areaId === 'conta' && vtIcone === 'usuarios'))} />
 
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
 
-            {/* ── Grupo 1: Data ── */}
-            <span className="hidden sm:block text-xs text-muted-foreground tabular-nums px-1">
-              {new Date().toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })}
-            </span>
-
-            <span className="hidden sm:block h-4 w-px bg-border/50 mx-1.5" />
-
-            {/* ── Grupo 2: Social — Presence + Foco ── */}
+            {/* ── Quem está online ── */}
             {others.length > 0 && (
-              <div className="hidden sm:flex items-center mr-1 relative group/presence">
+              <div className="hidden sm:flex items-center relative group/presence">
                 {others.slice(0, 3).map((u, idx) => (
                   <div key={u.id} className="relative ring-2 ring-emerald-400 rounded-full" style={{ marginLeft: idx === 0 ? 0 : '-6px', zIndex: 3 - idx }}>
                     <AvatarInitials name={u.name} size="sm" />
@@ -754,10 +720,10 @@ export default function Dashboard() {
                   </div>
                 ))}
                 {others.length > 3 && (
-                  <span className="ml-0.5 text-[10px] font-semibold text-muted-foreground">+{others.length - 3}</span>
+                  <span className="ml-0.5 text-[10px] font-semibold text-white/70">+{others.length - 3}</span>
                 )}
                 {/* Hover card */}
-                <div className="absolute top-full right-0 mt-2 z-50 hidden group-hover/presence:flex flex-col gap-1.5 min-w-[200px] rounded-xl border border-border bg-card shadow-elevated p-2.5 animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="absolute top-full right-0 mt-2 z-50 hidden group-hover/presence:flex flex-col gap-1.5 min-w-[200px] superficie text-foreground p-2.5 animate-in fade-in slide-in-from-top-1 duration-150">
                   <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground px-1.5 pb-1">Online agora</p>
                   {others.map(u => (
                     <div key={u.id} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-muted/60 transition-colors">
@@ -775,69 +741,70 @@ export default function Dashboard() {
               </div>
             )}
 
-            {/* Modo Foco */}
-            <div ref={focusRef} className="relative">
+            {/* ── Ferramentas — Foco, Modo TV (desligado), Copilot, Som, Tema ── */}
+            <div className={GRUPO_TOPO}>
+            {/* no celular o painel se centraliza na tela (âncora = header); do sm pra cima, no botão */}
+            <div ref={focusRef} className="flex sm:relative">
               <MagneticBtn
                 onClick={() => setFocusOpen(v => !v)}
                 className={cn(
-                  'rounded-lg p-2 transition-colors duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                  focusResponsavel
-                    ? 'bg-primary/15 text-primary'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  BOTAO_TOPO,
+                  focusResponsavel || focusOpen ? BOTAO_TOPO_ATIVO : BOTAO_TOPO_INATIVO
                 )}
                 title="Modo Foco (F)"
                 aria-label="Modo Foco"
+                aria-expanded={focusOpen}
               >
                 <Users className="h-4 w-4" />
               </MagneticBtn>
               {focusOpen && responsaveisUnicos.length > 0 && (
-                <div className="absolute top-full right-0 mt-1 z-50 min-w-[160px] rounded-xl border border-border bg-card shadow-elevated py-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground px-3 py-1.5">Focar em</p>
+                // quem centraliza é este wrapper: a animação de entrada usa transform e anularia o -translate-x-1/2
+                <div className="absolute inset-x-4 top-full z-50 mt-1 flex justify-center sm:inset-x-auto sm:left-1/2 sm:mt-2.5 sm:-translate-x-1/2">
+                <div className="max-h-[70vh] w-max min-w-[15rem] max-w-full overflow-y-auto superficie p-1.5 text-foreground animate-in fade-in slide-in-from-top-1 duration-150 sm:max-w-[22rem]">
+                  <p className="mb-1 border-b border-border px-3 pb-2 pt-1 text-center text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Focar em</p>
                   {responsaveisUnicos.map(nome => (
                     <button
                       key={nome}
                       onClick={() => setFocus(focusResponsavel === nome ? null : nome)}
                       className={cn(
-                        'w-full flex items-center gap-2.5 px-3 py-2 text-sm hover:bg-muted transition-colors',
+                        'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-muted',
                         focusResponsavel === nome && 'text-primary font-semibold bg-primary/5'
                       )}
                     >
                       <AvatarInitials name={nome} size="sm" />
-                      {nome}
-                      {focusResponsavel === nome && <span className="ml-auto text-[10px] text-primary/60">ativo</span>}
+                      <span className="min-w-0 truncate">{nome}</span>
+                      {focusResponsavel === nome && <span className="ml-auto pl-2 text-[11px] text-primary">ativo</span>}
                     </button>
                   ))}
                   {focusResponsavel && (
                     <button
                       onClick={() => setFocus(null)}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground hover:bg-muted border-t border-border/50"
+                      className="mt-1 flex w-full items-center justify-center gap-2 border-t border-border px-3 pb-1 pt-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
                     >
                       <X className="h-3 w-3" />Sair do modo foco
                     </button>
                   )}
                 </div>
+                </div>
               )}
             </div>
 
-            <span className="h-4 w-px bg-border/50 mx-1.5" />
-
-            {/* ── Grupo 3: Ferramentas — Apresentação, Copilot, Som, Tema ── */}
+            {MODO_TV_ATIVO && (
             <MagneticBtn
               onClick={() => setPresentationOpen(true)}
-              className="hidden sm:inline-flex rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className={cn(BOTAO_TOPO, BOTAO_TOPO_INATIVO, 'hidden sm:inline-flex')}
               aria-label="Modo Apresentação"
               title="Modo Apresentação (P)"
             >
               <Tv2 className="h-4 w-4" />
             </MagneticBtn>
+            )}
 
             <MagneticBtn
               onClick={() => setCopilotOpen(v => !v)}
               className={cn(
-                'rounded-lg p-2 transition-colors duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                copilotOpen
-                  ? 'bg-primary/15 text-primary'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                BOTAO_TOPO,
+                copilotOpen ? BOTAO_TOPO_ATIVO : BOTAO_TOPO_INATIVO
               )}
               aria-label="Copilot IA"
               title="Copilot Sombrear (IA)"
@@ -847,7 +814,7 @@ export default function Dashboard() {
 
             <MagneticBtn
               onClick={uiSound.toggle}
-              className="hidden sm:inline-flex rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className={cn(BOTAO_TOPO, BOTAO_TOPO_INATIVO, 'hidden sm:inline-flex')}
               aria-label={uiSound.enabled ? 'Desativar sons' : 'Ativar sons'}
               title={uiSound.enabled ? 'Sons ativos' : 'Sons desativados'}
             >
@@ -856,19 +823,20 @@ export default function Dashboard() {
 
             <MagneticBtn
               onClick={handleThemeToggle}
-              className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className={cn(BOTAO_TOPO, BOTAO_TOPO_INATIVO)}
               aria-label={isDark ? 'Ativar modo claro' : 'Ativar modo escuro'}
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </MagneticBtn>
 
-            <span className="h-4 w-px bg-border/50 mx-1.5" />
+            </div>
 
-            {/* ── Grupo 4: Usuário — Admin badge, Avatar, Sair ── */}
+            {/* ── Usuário — Admin badge, Avatar, Sair ── */}
+            <div className={GRUPO_TOPO}>
             {isAdmin && pendingCount > 0 && (
               <button
                 onClick={() => handleTabChange('usuarios')}
-                className="relative rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground hover:scale-110 transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                className={cn(BOTAO_TOPO, BOTAO_TOPO_INATIVO, 'relative')}
                 title="Aprovações pendentes"
                 aria-label="Aprovações pendentes"
               >
@@ -882,7 +850,7 @@ export default function Dashboard() {
             {profile && (
               <button
                 onClick={() => { uiSound.play('tab'); haptic('light'); navigate('/usuarios/minha-conta') }}
-                className="group flex items-center gap-2 rounded-full pr-0 md:pr-2.5 hover:bg-muted transition-all duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="group flex h-8 min-w-8 max-[419px]:min-w-7 items-center justify-center gap-2 rounded-lg md:pl-1 md:pr-2.5 hover:bg-white/10 transition-colors duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                 title="Minha conta"
                 aria-label="Minha conta"
               >
@@ -894,7 +862,7 @@ export default function Dashboard() {
                     </span>
                   )}
                 </span>
-                <span className="hidden md:inline max-w-[9rem] truncate text-sm font-medium text-muted-foreground group-hover:text-foreground">
+                <span className="hidden md:inline max-w-[9rem] truncate text-sm font-medium text-white/80 group-hover:text-white">
                   {nomeCurto(profile)}
                 </span>
               </button>
@@ -902,12 +870,13 @@ export default function Dashboard() {
 
             <MagneticBtn
               onClick={() => supabase.auth.signOut()}
-              className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className={cn(BOTAO_TOPO, BOTAO_TOPO_INATIVO)}
               title="Sair"
               aria-label="Sair"
             >
               <LogOut className="h-4 w-4" />
             </MagneticBtn>
+            </div>
           </div>
         </div>
       </header>
@@ -950,34 +919,19 @@ export default function Dashboard() {
         </div>
       )}
 
-      <main className={telaCheia ? 'flex min-h-0 w-full flex-1 flex-col' : 'mx-auto max-w-[1600px] px-4 py-4 md:px-6 md:py-6'}>
-        {/* Tabs (em Conversas some: o "← Início" fica no alto da lista) */}
-        <div ref={tabBarRef} className={cn('mb-6 relative flex gap-1 rounded-xl bg-muted/60 p-1 overflow-x-auto scrollbar-none', telaCheia && 'hidden')}>
-          {/* Botão Início */}
-          <button
-            onClick={voltarInicio}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground hover:bg-card/50 transition-all duration-100 whitespace-nowrap active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            title="Voltar ao início"
-          >
-            <span className="hidden sm:inline">← Início</span>
-            <span className="sm:hidden">←</span>
-          </button>
-          <span className="w-px self-stretch bg-border/50 mx-0.5" />
-          {/* Sliding underline indicator */}
-          {tabIndicator.width > 0 && (
-            <div
-              className="tab-indicator pointer-events-none absolute bottom-1.5 left-0 h-0.5 w-24 rounded-full bg-primary/70"
-              style={{
-                transform: `translateX(${tabIndicator.left + 6}px) scaleX(${Math.max(tabIndicator.width - 12, 0) / 96})`,
-                transformOrigin: 'left center',
-              }}
-            />
-          )}
-          {/* Estoque: grupos numa linha só, legenda pequena em cima (mesmo padrão da Tabela de Preços) */}
+      <main className={telaCheia ? 'flex min-h-0 w-full flex-1 flex-col' : 'mx-auto max-w-[1600px] px-4 pb-4 md:px-6 md:pb-6'}>
+        <MolduraArea area={activeTab}>{refAcoes => (<>
+        {/* Conversas ocupa a janela inteira: ali o bandô basta */}
+        {!telaCheia && (
+        <FaixaArea descricao={area.descricao} refAcoes={refAcoes}>
+          {temSubAbas && (
+          <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
+          <div ref={tabBarRef} className={TRILHO}>
+          {/* Estoque: os dois grupos numa linha só, com o nome do grupo na frente */}
           {isEstoqueArea && ESTOQUE_GRUPOS.map((g, gi) => (
-            <div key={g.grupo} className={cn('flex shrink-0 flex-col gap-1 md:flex-1', gi > 0 && 'ml-1 border-l border-border pl-1.5')}>
-              <span className="whitespace-nowrap px-2 pt-0.5 text-[10px] font-semibold uppercase leading-none tracking-wider text-muted-foreground/70">{g.grupo}</span>
-              <div className="flex gap-1">
+            <div key={g.grupo} className={cn('flex shrink-0 items-start gap-1.5', gi > 0 && 'ml-3')}>
+              <span className="whitespace-nowrap pr-1 pt-3.5 text-[11px] font-semibold leading-none text-muted-foreground max-xl:hidden">{g.grupo}</span>
+              <div className="flex gap-1.5">
                 {g.abas.map(({ id, label }) => {
                   const Icon = ICONE_ESTOQUE[id] ?? Package
                   return (
@@ -991,17 +945,10 @@ export default function Dashboard() {
                         window.scrollTo({ top: 0, behavior: 'smooth' })
                       }}
                       onMouseDown={handleTabRipple}
-                      title={label}
                       aria-current={estoqueSub === id ? 'page' : undefined}
-                      className={cn(
-                        'relative flex shrink-0 min-w-[60px] md:flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                        estoqueSub === id
-                          ? 'bg-card text-primary shadow-elevated'
-                          : 'text-muted-foreground hover:text-foreground hover:bg-card/50',
-                      )}
+                      data-ativa={estoqueSub === id} className="lamina-aba"
                     >
-                      <Icon className="h-4 w-4 shrink-0" style={vtStyle((vtIcone === 'estoque' || vtVolta) && estoqueSub === id)} />
-                      <span className="hidden sm:inline truncate">{label}</span>
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />{label}
                     </button>
                   )
                 })}
@@ -1009,7 +956,7 @@ export default function Dashboard() {
             </div>
           ))}
           {isEstoqueArea && (
-            <div className="ml-1 flex shrink-0 flex-col justify-end border-l border-border pl-1.5">
+            <div className="ml-3 shrink-0">
               <BotaoMaisEstoque
                 sub={estoqueSub}
                 aberto={maisEstoqueAberto}
@@ -1017,9 +964,6 @@ export default function Dashboard() {
                 onMouseDown={handleTabRipple}
               />
             </div>
-          )}
-          {isEstoqueArea && isAIEstoqueEnabled() && (
-            <ChatIATabBtn onMouseDown={handleTabRipple} />
           )}
           {isUsuariosArea && ADMIN_SUBTABS.map(({ id, label, icon: Icon }) => (
             <button
@@ -1032,20 +976,14 @@ export default function Dashboard() {
                 window.scrollTo({ top: 0, behavior: 'smooth' })
               }}
               onMouseDown={handleTabRipple}
-              title={label}
-              className={cn(
-                'relative flex flex-1 min-w-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                usuariosSub === id
-                  ? 'bg-card text-primary shadow-elevated'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-card/50',
-              )}
+              aria-current={usuariosSub === id ? 'page' : undefined}
+              data-ativa={usuariosSub === id} className="lamina-aba"
             >
-              <Icon className="h-4 w-4 shrink-0" style={vtStyle((vtIcone === 'usuarios' || vtVolta) && usuariosSub === id)} />
-              <span className="hidden sm:inline truncate">{label}</span>
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />{label}
             </button>
           ))}
-          {/* ORÇAMENTO SUBTABS */}
-          {isOrcamentoArea && ORCAMENTO_SUBTABS.map(({ id, label, icon: Icon, badge }) => (
+          {/* ORÇAMENTO SUBTABS (também o destino de URL desconhecida, que cai no Calcular) */}
+          {areaId === 'orcamento' && ORCAMENTO_SUBTABS.map(({ id, label, icon: Icon, badge }) => (
             <button
               key={id}
               data-tab={id}
@@ -1056,16 +994,10 @@ export default function Dashboard() {
                 window.scrollTo({ top: 0, behavior: 'smooth' })
               }}
               onMouseDown={handleTabRipple}
-              title={label}
-              className={cn(
-                'relative flex shrink-0 min-w-[60px] md:flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                activeTab === id
-                  ? 'bg-card text-primary shadow-elevated'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-card/50',
-              )}
+              aria-current={activeTab === id ? 'page' : undefined}
+              data-ativa={activeTab === id} className="lamina-aba"
             >
-              <Icon className="h-4 w-4 shrink-0" style={vtStyle((vtIcone === 'orcamento' || vtVolta) && activeTab === id)} />
-              <span className="hidden sm:inline truncate">{label}</span>
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />{label}
               {!!badge && badge > 0 && (
                 <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-white">
                   {badge > 9 ? '9+' : badge}
@@ -1076,72 +1008,21 @@ export default function Dashboard() {
               )}
             </button>
           ))}
-          {isOrcamentoArea && (
+          </div>
+          {isEstoqueArea && isAIEstoqueEnabled() && (
+            <ChatIATabBtn onMouseDown={handleTabRipple} />
+          )}
+          {areaId === 'orcamento' && (
             <AskIATabBtn
               onMouseDown={handleTabRipple}
               onClick={() => setCopilotOpen(v => !v)}
               active={copilotOpen}
             />
           )}
-
-          {/* RELATÓRIOS: página única (Por canal e Análises viraram uma só), então área solo */}
-          {isRelatoriosArea && (
-            <button
-              data-tab="relatorios"
-              className="relative flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap bg-card text-primary shadow-elevated cursor-default"
-            >
-              <BarChart2 className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'relatorios' || vtVolta)} />
-              Relatórios
-            </button>
+          </div>
           )}
-          {/* ÁREAS SOLO: dentro delas só existe a própria área — navegação entre áreas é pelo Início */}
-          {(activeTab === 'agente-ia' || activeTab === 'precos' || activeTab === 'fechamento' || activeTab === 'conversas'
-            || (activeTab === 'usuarios' && !isUsuariosArea)) ? (
-            <button
-              data-tab={activeTab}
-              className="relative flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap bg-card text-primary shadow-elevated cursor-default"
-            >
-              {activeTab === 'usuarios'
-                ? <><UserRound className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'usuarios' || (vtVolta && activeTab === 'usuarios'))} />Minha conta</>
-                : activeTab === 'fechamento'
-                ? <><Wallet className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'fechamento' || (vtVolta && activeTab === 'fechamento'))} />Semanário</>
-                : activeTab === 'conversas'
-                ? <><MessagesSquare className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'conversas' || (vtVolta && activeTab === 'conversas'))} />Conversas</>
-                : activeTab === 'agente-ia'
-                ? <><Bot className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'agente-ia' || (vtVolta && activeTab === 'agente-ia'))} />Agente IA</>
-                : <><CircleDollarSign className="h-4 w-4 shrink-0" style={vtStyle(vtIcone === 'precos' || (vtVolta && activeTab === 'precos'))} />Tabela de Preços</>}
-            </button>
-          ) : (
-          /* SECTION TABS (fallback) */
-          !isOrcamentoArea && !isEstoqueArea && !isUsuariosArea && !isRelatoriosArea && (
-            TABS.map(({ id, label, icon: Icon, badge }) => (
-              <button
-                key={id}
-                data-tab={id}
-                onClick={() => handleTabChange(id)}
-                onMouseDown={handleTabRipple}
-                title={label}
-                className={cn(
-                  'relative flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all duration-100 whitespace-nowrap active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-                  activeTab === id
-                    ? 'bg-card text-primary shadow-elevated'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-card/50',
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="hidden sm:inline">{label}</span>
-                {badge > 0 && (
-                  <span className="flex h-4 min-w-[1rem] px-1 items-center justify-center rounded-full bg-brand text-[10px] font-bold text-white">
-                    {badge > 9 ? '9+' : badge}
-                  </span>
-                )}
-                {id === 'orcamento' && orcPulse && (
-                  <span className="badge-ping-once absolute inset-0 rounded-lg border-2 border-primary/60 pointer-events-none" />
-                )}
-              </button>
-            ))
-          ))}
-        </div>
+        </FaixaArea>
+        )}
 
         {isEstoqueArea && maisEstoqueAberto && !telaCheia && (
           <GavetaMaisEstoque
@@ -1183,7 +1064,7 @@ export default function Dashboard() {
           {mountedTabs.has('conversas') && canConversas && (
             <Suspense fallback={<SkeletonKPITable />}>
               <div className={activeTab === 'conversas' ? cn('h-full', tabDir === 'right' ? 'tab-active-right' : 'tab-active-left') : 'tab-hidden'}>
-                <TabConversas voltarInicio={voltarInicio} />
+                <TabConversas />
               </div>
             </Suspense>
           )}
@@ -1229,6 +1110,7 @@ export default function Dashboard() {
             </Suspense>
           )}
         </div>
+        </>)}</MolduraArea>
       </main>
 
       <CommandPalette open={paletteOpen} onClose={closePalette} orcamentos={orcamentos} />
@@ -1236,7 +1118,7 @@ export default function Dashboard() {
       <Toaster toasts={toasts} onDismiss={dismiss} />
 
       <AICopilot open={copilotOpen} onClose={() => setCopilotOpen(false)} responsavel={focusResponsavel} />
-      <PresentationMode open={presentationOpen} onClose={() => setPresentationOpen(false)} data={focusedOrcamentos} />
+      {MODO_TV_ATIVO && <PresentationMode open={presentationOpen} onClose={() => setPresentationOpen(false)} data={focusedOrcamentos} />}
     </div>
     </>
   )

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { ArrowDown, ArrowUp, Sparkles, TrendingUp } from 'lucide-react'
 import { cn, formatCurrency } from '@/lib/utils'
-import { tbl } from './shared/tableStyles'
+import { cartao } from '@/components/shared/estilos'
 import { useMlTendencias, useMlAnuncios } from '@/hooks/useMlSemanal'
 import { compararTendencias, lerAnuncio, semanas, EXPLICACAO, type Diagnostico } from '@/lib/mlSemanal'
 
@@ -71,7 +71,7 @@ export default function MlSemanaCard() {
 
   if (!leitura) {
     return (
-      <div className={cn(tbl.container, 'px-5 py-4')}>
+      <div className={cn(cartao, 'px-5 py-4')}>
         <div className="flex items-center gap-2">
           <TrendingUp className="h-4 w-4 text-primary" />
           <span className="font-display text-sm font-semibold">A leitura de domingo</span>
@@ -88,7 +88,7 @@ export default function MlSemanaCard() {
   const primeiraSemana = !anterior
 
   return (
-    <div className={cn(tbl.container, 'px-5 py-4')}>
+    <div className={cn(cartao, 'px-5 py-4')}>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="flex items-center gap-2 font-display text-sm font-semibold">
           <TrendingUp className="h-4 w-4 text-primary" />

@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
  * coisa por vez, com voltar. O Chatwoot continua sendo o centro: a tela lê o espelho e toda
  * escrita passa pela edge function `conversas`. O Dashboard dá a altura (h-full).
  */
-export default function TabConversas({ voltarInicio }: { voltarInicio?: () => void }) {
+export default function TabConversas() {
   const { data: perfil } = useProfile()
   const lista = useConversas()
   const conversas = lista.data?.conversas ?? []
@@ -67,7 +67,6 @@ export default function TabConversas({ voltarInicio }: { voltarInicio?: () => vo
             selecionada={aberta}
             selecionar={selecionar}
             provisoria={provisoria}
-            voltarInicio={voltarInicio}
           />
         </div>
 

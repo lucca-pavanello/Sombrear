@@ -6,16 +6,24 @@ import { ADMIN_EMAIL } from '@/lib/constants'
 import type { Profile } from '@/hooks/useProfile'
 import EditProfileModal from '@/components/profile/EditProfileModal'
 import NovoUsuarioModal from '@/components/profile/NovoUsuarioModal'
+import ConfirmarRevogacao from '@/components/admin/ConfirmarRevogacao'
 import AvatarInitials from '@/components/shared/AvatarInitials'
+import { cn } from '@/lib/utils'
+import { kpi, tabela } from '@/components/shared/estilos'
 
 interface Props {
   toast: (type: 'success' | 'error', message: string) => void
 }
 
+// Colunas das listas de aprovados e pendentes: usuário | papel | ações.
+// No celular a coluna de papel some: só "Admin" aparece, como selo junto do nome.
+const COLUNAS = 'grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_9rem_11rem]'
+
 export default function PainelAdmin({ toast }: Props) {
   const qc = useQueryClient()
   const [pendingId, setPendingId] = useState<string | null>(null)
   const [editingProfile, setEditingProfile] = useState<Profile | null>(null)
+  const [revogando, setRevogando] = useState<Profile | null>(null)
   const [showNovoUsuario, setShowNovoUsuario] = useState(false)
 
   const { data: profiles = [], isLoading } = useQuery({
@@ -87,16 +95,16 @@ export default function PainelAdmin({ toast }: Props) {
           { label: 'Pendentes', value: pendentes.length },
           { label: 'Revogados', value: revogados.length },
         ].map(({ label, value }) => (
-          <div key={label} className="rounded-xl border-2 border-primary/20 bg-primary/10 dark:bg-primary/15 p-4 shadow-sm flex flex-col items-center text-center gap-1">
-            <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">{label}</p>
-            <p className="font-display text-2xl font-bold text-primary">{value}</p>
+          <div key={label} className={cn(kpi.cartao, kpi.acento.neutro, 'text-center')}>
+            <p className={kpi.rotulo}>{label}</p>
+            <p className={cn(kpi.valor, kpi.valorCor.neutro)}>{value}</p>
           </div>
         ))}
       </div>
 
       {/* Pendentes */}
       {pendentes.length > 0 && (
-        <div className="rounded-xl border-2 bg-card shadow-sm overflow-hidden">
+        <div className="superficie superficie-trilho overflow-hidden">
           <div className="flex items-center gap-2.5 border-b px-5 py-4">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-muted">
               <Clock className="h-3.5 w-3.5 text-muted-foreground" />
@@ -106,11 +114,13 @@ export default function PainelAdmin({ toast }: Props) {
               {pendentes.length}
             </span>
           </div>
+          <CabecalhoColunas />
           <div className="divide-y">
             {pendentes.map((p) => (
               <UserRow
                 key={p.id}
                 p={p}
+                papel="Pendente"
                 pendingId={pendingId}
                 onEdit={() => setEditingProfile(p)}
                 onApprove={async () => {
@@ -118,11 +128,7 @@ export default function PainelAdmin({ toast }: Props) {
                   try { await approve.mutateAsync({ id: p.id, approved: true }) }
                   finally { setPendingId(null) }
                 }}
-                onRevoke={async () => {
-                  setPendingId(p.id)
-                  try { await approve.mutateAsync({ id: p.id, approved: false }) }
-                  finally { setPendingId(null) }
-                }}
+                onRevoke={() => setRevogando(p)}
                 showApprove
                 showRevoke
               />
@@ -132,7 +138,7 @@ export default function PainelAdmin({ toast }: Props) {
       )}
 
       {/* Aprovados */}
-      <div className="rounded-xl border-2 bg-card shadow-sm overflow-hidden">
+      <div className="superficie superficie-trilho overflow-hidden">
         <div className="flex items-center gap-2.5 border-b px-5 py-4">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
             <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
@@ -157,6 +163,8 @@ export default function PainelAdmin({ toast }: Props) {
         ) : aprovados.length === 0 ? (
           <div className="py-12 text-center text-sm text-muted-foreground">Nenhum usuário aprovado ainda.</div>
         ) : (
+          <>
+          <CabecalhoColunas />
           <div className="divide-y">
             {aprovados.map((p) => {
               const isAdminUser = p.email === ADMIN_EMAIL
@@ -164,6 +172,7 @@ export default function PainelAdmin({ toast }: Props) {
                 <UserRow
                   key={p.id}
                   p={p}
+                  papel={isAdminUser || p.is_admin ? 'Admin' : 'Usuário'}
                   isAdminUser={isAdminUser}
                   pendingId={pendingId}
                   onEdit={() => setEditingProfile(p)}
@@ -172,21 +181,18 @@ export default function PainelAdmin({ toast }: Props) {
                     try { await toggleAdmin.mutateAsync({ id: p.id, is_admin: !p.is_admin }) }
                     finally { setPendingId(null) }
                   }}
-                  onRevoke={isAdminUser ? undefined : async () => {
-                    setPendingId(p.id)
-                    try { await approve.mutateAsync({ id: p.id, approved: false }) }
-                    finally { setPendingId(null) }
-                  }}
+                  onRevoke={isAdminUser ? undefined : () => setRevogando(p)}
                 />
               )
             })}
           </div>
+          </>
         )}
       </div>
 
       {/* Revogados */}
       {revogados.length > 0 && (
-        <div className="rounded-xl border-2 bg-card shadow-sm overflow-hidden">
+        <div className="superficie superficie-trilho overflow-hidden">
           <div className="flex items-center gap-2.5 border-b px-5 py-4">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-muted">
               <UserX className="h-3.5 w-3.5 text-muted-foreground" />
@@ -222,6 +228,19 @@ export default function PainelAdmin({ toast }: Props) {
           toast={toast}
         />
       )}
+      {revogando && (
+        <ConfirmarRevogacao
+          pessoa={revogando}
+          salvando={pendingId === revogando.id}
+          onCancelar={() => setRevogando(null)}
+          onConfirmar={async () => {
+            setPendingId(revogando.id)
+            try { await approve.mutateAsync({ id: revogando.id, approved: false }) }
+            catch { /* o onError da mutation já avisa no toast */ }
+            finally { setPendingId(null); setRevogando(null) }
+          }}
+        />
+      )}
       {showNovoUsuario && (
         <NovoUsuarioModal
           onClose={() => setShowNovoUsuario(false)}
@@ -232,8 +251,20 @@ export default function PainelAdmin({ toast }: Props) {
   )
 }
 
+function CabecalhoColunas() {
+  return (
+    <div className={cn(COLUNAS, 'hidden border-b border-border bg-muted/40 sm:grid')}>
+      <span className={cn(tabela.th, 'px-5')}>Usuário</span>
+      <span className={cn(tabela.th, 'border-l border-border text-center')}>Papel</span>
+      <span className={cn(tabela.th, 'border-l border-border text-center')}>Ações</span>
+    </div>
+  )
+}
+
 interface UserRowProps {
   p: Profile
+  /** com papel, a linha vira grade (usuário | papel | ações); sem ele, linha simples (revogados) */
+  papel?: 'Admin' | 'Usuário' | 'Pendente'
   isAdminUser?: boolean
   pendingId: string | null
   onEdit: () => void
@@ -244,11 +275,25 @@ interface UserRowProps {
   showRevoke?: boolean
 }
 
-function UserRow({ p, isAdminUser, pendingId, onEdit, onApprove, onRevoke, onToggleAdmin }: UserRowProps) {
+function UserRow({ p, papel, isAdminUser, pendingId, onEdit, onApprove, onRevoke, onToggleAdmin }: UserRowProps) {
   const isBusy = pendingId === p.id
+  const selo = papel && (
+    <span className={cn(
+      'inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+      isAdminUser ? 'bg-brand-gradient text-white shadow-brand'
+        : papel === 'Admin' ? 'bg-primary/10 text-primary'
+        : 'bg-muted text-muted-foreground',
+    )}>
+      {papel}
+    </span>
+  )
   return (
-    <div className={`flex items-center justify-between gap-3 px-5 py-3.5 transition-colors ${isAdminUser ? 'bg-primary/[0.06]' : 'hover:bg-muted/20'}`}>
-      <div className="flex items-center gap-3 min-w-0">
+    <div className={cn(
+      'transition-colors',
+      papel ? cn(COLUNAS, 'items-stretch') : 'flex items-center justify-between gap-3 px-5 py-3.5',
+      isAdminUser ? 'bg-primary/[0.06]' : 'hover:bg-muted/20',
+    )}>
+      <div className={cn('flex min-w-0 items-center gap-3', papel && 'py-3.5 pl-5 pr-3')}>
         <div className="relative shrink-0">
           <AvatarInitials name={p.full_name || p.email} size="md" />
           {isAdminUser && (
@@ -260,16 +305,16 @@ function UserRow({ p, isAdminUser, pendingId, onEdit, onApprove, onRevoke, onTog
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
             <p className="font-medium text-sm truncate">{p.full_name || 'Sem nome'}</p>
-            {isAdminUser && (
-              <span className="shrink-0 rounded-full bg-brand-gradient px-2 py-0.5 text-[10px] font-bold text-white shadow-brand">
-                Admin
-              </span>
-            )}
+            {papel === 'Admin' && <span className="flex sm:hidden">{selo}</span>}
           </div>
           <p className="text-xs text-muted-foreground truncate">{p.email}</p>
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      {selo && <div className="hidden items-center justify-center border-l border-border sm:flex">{selo}</div>}
+      {/* em grade, três vagas fixas: o lápis fica na mesma vertical mesmo quando é o único botão */}
+      <div className={papel
+        ? 'grid grid-cols-[repeat(3,2.25rem)] content-center justify-center gap-1.5 border-l border-border px-3 sm:gap-2'
+        : 'flex shrink-0 items-center gap-2'}>
         <button
           onClick={onEdit}
           title="Editar perfil"
@@ -305,7 +350,7 @@ function UserRow({ p, isAdminUser, pendingId, onEdit, onApprove, onRevoke, onTog
           <button
             onClick={onRevoke}
             disabled={isBusy}
-            title="Revogar acesso"
+            title={papel === 'Pendente' ? 'Recusar cadastro' : 'Revogar acesso'}
             className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-50"
           >
             {isBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}

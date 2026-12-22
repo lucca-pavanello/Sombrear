@@ -169,7 +169,7 @@ export default function ConfiguracaoView({ toast }: Props) {
       {SECTIONS.map((section) => (
         <div
           key={section.title}
-          className="rounded-xl border bg-card shadow-sm p-5 space-y-4"
+          className="superficie p-5 space-y-4"
         >
           {/* Cabeçalho do card */}
           <div className="flex items-center justify-center gap-2">

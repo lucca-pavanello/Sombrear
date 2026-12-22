@@ -12,6 +12,13 @@ export function formatCurrency(value: number) {
   }).format(value)
 }
 
+/** "1,80 × 2,10 m": vírgula de loja e sem o resto da conta de ponto flutuante. */
+export function formatMedida(largura: number | string | null | undefined, altura: number | string | null | undefined): string {
+  const m = (v: number | string | null | undefined) =>
+    Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })
+  return `${m(largura)} × ${m(altura)} m`
+}
+
 export function formatPercent(value: number) {
   return `${value.toFixed(1)}%`
 }

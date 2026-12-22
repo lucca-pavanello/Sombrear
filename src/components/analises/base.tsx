@@ -74,7 +74,7 @@ export function SecaoAnalise({
     <section className={cn('reveal', className)}>
       <SectionTitle icon={icone} right={direita}>{titulo}</SectionTitle>
       {pergunta && <p className="mt-1 text-xs text-foreground/50">{pergunta}</p>}
-      <div className="mt-3 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
+      <div className="mt-3 superficie p-4 sm:p-5">
         {children}
       </div>
     </section>

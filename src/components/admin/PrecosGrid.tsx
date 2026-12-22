@@ -39,6 +39,12 @@ interface Props<T extends object> {
 const inputCls =
   'w-full rounded-md border border-border bg-background px-2 py-1 text-center text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary/20'
 
+/** O que a célula mostra: o formato da coluna, o nome da opção (nunca o código do banco) ou o valor cru. */
+function exibir(c: ColunaDef, v: unknown): string {
+  if (c.formato) return c.formato(v)
+  return c.options?.find(o => o.value === v)?.label ?? String(v ?? '—')
+}
+
 export default function PrecosGrid<T extends object>({
   colunas, linhas, chave, onSalvar, onExcluir, onAdicionar, novoModelo, vazio = 'Nenhum registro.',
   acaoLinha, conferirMudanca,
@@ -143,13 +149,13 @@ export default function PrecosGrid<T extends object>({
   }
 
   return (
-    <div className="rounded-xl border-2 bg-card shadow-sm overflow-hidden">
+    <div className="superficie superficie-trilho overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="bg-muted/40">
+            <tr className="bg-muted/60">
               {colunas.map(c => (
-                <th key={c.key} className={cn('border border-border/60 px-3 py-2.5 text-center font-semibold text-muted-foreground whitespace-nowrap', c.largura)}>
+                <th key={c.key} className={cn('border border-border/60 px-3 py-2.5 text-center text-[11px] font-bold uppercase tracking-wider text-foreground/70 whitespace-nowrap', c.largura)}>
                   {c.dica ? <InfoTooltip label={c.label} tip={c.dica} /> : c.label}
                 </th>
               ))}
@@ -164,20 +170,20 @@ export default function PrecosGrid<T extends object>({
               const emEdicao = editando === idDe(row)
               return (
                 <Fragment key={idDe(row) + i}>
-                <tr className={cn('group', emEdicao && 'bg-muted/50')}>
+                <tr className={cn('group transition-colors', emEdicao ? 'bg-muted/50' : 'hover:bg-muted/40')}>
                   {colunas.map((c, ci) => (
                     <td key={c.key} className="border border-border/50 px-3 py-2 text-center align-middle">
                       {emEdicao && !c.readonly
                         ? campo(c, rascunho[c.key], v => setRascunho(r => ({ ...r, [c.key]: v })), () => { if (!salvando) void salvar(row) }, cancelar)
                         : <span className={cn(c.tipo === 'numero' && 'tabular-nums', ci === 0 && 'font-semibold',
-                            c.apagarRepetido && i > 0 && (linhas[i - 1] as Record<string, unknown>)[c.key] === (row as Record<string, unknown>)[c.key] && 'text-muted-foreground/40')}>
-                            {c.formato ? c.formato((row as Record<string, unknown>)[c.key]) : String((row as Record<string, unknown>)[c.key] ?? '—')}
+                            c.apagarRepetido && i > 0 && (linhas[i - 1] as Record<string, unknown>)[c.key] === (row as Record<string, unknown>)[c.key] && 'font-normal text-muted-foreground')}>
+                            {exibir(c, (row as Record<string, unknown>)[c.key])}
                           </span>}
                     </td>
                   ))}
                   <td className="border border-border/50 px-3 py-2 text-center whitespace-nowrap">
                     {emEdicao ? (
-                      <span className="inline-flex gap-1">
+                      <span className="inline-flex items-center justify-center gap-1">
                         <button onClick={() => salvar(row)} disabled={salvando}
                           className="rounded-md p-1.5 text-emerald-600 hover:bg-emerald-500/10" title="Salvar (Enter)">
                           {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
@@ -188,10 +194,10 @@ export default function PrecosGrid<T extends object>({
                         </button>
                       </span>
                     ) : (
-                      <span className="inline-flex gap-1">
+                      <span className="inline-flex items-center justify-center gap-1">
                         {acaoLinha && (
                           <button onClick={() => acaoLinha.onClick(row)} title={acaoLinha.titulo}
-                            className="rounded-md p-1.5 text-foreground/40 hover:bg-primary/10 hover:text-primary">
+                            className="rounded-md p-1.5 text-muted-foreground hover:bg-primary/10 hover:text-primary">
                             {acaoLinha.icone ?? acaoLinha.titulo}
                           </button>
                         )}
@@ -201,7 +207,7 @@ export default function PrecosGrid<T extends object>({
                         </button>
                         {onExcluir && (
                           <button onClick={() => { if (confirm('Excluir este registro?')) onExcluir(chave(row), { ...(row as Record<string, unknown>) }) }}
-                            className="rounded-md p-1.5 text-foreground/30 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100" title="Excluir">
+                            className="rounded-md p-1.5 text-muted-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive" title="Excluir" aria-label="Excluir">
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         )}
@@ -259,7 +265,7 @@ export default function PrecosGrid<T extends object>({
                   </td>
                 ))}
                 <td className="border border-border/50 px-3 py-2 text-center whitespace-nowrap">
-                  <span className="inline-flex gap-1">
+                  <span className="inline-flex items-center justify-center gap-1">
                     <button onClick={adicionar} disabled={salvando}
                       className="rounded-md p-1.5 text-emerald-600 hover:bg-emerald-500/10" title="Salvar novo">
                       {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}

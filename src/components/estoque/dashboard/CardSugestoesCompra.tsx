@@ -40,7 +40,7 @@ export function CardSugestoesCompra({ onClick }: Props) {
 
   if (isLoading) {
     return (
-      <div className="rounded-xl border-2 border-primary/35 bg-primary/10 dark:bg-primary/15 shadow-sm p-4 flex flex-col items-center text-center gap-2 animate-pulse">
+      <div className="superficie kpi-tecido border-primary/35 p-4 pb-5 flex flex-col items-center text-center gap-2 animate-pulse">
         <div className="h-7 w-7 rounded-lg bg-primary/20" />
         <div className="h-3 w-32 bg-primary/20 rounded" />
         <div className="h-7 w-8 bg-primary/20 rounded" />
@@ -55,7 +55,7 @@ export function CardSugestoesCompra({ onClick }: Props) {
     <div
       onClick={onClick}
       className={cn(
-        'rounded-xl border-2 border-primary/35 bg-primary/10 dark:bg-primary/15 shadow-sm p-4 flex flex-col items-center text-center gap-2 transition-all',
+        'superficie kpi-tecido border-primary/35 p-4 pb-5 flex flex-col items-center text-center gap-2 transition-all',
         onClick && 'cursor-pointer hover:shadow-md hover:-translate-y-px',
       )}
     >

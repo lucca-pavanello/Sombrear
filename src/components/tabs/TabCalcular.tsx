@@ -33,7 +33,8 @@ export default function TabCalcular() {
   }
 
   return (
-    <div className="space-y-4">
+    // texto dos selects à esquerda, na mesma linha dos campos digitados ao lado
+    <div className="space-y-4 [&_[data-select-texto]]:text-left">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-display text-lg font-bold tracking-tight text-foreground">
           {consulta ? 'Preço na hora' : 'Novo orçamento'}

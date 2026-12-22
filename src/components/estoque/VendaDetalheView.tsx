@@ -53,7 +53,7 @@ export default function VendaDetalheView({ vendaId, onVoltar }: Props) {
       </div>
 
       {/* Dados da venda */}
-      <div className="rounded-xl border bg-card shadow-sm p-5">
+      <div className="superficie p-5">
         <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Dados gerais</p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div>
@@ -78,7 +78,7 @@ export default function VendaDetalheView({ vendaId, onVoltar }: Props) {
       </div>
 
       {/* Itens */}
-      <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+      <div className="superficie superficie-trilho overflow-hidden">
         <div className="px-5 py-3 border-b">
           <p className="text-sm font-semibold">Itens</p>
         </div>

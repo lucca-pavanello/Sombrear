@@ -22,7 +22,7 @@ function MelhorGiroTable() {
   const { data: items = [], isLoading } = useTopMelhorGiro(10)
 
   return (
-    <div className="rounded-xl border-2 bg-card shadow-sm overflow-hidden">
+    <div className="superficie superficie-trilho overflow-hidden">
       <div className="border-b px-4 py-3">
         <p className="text-sm font-semibold">Top 10 — Melhor Giro</p>
         <p className="text-xs text-muted-foreground">Mais vendidos nos últimos 90 dias</p>
@@ -67,7 +67,7 @@ function PiorGiroTable() {
   const { data: items = [], isLoading } = useTopPiorGiro(10)
 
   return (
-    <div className="rounded-xl border-2 bg-card shadow-sm overflow-hidden">
+    <div className="superficie superficie-trilho overflow-hidden">
       <div className="border-b px-4 py-3">
         <p className="text-sm font-semibold">Top 10 — Pior Giro</p>
         <p className="text-xs text-muted-foreground">Maior valor parado em estoque</p>

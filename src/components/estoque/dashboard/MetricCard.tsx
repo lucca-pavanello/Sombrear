@@ -13,14 +13,14 @@ interface Props {
 
 const variantCls = {
   primary: {
-    card: 'border-primary/35 bg-primary/10 dark:bg-primary/15',
+    card: 'border-primary/35 bg-card',
     label: 'text-muted-foreground/70',
     iconWrap: 'bg-primary/15 text-primary',
     valueDef: 'text-foreground',
     sub: 'text-muted-foreground/60',
   },
   secondary: {
-    card: 'border-primary/20 bg-primary/5 dark:bg-primary/8',
+    card: 'border-primary/20 bg-card',
     label: 'text-muted-foreground/70',
     iconWrap: 'bg-primary/15 text-primary',
     valueDef: 'text-foreground',
@@ -41,7 +41,7 @@ export default function MetricCard({ title, value, subtitle, icon: Icon, variant
     <div
       onClick={onClick}
       className={cn(
-        'rounded-xl border-2 shadow-sm p-4 flex flex-col items-center text-center gap-2 transition-all',
+        'superficie kpi-tecido p-4 pb-5 flex flex-col items-center text-center gap-2 transition-all',
         v ? v.card : 'bg-card',
         onClick && 'cursor-pointer hover:shadow-md hover:-translate-y-px',
       )}

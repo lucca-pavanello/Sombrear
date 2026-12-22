@@ -28,12 +28,8 @@ export function BotaoMaisEstoque({ sub, aberto, onClick, onMouseDown }: {
       aria-expanded={aberto}
       aria-controls={ID_GAVETA}
       title={nome ? `Mais: ${nome}` : 'Mais telas'}
-      className={cn(
-        'relative flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap transition-all duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
-        aceso ? 'bg-card text-primary shadow-elevated'
-          : aberto ? 'bg-card/60 text-foreground'
-          : 'text-muted-foreground hover:text-foreground hover:bg-card/50',
-      )}
+      data-ativa={aceso || aberto}
+      className="lamina-aba"
     >
       <MoreHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
       <span className="hidden sm:inline">{nome ? `Mais: ${nome}` : 'Mais'}</span>
@@ -59,7 +55,7 @@ export default function GavetaMaisEstoque({ sub, onEscolher, onFechar }: {
 
   const aberta = nomeNaGaveta(sub)
   return (
-    <div id={ID_GAVETA} className="-mt-3 mb-6 rounded-xl border bg-card px-4 py-3 shadow-sm">
+    <div id={ID_GAVETA} className="-mt-3 mb-6 superficie px-4 py-3">
       <div className="flex items-start gap-3">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">{FRASE_GAVETA_MAIS}</p>
         <button type="button" onClick={onFechar} aria-label="Fechar"

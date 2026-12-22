@@ -1,10 +1,11 @@
-import { useState, useMemo, useRef } from 'react'
+import { Fragment, useState, useMemo, useRef } from 'react'
 import { Check, AlertCircle, Upload, X, ImageOff, Pencil, CalendarX } from 'lucide-react'
 import { AvisoAcionavel } from '@/components/shared/CabecalhoAba'
 import { useMlTendencias, useMlAnuncios } from '@/hooks/useMlSemanal'
 import { avisoLeituraDomingo, diaMes, ultimaSemana } from '@/lib/estoque/avisos'
 import { cn, formatCurrency } from '@/lib/utils'
 import { tbl } from './shared/tableStyles'
+import { cartao } from '@/components/shared/estilos'
 import MlSemanaCard from './MlSemanaCard'
 import { useEstoqueSobras } from '@/hooks/useEstoqueSobras'
 import { usePrecosMl, useSalvarPrecoMl, acharPrecoMl, precoDoAnuncio, type PrecoMl } from '@/hooks/usePrecosMl'
@@ -147,7 +148,7 @@ export default function MercadoLivreView({ toast }: Props) {
       <MlSemanaCard />
 
       {/* Prontidão: o número que diz se dá pra começar ou não */}
-      <div className={cn(tbl.container, 'px-5 py-4')}>
+      <div className={cn(cartao, 'px-5 py-4')}>
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <span className="font-display text-sm font-semibold">
             {prontos.length} de {tecidos.length} tecidos prontos para anunciar
@@ -186,9 +187,8 @@ export default function MercadoLivreView({ toast }: Props) {
                 const completo = !!t.preco && t.fotos.length === TIPOS_FOTO.length
                 const estaAberto = aberto === t.chave
                 return (
-                  <>
+                  <Fragment key={t.chave}>
                     <tr
-                      key={t.chave}
                       onClick={() => abrir(t)}
                       className={cn(tbl.tbodyRow, 'cursor-pointer')}
                     >
@@ -226,7 +226,7 @@ export default function MercadoLivreView({ toast }: Props) {
                     </tr>
 
                     {estaAberto && (
-                      <tr key={t.chave + '-painel'}>
+                      <tr>
                         <td colSpan={6} className="border-b bg-muted/20 px-5 py-4">
                           <div className="grid gap-5 md:grid-cols-[minmax(0,300px)_1fr]">
                             {/* Preço */}
@@ -322,7 +322,7 @@ export default function MercadoLivreView({ toast }: Props) {
                         </td>
                       </tr>
                     )}
-                  </>
+                  </Fragment>
                 )
               })}
 

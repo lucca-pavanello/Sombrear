@@ -279,7 +279,12 @@ export default function ListaPedidos({ data, loading, error, onRefetch, toast, o
             </button>
           )}
         </div>
-        <div className="relative min-w-0 md:mx-auto md:w-80">
+        <JanelaDados className="hidden md:ml-auto md:flex md:justify-end" />
+      </div>
+
+      {/* Filtros */}
+      <div className="flex flex-wrap items-center gap-2 md:flex-nowrap md:gap-3">
+        <div className="relative min-w-0 w-full md:order-1 md:w-auto md:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/60" aria-hidden="true" />
           <input id="filter-search-input" type="search" value={busca} onChange={(e) => setBusca(e.target.value)}
             placeholder="Cliente ou telefone…" aria-label="Buscar pedido por cliente ou telefone"
@@ -291,11 +296,6 @@ export default function ListaPedidos({ data, loading, error, onRefetch, toast, o
             </button>
           )}
         </div>
-        <JanelaDados className="hidden md:flex md:justify-end" />
-      </div>
-
-      {/* Filtros */}
-      <div className="flex items-center gap-2">
         <div className={cn(segmentado.trilho, 'min-w-0 flex-1 md:w-fit md:flex-none')} role="tablist" aria-label="Filtrar por status">
           {STATUS_PRINCIPAIS.map((s) => (
             <button key={s.id} type="button" role="tab" aria-selected={status === s.id} onClick={() => trocarStatus(s.id)}
@@ -305,10 +305,10 @@ export default function ListaPedidos({ data, loading, error, onRefetch, toast, o
             </button>
           ))}
         </div>
-        {seletorPeriodo('ml-auto hidden md:flex')}
+        {seletorPeriodo('hidden md:order-2 md:flex')}
         <BotaoIcone ref={funil} rotulo="Mais filtros" ativo={menu || periodo !== 'tudo' || status === 'sem-custo'}
           aria-haspopup="dialog" aria-expanded={menu} onClick={() => setMenu((m) => !m)}
-          className={cn('relative h-9 w-9 shrink-0 border border-border', !admin && 'md:hidden')}>
+          className={cn('relative h-9 w-9 shrink-0 border border-border bg-card md:order-3', !admin && 'md:hidden')}>
           <Filter className="h-4 w-4" aria-hidden="true" />
           {(periodo !== 'tudo' || status === 'sem-custo') && (
             <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-card md:hidden" aria-hidden="true" />

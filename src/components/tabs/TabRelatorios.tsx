@@ -16,7 +16,7 @@
  */
 import { useMemo, useState } from 'react'
 import { dataVenda, ehTeste, ehVenda, noPeriodo, receita } from '@/lib/analises/base'
-import { ChevronRight, FileDown, Users } from 'lucide-react'
+import { FileDown, Users } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Orcamento } from '@/lib/supabase'
 import { useCrmLeads, mapaLeadsPorTelefone, acharLeadPorTelefone, normalizarTelefone } from '@/hooks/useAgenteIA'
@@ -34,6 +34,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect'
 import DatePicker from '@/components/ui/DatePicker'
 import { Button } from '@/components/ui/primitives'
 import JanelaDados from '@/components/orcamentos/JanelaDados'
+import { AcoesDaArea } from '@/components/shared/CabecalhoArea'
 import AvisoErro from '@/components/shared/AvisoErro'
 import OrcamentosFechadosCard from '@/components/orcamentos/OrcamentosFechadosCard'
 
@@ -94,7 +95,7 @@ function porVendedor(data: Orcamento[], faixa: ReturnType<typeof intervaloAtual>
 function Esqueleto() {
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Carregando os relatórios">
-      <div className="grid gap-6 rounded-2xl border bg-card p-6 shadow-sm lg:grid-cols-[1fr_1.25fr]">
+      <div className="grid gap-6 superficie p-6 lg:grid-cols-[1fr_1.25fr]">
         <div className="space-y-3">
           <div className="h-3 w-40 rounded skeleton-shimmer" />
           <div className="h-12 w-64 rounded skeleton-shimmer" />
@@ -109,7 +110,7 @@ function Esqueleto() {
       {[0, 1, 2].map(i => (
         <div key={i}>
           <div className="h-4 w-40 rounded skeleton-shimmer" />
-          <div className="mt-3 h-56 rounded-xl border bg-card shadow-sm" />
+          <div className="mt-3 h-56 superficie" />
         </div>
       ))}
     </div>
@@ -222,16 +223,7 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
 
   return (
     <div className="space-y-6" ref={containerRef}>
-      <div className="flex flex-col items-center gap-2 text-center">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-medium text-foreground/40">Dashboard</span>
-          <ChevronRight className="h-3 w-3 text-foreground/30" aria-hidden="true" />
-          <span className="text-xs font-medium text-primary">Relatórios</span>
-        </div>
-        <h2 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">Relatórios</h2>
-      </div>
-
-      <div className="sticky top-2 z-20 mx-auto flex w-fit flex-wrap items-center justify-center gap-2 rounded-xl border border-border bg-card/95 px-3 py-2 shadow-sm backdrop-blur">
+      <AcoesDaArea area="relatorios">
         <CustomSelect className="w-44 py-2" value={periodo} onChange={setPeriodo} options={PERIODOS} />
         {periodo === 'custom' && (
           <>
@@ -243,7 +235,7 @@ export default function TabRelatorios({ data, isLoading, error, resetKey, focoRe
           {!baixando && <FileDown className="h-4 w-4" aria-hidden="true" />}
           PDF
         </Button>
-      </div>
+      </AcoesDaArea>
 
       {/* O foco por vendedor vale para os pedidos, nunca para as conversas (o CRM não tem dono) */}
       {focoResponsavel && (

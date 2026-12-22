@@ -5,7 +5,7 @@ import {
   STATUS_CONVERTIDO, type CrmLead, type OrcamentoIA,
 } from '@/hooks/useAgenteIA'
 import { useOrcamentos } from '@/hooks/useOrcamentos'
-import { cn, formatCurrency, valorNumerico } from '@/lib/utils'
+import { cn, formatCurrency, formatMedida, valorNumerico } from '@/lib/utils'
 import { Button } from '@/components/ui/primitives'
 import SeloOrigem, {
   ORIGENS, SEM_ORIGEM, CANAIS_DO_DADO, GOOGLE_SITE, acharOrigem, acharCanal, contarGoogleSite,
@@ -227,11 +227,8 @@ function KpiCard({ label, value, icon: Icon, sub, attention, destaque, delay, fo
   const tom = attention ? 'amber' : 'primario'
   return (
     <div
-      className={cn('animate-in fade-in-0 slide-in-from-bottom-4 duration-500 hover:shadow-md cursor-default',
-        kpi.cartao,
-        forca === 'forte'
-          ? 'border-primary/35 bg-primary/[0.09] dark:bg-primary/[0.14]'
-          : 'border-primary/20 bg-primary/[0.045] dark:bg-primary/[0.07]')}
+      className={cn('animate-in fade-in-0 slide-in-from-bottom-4 duration-500 cursor-default',
+        kpi.cartao, attention ? kpi.acento.amber : forca === 'forte' && kpi.acento.primario)}
       style={{ animationFillMode: 'both', animationDelay: `${delay}ms` }}
     >
       <div className="flex flex-col items-center text-center gap-0.5">
@@ -808,7 +805,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
     )
     return (
       <div className="space-y-5" aria-busy="true" aria-label="Carregando o Agente IA">
-        {ehAdmin && <div className="h-[66px] rounded-xl border bg-card shadow-sm" />}
+        {ehAdmin && <div className="h-[66px] superficie" />}
         <div className="flex flex-col items-center gap-3">
           <span className="h-9 w-72 rounded-xl skeleton-shimmer" />
           <span className="h-[26px] w-96 max-w-full rounded-full skeleton-shimmer" />
@@ -819,7 +816,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
           {linha('pt-1 text-[10px]', 'w-28')}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[0, 1, 2, 3].map(cartaoKpi)}</div>
         </div>
-        <div className="rounded-xl border bg-card p-5 shadow-sm">
+        <div className="superficie p-5">
           {linha('mb-3 text-sm', 'w-72 max-w-full')}
           <div className="grid grid-cols-[1fr_4.5rem_1fr] items-center gap-x-2 gap-y-2 sm:grid-cols-[1fr_9rem_1fr] sm:gap-x-3">
             {linha('text-[10px]', 'w-20')}<span />{linha('text-[10px] justify-end', 'w-14')}
@@ -832,7 +829,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
             ))}
           </div>
         </div>
-        <div className="h-96 rounded-xl border bg-card shadow-sm" />
+        <div className="h-96 superficie" />
       </div>
     )
   }
@@ -951,7 +948,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
 
 
       {/* ── Tabela de Leads ── */}
-      <div id="leads-agente" className="scroll-mt-20 rounded-xl border bg-card shadow-sm">
+      <div id="leads-agente" className="scroll-mt-20 superficie">
         <CabecalhoLista
           icone={Bot}
           titulo="Leads"
@@ -1015,7 +1012,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
           ) : (
             <>
               {/* Desktop */}
-              <div className="hidden md:block overflow-x-auto">
+              <div className="relative hidden md:block overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className={tabela.theadRow}>
@@ -1232,7 +1229,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                                               <FileText className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
                                               {o.modelo ? <span className="font-medium">{o.modelo}</span> : !o.ambiente && <span className="text-muted-foreground">—</span>}
                                               {o.largura && o.altura && (
-                                                <span className="tabular-nums text-muted-foreground">{o.largura}×{o.altura}m</span>
+                                                <span className="tabular-nums text-muted-foreground">{formatMedida(o.largura, o.altura)}</span>
                                               )}
                                               {/* valor sempre no mesmo lugar: sem ele as pastilhas ficavam desencontradas */}
                                               <span className={cn('ml-auto tabular-nums',
@@ -1489,7 +1486,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
       {errorOrc && (
         <AvisoErro mensagem="Não consegui ler os orçamentos da IA agora." aoTentar={() => void refetchOrc()} />
       )}
-      <div className="rounded-xl border bg-card shadow-sm">
+      <div className="superficie">
         <CabecalhoLista
           icone={FileText}
           titulo="Orçamentos da IA"
@@ -1509,7 +1506,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
             </div>
           ) : (
             <>
-              <div className="hidden md:block overflow-x-auto">
+              <div className="relative hidden md:block overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className={tabela.theadRow}>
@@ -1564,7 +1561,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                             </span>
                           </td>
                           <td className="px-4 py-2.5 tabular-nums whitespace-nowrap">
-                            {o.largura && o.altura ? `${o.largura}×${o.altura}m` : <span className="text-muted-foreground">—</span>}
+                            {o.largura && o.altura ? formatMedida(o.largura, o.altura) : <span className="text-muted-foreground">—</span>}
                             {o.quantidade && o.quantidade > 1 ? <span className="text-muted-foreground"> ×{o.quantidade}</span> : null}
                           </td>
                           <td className="px-4 py-2.5">
@@ -1602,7 +1599,7 @@ export default function TabAgenteIA({ resetKey }: { resetKey?: number } = {}) {
                         {total > 0 && <span className="shrink-0 text-sm font-bold tabular-nums">{formatCurrency(total)}</span>}
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {o.largura && o.altura ? `${o.largura}×${o.altura}m · ` : ''}{o.tecido ?? ''}
+                        {o.largura && o.altura ? `${formatMedida(o.largura, o.altura)} · ` : ''}{o.tecido ?? ''}
                         {o.quantidade ? ` · ${o.quantidade}un` : ''} · {fmtDate(o.created_at)}
                       </p>
                     </div>

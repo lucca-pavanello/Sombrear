@@ -28,7 +28,7 @@ Tokens HSL em `src/index.css` (`:root` + `.dark`), mapeados no `tailwind.config.
 ## Espaçamento & raio
 
 - Escala Tailwind (múltiplos de 4px); gaps padrão: `gap-3` em grids de KPI, `gap-4` em forms, `px-4 py-3` em células.
-- Raios: `rounded-xl` para cards, `rounded-lg` para botões/inputs, `rounded-full` para pills/badges (`--radius: 0.75rem`).
+- Raios: cards usam `.superficie` (5px em cima, 16px embaixo; ver Persiana), `rounded-lg` para botões/inputs, `rounded-full` para pills/badges (`--radius: 0.75rem`).
 
 ## Primitivas base (`src/components/ui/primitives.tsx`)
 
@@ -52,17 +52,42 @@ Campo, tabela e controle segmentado têm **uma** receita, com valor exato, neste
 | `<tr>` do tbody | `tabela.tr` | `border-b border-border/60 last:border-0 hover:bg-muted/20` |
 | `<td>` | `tabela.td` / `tdApagado` | `px-4 py-3 text-sm` / 12px apagado pra data e id |
 | régua vertical | `tabela.regua` | `border-r border-border/40` — **opcional**, só em tabela larga e numérica (Estoque, Agente IA) |
+| matriz de marcação | `tabela.theadRowMatriz/thMatriz/reguaMatriz` | Permissões: cabeçalho `bg-muted` + `border-b-2`, título 12px bold centrado, divisória cheia, colunas de mesma largura |
 | segmentado | `segmentado.trilho/item/ativo/inativo` | trilho `rounded-xl bg-muted/60 p-1`; ativo **`bg-card text-primary`** — nunca `bg-primary` (primária cheia é botão de ação, não seleção) |
-| card | `cartao` | `rounded-xl border border-border bg-card shadow-sm` — filtros usam o mesmo, **sem `border-2`** |
+| card | `cartao` | `.superficie` (ver Persiana) — filtros usam o mesmo, **sem `border-2`** |
 | card de KPI | `kpi.cartao/acento/chip/rotulo/valor/sub` | composição da Lista: **centrado, chip do ícone em cima, rótulo 11px caixa alta, número `text-2xl font-display`**. Acento = `border-{cor}/25 + bg-{cor}/[0.07]`, cor é significado (primário/emerald/amber/neutro). Estoque mantém a composição dele (tem tendência) com a mesma tipografia |
 
 **Alinhamento de coluna: tudo centrado** — cabeçalho e célula. É o que a Lista, Fechamento, Agente IA, Estoque, Relatórios e Custos fazem (Custos foi alinhado em 2026-08-19). Matrizes de preço A×L do admin mantêm a grade inteira (são planilha de verdade).
 
 **Atenção numa linha = banho de fundo, nunca listra lateral.** `bg-amber-500/[0.08]` pra "pede humano", `bg-amber-500/5` pra espera longa, `bg-primary/[0.06]` pra "você". O `border-l-2` que existia no Agente IA e no Painel Admin saiu em 2026-08-19.
 
+## Persiana: a linguagem visual (12/2026)
+
+O dash parecia template ("quadradão"). A forma agora vem do que a loja vende; as classes moram em
+`src/index.css`, bloco "Persiana". A luz vem sempre do alto.
+
+| Peça | Classe | Onde |
+|---|---|---|
+| Bandô | `.bando` | barra do topo, grafite nos dois temas; diz onde você está |
+| Lâmina de aba | `.lamina-aba` + `data-ativa` | sub-abas: pendem do bandô, a ativa desce e acende a barra |
+| Régua de ações | `.regua-acoes` (via `AcoesDaArea`) | botões principais da tela, presos no bandô |
+| Tecido | `.superficie` | todo card |
+| Trilho | `.superficie-trilho` | só a tabela ou lista principal da tela, não em card de texto |
+| Barra de peso | `.kpi-tecido` + `[--peso:…]` | número: a cor fica no pé |
+
+- **Pouca linha.** Atrás de texto o tecido é liso. Lâmina desenhada só na beirada do cartão principal da Home
+  (com lâminas em todos os cartões a loja achou confuso, 22/12/2026).
+- **Home é para entrar**: o foco são os cartões das áreas. Orçamento, Conversas, Semanário, Preços e Estoque são
+  cartões; Agente IA e Relatórios são faixas menores no fim. Conteúdo centralizado, e o "Acessar" (`.area-acao`) tem
+  cara de botão e acende com o cartão inteiro. Sem quadro de número: o dono achou inútil ali (22/12/2026).
+- **"Para resolver" e "Próximas entregas"** são avisos: fundo translúcido, sem trilho nem sombra, letra menor. É a única
+  exceção ao `.superficie`, de propósito.
+- Grafite (`--grafite`) é material, não acento: bandô, trilho. Laranja segue só em ícone, texto, barra e luz.
+- Movimento: só `transform`/`opacity`; nada de `backdrop-filter` ou gradiente animado em área grande.
+
 ## Componentes
 
-- **Cards**: `rounded-xl border bg-card shadow-sm`. Acento de variante = borda inteira tingida + banho de fundo sutil (`border-{cor}/25 bg-{cor}/[0.04]`). **Listra lateral (border-l grosso) é proibida.**
+- **Cards**: `superficie`. Acento de variante = a barra de peso no pé (`kpi-tecido` + `[--peso:cor]`), nunca o fundo. **Listra lateral (border-l grosso) é proibida.**
 - **Linhas de alerta em tabela**: banho de fundo (`bg-destructive/[0.07]` etc. — ver `estoque/theme.ts`), nunca listra.
 - **Botões**: primário `bg-primary text-white rounded-lg`; todos com `active:scale-95` + `focus-visible:ring-2 focus-visible:ring-ring/60`.
 - **Loading**: skeleton (`skeleton-shimmer`) espelhando o layout real — nunca spinner no meio do conteúdo. Skeleton e conteúdo usam o MESMO grid (sem layout shift).

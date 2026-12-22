@@ -285,7 +285,7 @@ export default function RegistroVendasView({ toast, responsavel, userId, onVerDe
     <div className="space-y-6">
 
       {/* ── Card do formulário ── */}
-      <div className="rounded-xl border border-gray-200 dark:border-border bg-card shadow-sm p-6">
+      <div className="superficie p-6">
 
         {/* Header interno */}
         <div className="flex items-center justify-center gap-2 mb-5">

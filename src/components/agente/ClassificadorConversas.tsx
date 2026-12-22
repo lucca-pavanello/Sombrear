@@ -121,7 +121,7 @@ export default function ClassificadorConversas({ leads, toast }: Props) {
     .sort((a, b) => b.n - a.n)
 
   return (
-    <div className="rounded-xl border bg-card p-5 shadow-sm">
+    <div className="superficie p-5">
       {/* 11/12 (Lucca): mesmo padrão dos Insights — uma linha por situação, barra forte→fraca,
           clique abre as conversas com o motivo da IA (substitui os chips e o "Por que perdemos") */}
       <div className="mb-4 flex flex-wrap items-center gap-2">

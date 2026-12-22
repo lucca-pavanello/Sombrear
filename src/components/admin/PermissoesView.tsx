@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { useAllProfiles } from '@/hooks/useProfile'
 import { useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
+import { tabela } from '@/components/shared/estilos'
 interface Props {
   toast: (type: 'success' | 'error', message: string) => void
 }
@@ -57,13 +58,14 @@ export default function PermissoesView({ toast }: Props) {
         </p>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-border bg-card">
-        <table className="w-full min-w-[640px] text-sm">
+      <div className="overflow-x-auto superficie superficie-trilho">
+        <table className="w-full min-w-[920px] table-fixed text-sm">
           <thead>
-            <tr className="border-b border-border bg-muted/40">
-              <th className="text-left px-4 py-3 font-semibold text-muted-foreground">Usuário</th>
+            <tr className={tabela.theadRowMatriz}>
+              {/* só esta coluna tem largura: as de módulo dividem o resto por igual (table-fixed) */}
+              <th className={cn(tabela.thMatriz, tabela.reguaMatriz, 'w-[260px]')}>Usuário</th>
               {MODULOS.map(m => (
-                <th key={m.field} className="text-center px-4 py-3 font-semibold text-muted-foreground">{m.label}</th>
+                <th key={m.field} className={cn(tabela.thMatriz, tabela.reguaMatriz)}>{m.label}</th>
               ))}
             </tr>
           </thead>
@@ -74,26 +76,26 @@ export default function PermissoesView({ toast }: Props) {
                 <tr
                   key={p.id}
                   className={cn(
-                    'border-b border-border/50 last:border-0 transition-colors',
+                    'border-b border-border last:border-0 transition-colors',
                     i % 2 === 0 ? 'bg-card' : 'bg-muted/20',
                     'hover:bg-muted/40',
                   )}
                 >
-                  <td className="px-4 py-3">
-                    <div className="flex flex-col gap-0.5">
+                  <td className={cn('px-4 py-3', tabela.reguaMatriz)}>
+                    <div className="flex flex-col gap-0.5 text-center">
                       <span className="font-medium text-foreground leading-tight">
                         {p.full_name || '—'}
                         {isAdminUser && (
                           <span className="ml-1.5 text-[10px] font-semibold text-primary bg-primary/10 rounded px-1 py-0.5">admin</span>
                         )}
                       </span>
-                      <span className="text-xs text-muted-foreground">{p.email}</span>
+                      <span className="truncate text-xs text-muted-foreground" title={p.email}>{p.email}</span>
                     </div>
                   </td>
                   {MODULOS.map(m => {
                     const key = `${p.id}-${m.field}`
                     return (
-                      <td key={m.field} className="px-4 py-3 text-center">
+                      <td key={m.field} className={cn('px-4 py-3 text-center align-middle', tabela.reguaMatriz)}>
                         {isAdminUser ? (
                           <span className="text-xs text-muted-foreground">—</span>
                         ) : (
@@ -103,7 +105,7 @@ export default function PermissoesView({ toast }: Props) {
                             disabled={saving === key}
                             onChange={() => togglePermission(p.id, m.field, p[m.field])}
                             className={cn(
-                              'h-4 w-4 rounded border-border accent-primary cursor-pointer',
+                              'h-4 w-4 rounded border-border align-middle accent-primary cursor-pointer',
                               saving === key && 'opacity-50 cursor-not-allowed',
                             )}
                           />
