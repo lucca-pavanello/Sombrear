@@ -1,30 +1,50 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { ClipboardCheck, ArrowRight, BarChart2, Bot, Calculator, CircleDollarSign, Wallet, Package, ShieldCheck, FileText, CheckCircle2, Clock, TrendingUp, Command, MessagesSquare } from 'lucide-react'
+import { ArrowRight, BarChart2, Bot, Calculator, CircleDollarSign, Wallet, Package, ShieldCheck, CheckCircle2, Command, MessagesSquare } from 'lucide-react'
 import { useProfile } from '@/hooks/useProfile'
 import { useOrcamentos } from '@/hooks/useOrcamentos'
 import { useCrmLeads } from '@/hooks/useAgenteIA'
 import { usePresence } from '@/hooks/usePresence'
 import { useCommandPalette } from '@/hooks/useCommandPalette'
-import { useCountUp } from '@/hooks/useCountUp'
 import CommandPalette from '@/components/shared/CommandPalette'
 import AvatarInitials from '@/components/shared/AvatarInitials'
+import AvisoErro from '@/components/shared/AvisoErro'
+import BotaoCobrar from '@/components/pedidos/BotaoCobrar'
 import { formatCurrency, cn } from '@/lib/utils'
 import { comTransicao } from '@/lib/viewTransition'
 import { ADMIN_EMAIL, ESTOQUE_EMAIL } from '@/lib/constants'
+import { linkWhatsApp } from '@/lib/acompanhar'
+import { resumoInicio, type Entrega } from '@/lib/inicio'
+import type { Pedido } from '@/lib/pedidos'
 
-const CARD_CLS = 'group w-full md:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] bg-card border border-border rounded-2xl md:rounded-3xl p-6 md:p-10 shadow-sm hover:shadow-2xl hover:border-primary/40 hover:-translate-y-1 transition-all flex flex-col items-center text-center relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60'
-const ICON_WRAP_CLS = 'h-14 w-14 md:h-20 md:w-20 rounded-2xl md:rounded-3xl bg-primary/10 flex items-center justify-center mb-4 md:mb-6 group-hover:bg-primary group-hover:scale-105 transition-all'
-const ICON_CLS = 'h-7 w-7 md:h-10 md:w-10 text-primary group-hover:text-white transition-colors'
+/**
+ * As áreas do dia a dia são cartões; Agente IA e Relatórios, que se abre de vez em quando, são
+ * faixas baixas no fim. Cada pessoa vê as áreas que pode, então a largura sai da quantidade:
+ * toda linha fecha as 6 colunas e nenhum cartão sobra sozinho.
+ */
+const VAOS_DIA: Record<number, string[]> = {
+  1: ['sm:col-span-6'],
+  2: ['sm:col-span-3', 'sm:col-span-3'],
+  3: ['sm:col-span-2', 'sm:col-span-2', 'sm:col-span-2'],
+  4: ['sm:col-span-3', 'sm:col-span-3', 'sm:col-span-3', 'sm:col-span-3'],
+  5: ['sm:col-span-3', 'sm:col-span-3', 'sm:col-span-2', 'sm:col-span-2', 'sm:col-span-2'],
+}
+const GRADE = 'grid w-full max-w-5xl grid-cols-1 gap-3 sm:grid-cols-6 sm:gap-4'
 
 type Badge = { label: string; tone: 'primary' | 'amber' }
 
-function AreaCard({ titulo, descricao, icon: Icon, onClick, badge, animIcone, delay = 0, viajando }: {
+function AreaCard({ titulo, descricao, icon: Icon, onClick, badge, animIcone, delay = 0, viajando, vao, principal, faixa }: {
   titulo: string; descricao: string; icon: typeof Calculator; onClick: () => void
   badge?: Badge; animIcone?: string; delay?: number
   /** true enquanto este ícone é o shared element da transição de saída */
   viajando?: boolean
+  /** classe de largura na grade */
+  vao: string
+  /** o cartão escuro, com a persiana */
+  principal?: boolean
+  /** faixa baixa: áreas de consulta */
+  faixa?: boolean
 }) {
   const ref = useRef<HTMLButtonElement>(null)
   const rafRef = useRef(0)
@@ -40,8 +60,8 @@ function AreaCard({ titulo, descricao, icon: Icon, onClick, badge, animIcone, de
       const r = el.getBoundingClientRect()
       const px = (clientX - r.left) / r.width
       const py = (clientY - r.top) / r.height
-      el.style.setProperty('--tilt-y', `${(px - 0.5) * 6}deg`)
-      el.style.setProperty('--tilt-x', `${(0.5 - py) * 5}deg`)
+      el.style.setProperty('--tilt-y', `${(px - 0.5) * 4}deg`)
+      el.style.setProperty('--tilt-x', `${(0.5 - py) * 4}deg`)
       el.style.setProperty('--glow-x', `${px * 100}%`)
       el.style.setProperty('--glow-y', `${py * 100}%`)
     })
@@ -54,41 +74,58 @@ function AreaCard({ titulo, descricao, icon: Icon, onClick, badge, animIcone, de
   }
 
   return (
-    <button ref={ref} onClick={onClick} onMouseMove={onMove} onMouseLeave={onLeave}
-      className={cn(CARD_CLS, 'home-enter tilt-card')}
+    <button ref={ref} onClick={onClick} onMouseMove={faixa ? undefined : onMove} onMouseLeave={faixa ? undefined : onLeave}
+      className={cn(
+        'group superficie area-card home-enter relative flex items-center gap-4 p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        faixa ? 'area-faixa sm:gap-3 sm:px-4 sm:py-3.5' : 'tilt-card sm:flex-col sm:gap-0 sm:p-6 sm:text-center',
+        principal && 'area-principal', vao,
+      )}
       style={{ '--enter-delay': `${delay}ms` } as React.CSSProperties}>
+      {/* só o cartão principal tem persiana, e só na beirada: a luz atrás, as lâminas abrem no hover */}
+      {principal && <>
+        <span className="area-luz" aria-hidden="true" />
+        <span className="area-laminas" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, i) => <i key={i} style={{ '--n': i } as React.CSSProperties} />)}
+        </span>
+      </>}
+
+      <span className={cn('flex shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105',
+        faixa ? 'h-11 w-11 sm:h-10 sm:w-10' : 'h-11 w-11 sm:h-16 sm:w-16 sm:rounded-2xl',
+        principal ? 'bg-white/10 text-[hsl(30_95%_68%)] ring-1 ring-white/15' : 'bg-primary/10 text-primary')}
+        style={viajando ? ({ viewTransitionName: 'icone-area' } as React.CSSProperties) : undefined}>
+        <Icon className={cn('h-6 w-6', faixa ? 'sm:h-5 sm:w-5' : 'sm:h-8 sm:w-8', animIcone)} aria-hidden="true" />
+      </span>
+      <span className={cn('min-w-0 flex-1', !faixa && 'sm:mt-4 sm:flex-none')}>
+        <h2 className={cn('font-display font-bold tracking-tight', faixa ? 'text-base' : 'text-lg sm:text-2xl', !principal && 'text-foreground')}>{titulo}</h2>
+        <span className={cn('mt-0.5 block text-[13px] leading-snug [text-wrap:pretty]',
+          !faixa && 'sm:mx-auto sm:mt-2 sm:max-w-[19rem] sm:text-sm sm:leading-relaxed',
+          principal ? 'text-white/80' : 'text-foreground/65')}>{descricao}</span>
+      </span>
       {badge && (
-        <span className={cn(
-          'absolute top-4 right-4 rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums',
-          badge.tone === 'amber'
-            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
-            : 'bg-primary/12 text-primary'
-        )}>
+        <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold leading-none tabular-nums', !faixa && 'sm:absolute sm:right-4 sm:top-4',
+          principal ? 'bg-[hsl(24_9%_14%)] text-white ring-1 ring-white/20'
+            : badge.tone === 'amber' ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300' : 'bg-muted text-foreground/80')}>
           {badge.label}
         </span>
       )}
-      <div className={ICON_WRAP_CLS}
-        style={viajando ? ({ viewTransitionName: 'icone-area' } as React.CSSProperties) : undefined}>
-        <Icon className={cn(ICON_CLS, animIcone)} />
-      </div>
-      <h2 className="text-lg md:text-2xl font-bold text-foreground mb-2 md:mb-3">{titulo}</h2>
-      <p className="text-sm text-muted-foreground leading-relaxed mb-4 md:mb-8 max-w-xs mx-auto">{descricao}</p>
-      <div className="mt-auto inline-flex items-center text-sm font-medium text-primary">
-        Acessar
-        <ArrowRight className="h-4 w-4 ml-1 group-hover:translate-x-1 transition-transform" />
-      </div>
+      {/* parece botão, mas quem recebe o clique é o cartão inteiro: acende junto com ele */}
+      <span className={cn('flex shrink-0', !faixa && 'sm:mt-auto sm:pt-5')}>
+        <span className={cn('area-acao', faixa && 'area-acao-icone', principal && 'area-acao-cheia')}>
+          <span className={faixa ? 'sr-only' : 'max-sm:sr-only'}>Acessar</span>
+          <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
+        </span>
+      </span>
     </button>
   )
 }
 
-function CardSkeleton() {
+function CardSkeleton({ vao }: { vao: string }) {
   return (
-    <div className={cn(CARD_CLS, 'pointer-events-none')} aria-hidden>
-      <div className="h-14 w-14 md:h-20 md:w-20 rounded-2xl md:rounded-3xl skeleton-shimmer mb-4 md:mb-6" />
-      <div className="h-6 w-32 rounded-lg skeleton-shimmer mb-3" />
-      <div className="h-3 w-48 rounded skeleton-shimmer mb-1.5" />
-      <div className="h-3 w-40 rounded skeleton-shimmer mb-6" />
-      <div className="mt-auto h-4 w-20 rounded skeleton-shimmer" />
+    <div className={cn('superficie flex items-center gap-4 p-4 sm:flex-col sm:gap-0 sm:p-6', vao)} aria-hidden>
+      <div className="h-11 w-11 shrink-0 rounded-xl skeleton-shimmer sm:h-16 sm:w-16" />
+      <div className="h-6 w-32 rounded-lg skeleton-shimmer sm:mt-5" />
+      <div className="h-3 w-44 max-w-full rounded skeleton-shimmer max-sm:hidden sm:mt-3" />
+      <div className="h-10 w-32 rounded-lg skeleton-shimmer max-sm:hidden sm:mt-9" />
     </div>
   )
 }
@@ -107,41 +144,95 @@ function primeiroNome(profile: { full_name?: string | null; email?: string | nul
   return nome ? nome.charAt(0).toUpperCase() + nome.slice(1) : ''
 }
 
-function tempoAtras(iso: string): string {
-  const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
-  if (s < 60) return 'agora'
-  const m = Math.floor(s / 60)
-  if (m < 60) return `há ${m}min`
-  const h = Math.floor(m / 60)
-  if (h < 24) return `há ${h}h`
-  return `há ${Math.floor(h / 24)}d`
+/* ── Avisos do fim da tela: para ver de passagem. Sem trilho, sem sombra e em letra
+   menor, porque o foco daqui são os cartões das áreas. ── */
+
+const PAINEL_CLS = 'min-w-0 overflow-hidden rounded-xl border border-border/60 bg-card/70'
+const MAX_LINHAS = 4
+
+function CabecalhoPainel({ titulo, apoio, acao }: {
+  titulo: string; apoio?: string; acao: { label: string; titulo?: string; onClick: () => void }
+}) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-3 border-b border-border/50 py-1.5 pl-4 pr-2">
+      <div className="min-w-0 sm:flex sm:items-baseline sm:gap-2">
+        <h2 className="shrink-0 text-[13px] font-semibold text-foreground/80">{titulo}</h2>
+        {apoio && <p className="min-w-0 text-xs text-muted-foreground sm:truncate">{apoio}</p>}
+      </div>
+      <button type="button" onClick={acao.onClick} title={acao.titulo}
+        className="group inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+        {acao.label}
+        <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
+      </button>
+    </div>
+  )
 }
 
-function PulsoPill({ icon: Icon, numero, fmt, rotulo, atencao, delay = 0, contar = true }: {
-  icon: typeof FileText; numero: number; fmt?: (n: number) => string
-  rotulo: string; atencao?: boolean; delay?: number; contar?: boolean
-}) {
-  const animado = useCountUp(numero, 700, !contar)
-  const valor = fmt ? fmt(animado) : String(Math.round(animado))
+const oQueE = (p: Pedido) => {
+  const modelos = [...new Set(p.itens.map(o => o.modelo).filter(Boolean))].join(' + ') || '—'
+  return p.itens.length > 1 ? `${modelos} · ${p.itens.length} itens` : modelos
+}
+const haDias = (d: number) => (d === 0 ? 'hoje' : d === 1 ? 'há 1 dia' : `há ${d} dias`)
+const emDias = (d: number) => (d === 0 ? 'hoje' : d === 1 ? 'amanhã' : `em ${d} dias`)
+
+const LINHA_BTN = 'flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60'
+
+/** Pedido parado: a régua embaixo do valor compara com o maior da lista, então a ordem se lê de longe. */
+function LinhaPedido({ pedido: p, maior, comWhatsApp, onClick }: { pedido: Pedido; maior: number; comWhatsApp: boolean; onClick: () => void }) {
   return (
-    <div
-      className={cn(
-        'home-enter flex items-center gap-2 rounded-full border px-3.5 py-1.5 bg-card shadow-sm',
-        atencao ? 'border-amber-500/40' : 'border-border'
+    <li className="flex h-12 items-center gap-3 pr-4 transition-colors hover:bg-muted/40">
+      <button type="button" onClick={onClick} className={cn(LINHA_BTN, 'self-stretch pl-4')}>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-medium leading-tight text-foreground">{p.cliente || 'Sem nome'}</span>
+          {/* falta espaço no celular: quem trunca é o modelo, nunca o tempo */}
+          <span className="flex text-xs text-muted-foreground">
+            <span className="truncate">{oQueE(p)}</span>
+            <span className="shrink-0 whitespace-pre"> · </span>
+            <span className={cn('shrink-0 tabular-nums', p.dias >= 3 && 'font-medium text-amber-700 dark:text-amber-400')}>{haDias(p.dias)}</span>
+          </span>
+        </span>
+        <span className="w-24 shrink-0 text-right sm:w-32">
+          <span className="block text-[13px] font-semibold leading-tight tabular-nums text-foreground/85">{formatCurrency(p.total)}</span>
+          <span className="mt-1.5 block h-[3px] overflow-hidden rounded-full bg-muted" aria-hidden="true">
+            <span className="ml-auto block h-full rounded-full bg-foreground/30" style={{ width: `${maior > 0 ? Math.max(4, (p.total / maior) * 100) : 0}%` }} />
+          </span>
+        </span>
+      </button>
+      {/* coluna fixa: se uma linha da lista tem WhatsApp, todas reservam o lugar e o valor não sai do alinhamento */}
+      {comWhatsApp && (
+        <span className="flex w-9 shrink-0 sm:w-24">
+          <BotaoCobrar pedido={p} className="w-full border-transparent px-2 font-medium max-sm:h-9 max-sm:gap-0 max-sm:px-0 max-sm:text-[0px]" />
+        </span>
       )}
-      style={{ '--enter-delay': `${delay}ms` } as React.CSSProperties}
-    >
-      <Icon className={cn('h-3.5 w-3.5 shrink-0', atencao ? 'text-amber-500' : 'text-primary')} />
-      <span className="text-sm font-bold tabular-nums text-foreground">{valor}</span>
-      <span className="text-xs text-muted-foreground">{rotulo}</span>
-    </div>
+    </li>
+  )
+}
+
+/** Entrega: a data vem primeiro, porque é por ela que se procura. */
+function LinhaEntrega({ entrega: { pedido: p, dia, emDias: d }, onClick }: { entrega: Entrega; onClick: () => void }) {
+  const [ano, mes, num] = dia.split('-').map(Number)
+  return (
+    <li className="h-12 transition-colors hover:bg-muted/40">
+      <button type="button" onClick={onClick} className={cn(LINHA_BTN, 'h-full w-full px-4')}>
+        <span className="w-12 shrink-0 text-xs font-semibold tabular-nums text-foreground/75">
+          {num} {new Date(ano, mes - 1, num).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-medium leading-tight text-foreground">{p.cliente || 'Sem nome'}</span>
+          <span className="block truncate text-xs text-muted-foreground">{oQueE(p)}</span>
+        </span>
+        <span className={cn('shrink-0 text-xs tabular-nums', d <= 1 ? 'font-medium text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
+          {emDias(d)}
+        </span>
+      </button>
+    </li>
   )
 }
 
 export default function HomePage() {
   const navigate = useNavigate()
   const { data: profile, isLoading } = useProfile()
-  const { data: orcamentos = [] } = useOrcamentos()
+  const { data: orcamentos = [], isLoading: carregandoOrc, isError: erroOrc, refetch } = useOrcamentos()
   const { data: leads = [] } = useCrmLeads()
   const others = usePresence(profile ?? null, 'inicio')
   const { open: paletteOpen, close: closePalette } = useCommandPalette()
@@ -154,7 +245,6 @@ export default function HomePage() {
       return 'home-choreo'
     } catch { return 'home-choreo' }
   })
-  const contarPulso = coreo === 'home-choreo'
   const ir = (path: string) => comTransicao(() => navigate(path))
 
   // Ícone que viaja: na IDA marca o card clicado antes da transição e avisa o destino;
@@ -208,83 +298,58 @@ export default function HomePage() {
 
   const noAccess = !isLoading && profile && !canOrcamento && !canEstoque && !canAgenteIA && !canPrecos && !canFechamento && !canConversas && !isAdmin
 
-  // ── Pulso do dia ──
-  const pulso = useMemo(() => {
-    const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
-    const semana = new Date(hoje); semana.setDate(semana.getDate() - 6)
-    const deHoje = orcamentos.filter(o => new Date(o.created_at) >= hoje)
-    const fechadosSemana = orcamentos.filter(o => o.fechado && new Date(o.created_at) >= semana)
-    const cotadoHoje = deHoje.reduce((s, o) => s + (o.valor_venda ?? 0) + (o.instalacao ?? 0), 0)
-    const aguardando = leads.filter(l => {
-      const v = l.status_lead?.toLowerCase().trim() ?? ''
-      return v === 'aguardando_atendimento' || v === 'aguardando_atendente' || v === 'transferido'
-    })
-    // orçamentos recentes que ainda esperam um "fechou/não fechou/sumiu"
-    const semResposta = orcamentos.filter(o => !o.desfecho && !o.fechado
-      && new Date(o.created_at) >= semana).length
-    return { deHoje: deHoje.length, cotadoHoje, fechadosSemana: fechadosSemana.length,
-      aguardando: aguardando.length, semResposta }
-  }, [orcamentos, leads])
+  const resumo = useMemo(() => resumoInicio(orcamentos), [orcamentos])
+  const leadsAguardando = useMemo(() => leads.filter(l => {
+    const v = l.status_lead?.toLowerCase().trim() ?? ''
+    return v === 'aguardando_atendimento' || v === 'aguardando_atendente' || v === 'transferido'
+  }).length, [leads])
 
-  const recentes = useMemo(
-    () => {
-      // Um pedido multi-item vira várias rows no banco (1 por persiana) — agrupa
-      // por cliente+responsável em janela de 15min pra lista não ecoar o mesmo pedido
-      const ordenados = [...orcamentos]
-        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      type Grupo = {
-        id: string; cliente: string; responsavel: string; modelos: string[]
-        itens: number; total: number; fechado: boolean; created_at: string
-      }
-      const grupos: Grupo[] = []
-      for (const o of ordenados) {
-        const t = new Date(o.created_at).getTime()
-        const g = grupos.find(g =>
-          g.cliente === (o.cliente ?? o.responsavel) &&
-          g.responsavel === o.responsavel &&
-          Math.abs(new Date(g.created_at).getTime() - t) < 15 * 60 * 1000
-        )
-        const total = (o.valor_venda ?? 0) + (o.instalacao ?? 0)
-        if (g) {
-          g.itens += 1
-          g.total += total
-          if (o.modelo && !g.modelos.includes(o.modelo)) g.modelos.push(o.modelo)
-          g.fechado = g.fechado || o.fechado === true
-        } else {
-          grupos.push({
-            id: o.id, cliente: o.cliente ?? o.responsavel, responsavel: o.responsavel,
-            modelos: o.modelo ? [o.modelo] : [], itens: 1, total,
-            fechado: o.fechado === true, created_at: o.created_at,
-          })
-        }
-        if (grupos.length >= 8) break
-      }
-      return grupos.slice(0, 4)
-    },
-    [orcamentos]
-  )
+  // o que se mexe todo dia, na ordem de uso
+  const doDia = [
+    canOrcamento && { id: 'orcamento', path: '/orcamentos/calcular-orcamento', titulo: 'Orçamento', icon: Calculator, animIcone: 'icon-press',
+      descricao: 'Calcular preços, gerar propostas, gerenciar planilhas de orçamento e custos.',
+      badge: resumo.feitosHoje > 0 ? { label: `${resumo.feitosHoje} hoje`, tone: 'primary' as const } : undefined },
+    canConversas && { id: 'conversas', path: '/conversas', titulo: 'Conversas', icon: MessagesSquare, animIcone: 'icon-peek',
+      descricao: 'Atender o WhatsApp da loja: responder clientes, pausar a IA e encerrar conversas.' },
+    canFechamento && { id: 'fechamento', path: '/fechamento', titulo: 'Semanário', icon: Wallet, animIcone: 'icon-coin',
+      descricao: 'Vendas efetivadas, quanto vai para a parceira e o que sobra para a loja.' },
+    canPrecos && { id: 'precos', path: '/precos', titulo: 'Tabela de Preços', icon: CircleDollarSign, animIcone: 'icon-coin',
+      descricao: 'Preços, promoções, simulador e o assistente: a fonte central dos orçamentos.' },
+    canEstoque && { id: 'estoque', path: '/estoque', titulo: 'Estoque', icon: Package, animIcone: 'icon-sway',
+      descricao: 'Gerenciar produtos, fornecedores, registrar entradas, vendas e analisar performance.' },
+  ].filter(a => !!a)
+  const deConsulta = [
+    canAgenteIA && { id: 'agente-ia', path: '/agente-ia', titulo: 'Agente IA', icon: Bot, animIcone: 'icon-peek',
+      descricao: 'Leads do WhatsApp e orçamentos da IA.',
+      badge: leadsAguardando > 0 ? { label: `${leadsAguardando} aguardando`, tone: 'amber' as const } : undefined },
+    (canOrcamento || canFechamento) && { id: 'relatorios', path: '/relatorios', titulo: 'Relatórios', icon: BarChart2, animIcone: 'icon-press',
+      descricao: 'Funil por canal, análises e os resumos escritos pela IA.' },
+  ].filter(a => !!a)
 
-  // Só é "atividade" se aconteceu hoje — senão a seção assume que é histórico
-  const temAtividadeHoje = recentes.length > 0 &&
-    (Date.now() - new Date(recentes[0].created_at).getTime()) < 24 * 60 * 60 * 1000
+  const entregas = canFechamento ? resumo.entregas : []
+  const abrirPedido = (p: Pedido) => ir(`/orcamentos/planilha?filtro=sem-resposta&pedido=${encodeURIComponent(p.chave)}`)
 
   const nome = primeiroNome(profile)
   const dataLonga = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
-    <div className={cn('relative min-h-dvh flex flex-col items-center justify-center bg-background px-4 py-10 overflow-hidden', coreo)}>
-      {/* Aurora: dot grid + orbes da marca à deriva (mesma família visual do dash interno) */}
-      <div ref={fundoRef} className="absolute inset-0 -z-10 pointer-events-none" aria-hidden>
+    <div className={cn('relative isolate min-h-dvh flex flex-col items-center justify-center bg-background px-4 pt-16 pb-10 md:pt-12 overflow-hidden', coreo)}>
+      {/* Sol pela persiana: brilho da marca, lâminas de luz e orbes em três profundidades.
+          `fixed` = do tamanho da janela, não da página; e o `isolate` da raiz é o que deixa
+          isto aparecer (sem ele o bg-background cobria o fundo inteiro). */}
+      <div ref={fundoRef} className="ceu fixed inset-0 -z-10 overflow-hidden pointer-events-none" aria-hidden>
+        <div className="ceu-plano" style={{ '--prof': 0.5 } as React.CSSProperties}><div className="ceu-orbe ceu-ambar" /></div>
+        <div className="ceu-plano" style={{ '--prof': 0.9 } as React.CSSProperties}><div className="ceu-laminas" /></div>
+        <div className="ceu-plano" style={{ '--prof': 1.4 } as React.CSSProperties}><div className="ceu-orbe ceu-sol" /></div>
+        <div className="ceu-plano" style={{ '--prof': 2 } as React.CSSProperties}><div className="ceu-orbe ceu-brasa" /></div>
         <div className="dot-grid absolute inset-0" />
-        <div className="aurora-a absolute -top-44 -right-44 h-[560px] w-[560px] rounded-full bg-primary/[0.07] dark:bg-primary/[0.11] blur-3xl" />
-        <div className="aurora-b absolute -bottom-48 -left-44 h-[640px] w-[640px] rounded-full bg-amber-400/[0.06] dark:bg-amber-400/[0.09] blur-3xl" />
       </div>
 
       {/* Perfil: a foto/nome leva à conta (Usuários); não há card para isso */}
       {profile && (
         <button type="button" onClick={() => navigate('/usuarios/minha-conta')}
           title="Minha conta" aria-label="Minha conta"
-          className="home-enter absolute top-4 right-4 md:top-6 md:right-6 inline-flex items-center gap-2 rounded-full border border-border bg-card/80 py-1 pl-1 pr-3 shadow-sm backdrop-blur transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="home-enter absolute z-10 top-4 right-4 md:top-6 md:right-8 inline-flex max-w-[calc(100%-2rem)] items-center gap-2 rounded-full border border-border bg-card py-1 pl-1 pr-3 shadow-sm transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           style={{ '--enter-delay': '60ms' } as React.CSSProperties}>
           <span className="relative">
             <AvatarInitials name={profile.full_name || profile.email} size="sm" />
@@ -294,20 +359,20 @@ export default function HomePage() {
               </span>
             )}
           </span>
-          <span className="text-sm font-medium text-foreground">{nome || 'Minha conta'}</span>
+          <span className="max-w-[10rem] truncate text-sm font-medium text-foreground">{nome || 'Minha conta'}</span>
         </button>
       )}
 
       {/* Logo + saudação */}
-      <div className="text-center mb-8 md:mb-12">
-        <div className="home-logo inline-flex h-16 w-16 md:h-24 md:w-24 rounded-2xl md:rounded-3xl bg-brand-gradient items-center justify-center mb-4 md:mb-6 shadow-brand">
-          <span className="text-white text-3xl md:text-5xl font-bold font-display tracking-tight">S</span>
+      <div className="text-center mb-7 md:mb-8">
+        <div className="home-logo inline-flex h-16 w-16 md:h-20 md:w-20 rounded-2xl md:rounded-3xl bg-brand-gradient items-center justify-center mb-4 md:mb-5 shadow-brand">
+          <span className="text-white text-3xl md:text-4xl font-bold font-display tracking-tight">S</span>
         </div>
-        <h1 className="home-enter font-display text-2xl md:text-4xl font-bold text-foreground tracking-tight"
+        <h1 className="home-enter font-display text-3xl md:text-5xl font-bold text-foreground tracking-tight [text-wrap:balance]"
           style={{ '--enter-delay': '70ms' } as React.CSSProperties}>
           {nome ? `${saudacao()}, ${nome}` : 'Sombrear'}
         </h1>
-        <p className="home-enter text-sm md:text-base text-muted-foreground mt-2 capitalize"
+        <p className="home-enter text-sm md:text-base text-foreground/75 mt-2 first-letter:uppercase"
           style={{ '--enter-delay': '120ms' } as React.CSSProperties}>{dataLonga}</p>
 
         {/* Presença: quem mais está no sistema agora */}
@@ -328,34 +393,8 @@ export default function HomePage() {
         )}
       </div>
 
-      {/* Pulso do dia — números contam de 0 na 1ª visita da sessão */}
-      {(canOrcamento || canAgenteIA) && !noAccess && (
-        <div className="flex flex-wrap justify-center gap-2 mb-8 md:mb-10">
-          {canOrcamento && (
-            <>
-              <PulsoPill icon={FileText} numero={pulso.deHoje} contar={contarPulso} delay={200}
-                rotulo={pulso.deHoje === 1 ? 'orçamento hoje' : 'orçamentos hoje'} />
-              {pulso.cotadoHoje > 0 && (
-                <PulsoPill icon={TrendingUp} numero={pulso.cotadoHoje} fmt={formatCurrency}
-                  contar={contarPulso} delay={250} rotulo="cotado hoje" />
-              )}
-              <PulsoPill icon={CheckCircle2} numero={pulso.fechadosSemana} contar={contarPulso}
-                delay={300} rotulo="fechados na semana" />
-              {pulso.semResposta > 0 && (
-                <PulsoPill icon={ClipboardCheck} numero={pulso.semResposta} contar={contarPulso}
-                  delay={325} rotulo="esperando resposta" atencao />
-              )}
-            </>
-          )}
-          {canAgenteIA && pulso.aguardando > 0 && (
-            <PulsoPill icon={Clock} numero={pulso.aguardando} contar={contarPulso} delay={350}
-              rotulo="leads aguardando" atencao />
-          )}
-        </div>
-      )}
-
       {noAccess ? (
-        <div className="max-w-md w-full rounded-3xl border border-border bg-card p-12 text-center shadow-sm">
+        <div className="superficie max-w-md w-full p-12 text-center">
           <ShieldCheck className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
           <h2 className="text-lg font-bold text-foreground mb-2">Acesso pendente</h2>
           <p className="text-sm text-muted-foreground leading-relaxed">
@@ -363,104 +402,75 @@ export default function HomePage() {
           </p>
         </div>
       ) : isLoading ? (
-        <div className="flex flex-wrap justify-center gap-4 md:gap-6 max-w-5xl w-full">
-          <CardSkeleton /><CardSkeleton /><CardSkeleton />
-        </div>
+        <div className={GRADE}>{VAOS_DIA[5].map((v, i) => <CardSkeleton key={i} vao={v} />)}</div>
       ) : (
-        <div className="flex flex-wrap justify-center gap-4 md:gap-6 max-w-5xl w-full">
-          {canOrcamento && (
-            <AreaCard titulo="Orçamento" icon={Calculator} animIcone="icon-press" delay={260}
-              descricao="Calcular preços, gerar propostas, gerenciar planilhas de orçamento e custos."
-              badge={pulso.deHoje > 0 ? { label: `${pulso.deHoje} hoje`, tone: 'primary' } : undefined}
-              viajando={viajante === 'orcamento'}
-              onClick={() => irArea('orcamento', '/orcamentos/calcular-orcamento')} />
-          )}
-          {canConversas && (
-            <AreaCard titulo="Conversas" icon={MessagesSquare} animIcone="icon-peek" delay={330}
-              descricao="Atender o WhatsApp da loja: responder clientes, pausar a IA e encerrar conversas."
-              viajando={viajante === 'conversas'}
-              onClick={() => irArea('conversas', '/conversas')} />
-          )}
-          {canFechamento && (
-            <AreaCard titulo="Semanário" icon={Wallet} animIcone="icon-coin" delay={400}
-              descricao="Vendas efetivadas, quanto vai para a parceira e o que sobra para a loja."
-              viajando={viajante === 'fechamento'}
-              onClick={() => irArea('fechamento', '/fechamento')} />
-          )}
-          {canPrecos && (
-            <AreaCard titulo="Tabela de Preços" icon={CircleDollarSign} animIcone="icon-coin" delay={435}
-              descricao="Preços, promoções, simulador e o assistente — a fonte central dos orçamentos."
-              viajando={viajante === 'precos'}
-              onClick={() => irArea('precos', '/precos')} />
-          )}
-          {canEstoque && (
-            <AreaCard titulo="Estoque" icon={Package} animIcone="icon-sway" delay={470}
-              descricao="Gerenciar produtos, fornecedores, registrar entradas, vendas e analisar performance."
-              viajando={viajante === 'estoque'}
-              onClick={() => irArea('estoque', '/estoque')} />
-          )}
-          {canAgenteIA && (
-            <AreaCard titulo="Agente IA" icon={Bot} animIcone="icon-peek" delay={505}
-              descricao="Acompanhar os leads do WhatsApp, conversas e orçamentos gerados pela IA."
-              badge={pulso.aguardando > 0 ? { label: `${pulso.aguardando} aguardando`, tone: 'amber' } : undefined}
-              viajando={viajante === 'agente-ia'}
-              onClick={() => irArea('agente-ia', '/agente-ia')} />
-          )}
-          {(canOrcamento || canFechamento) && (
-            <AreaCard titulo="Relatórios" icon={BarChart2} animIcone="icon-press" delay={522}
-              descricao="Funil por canal, análises e os resumos escritos pela IA — da semana ou do período que você pedir."
-              viajando={viajante === 'relatorios'}
-              onClick={() => irArea('relatorios', '/relatorios')} />
-          )}
-          {/* Usuários não tem card: entra-se pela foto/nome no topo */}
+        // Usuários não tem cartão: entra-se pela foto/nome no topo
+        <div className={GRADE}>
+          {doDia.map(({ id, path, ...a }, i) => (
+            <AreaCard key={id} {...a} vao={VAOS_DIA[doDia.length][i]} principal={i === 0} delay={260 + i * 45}
+              viajando={viajante === id} onClick={() => irArea(id, path)} />
+          ))}
+          {deConsulta.map(({ id, path, ...a }, i) => (
+            <AreaCard key={id} {...a} faixa vao={deConsulta.length === 1 ? 'sm:col-span-6' : 'sm:col-span-3'} delay={260 + (doDia.length + i) * 45}
+              viajando={viajante === id} onClick={() => irArea(id, path)} />
+          ))}
         </div>
       )}
 
-      {/* Últimos orçamentos (rótulo honesto: só pulsa se houver algo de hoje) */}
-      {canOrcamento && !noAccess && recentes.length > 0 && (
-        <div className="home-enter mt-8 md:mt-10 w-full max-w-5xl"
-          style={{ '--enter-delay': '620ms' } as React.CSSProperties}>
-          <div className="rounded-2xl border border-border bg-card/60 shadow-sm overflow-hidden">
-            <div className="flex items-center gap-2 border-b border-border/60 px-4 py-2.5">
-              {temAtividadeHoje ? (
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-50 animate-ping" />
-                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                </span>
+      {/* Vale ver de passagem; o foco da tela são os cartões acima */}
+      {!isLoading && !noAccess && (canOrcamento || entregas.length > 0) && (
+        <div className={cn('home-enter mt-12 grid w-full max-w-5xl items-stretch gap-3 sm:gap-4 md:mt-16',
+          canOrcamento && entregas.length > 0 && 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')}
+          style={{ '--enter-delay': '560ms' } as React.CSSProperties}>
+          {canOrcamento && (erroOrc ? (
+            <AvisoErro mensagem="Não consegui carregar os orçamentos." aoTentar={() => refetch()} className="bg-card" />
+          ) : (
+            <section className={PAINEL_CLS}>
+              <CabecalhoPainel titulo="Para resolver"
+                apoio={resumo.esperando.length > MAX_LINHAS
+                  ? `As ${MAX_LINHAS} maiores das ${resumo.esperando.length} propostas sem resposta em 7 dias`
+                  : 'Propostas sem resposta nos últimos 7 dias, maiores primeiro'}
+                acao={{ label: 'Ver todas', titulo: `Abrir as ${resumo.semRespostaTotal} sem resposta, de qualquer data`,
+                  onClick: () => ir('/orcamentos/planilha?filtro=sem-resposta') }} />
+              {carregandoOrc ? (
+                <div className="divide-y divide-border/60" aria-busy="true">
+                  {[0, 1, 2].map(i => (
+                    <div key={i} className="flex h-12 items-center justify-between px-4">
+                      <div className="h-4 w-40 rounded skeleton-shimmer" /><div className="h-4 w-20 rounded skeleton-shimmer" />
+                    </div>
+                  ))}
+                </div>
+              ) : resumo.esperando.length === 0 ? (
+                <div className="flex flex-col items-center gap-1 px-4 py-5 text-center">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-500" aria-hidden="true" />
+                  <p className="text-sm font-medium text-foreground">Nada esperando resposta nesta semana</p>
+                  <p className="text-xs text-muted-foreground">Os orçamentos novos aparecem aqui até virarem venda.</p>
+                </div>
               ) : (
-                <span className="inline-flex h-1.5 w-1.5 rounded-full bg-muted-foreground/40" />
+                <ul className="divide-y divide-border/60">
+                  {resumo.esperando.slice(0, MAX_LINHAS).map(p => (
+                    <LinhaPedido key={p.chave} pedido={p} maior={resumo.esperando[0].total}
+                      comWhatsApp={resumo.esperando.slice(0, MAX_LINHAS).some(x => linkWhatsApp(x))} onClick={() => abrirPedido(p)} />
+                  ))}
+                </ul>
               )}
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                {temAtividadeHoje ? 'Atividade de hoje' : 'Últimos orçamentos'}
-              </p>
-            </div>
-            <div className="divide-y divide-border/50">
-              {recentes.map(g => (
-                <button
-                  key={g.id}
-                  onClick={() => ir('/orcamentos/planilha')}
-                  className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60"
-                >
-                  <AvatarInitials name={g.responsavel} size="xs" />
-                  <span className="min-w-0 flex-1 truncate text-sm text-foreground">
-                    <span className="font-medium">{g.cliente}</span>
-                    <span className="text-muted-foreground">
-                      {' · '}{g.modelos.join(' + ') || '—'}{g.itens > 1 ? ` · ${g.itens} itens` : ''}
-                    </span>
-                  </span>
-                  {g.fechado && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />}
-                  {g.total > 0 && (
-                    <span className="shrink-0 text-sm font-semibold tabular-nums text-foreground">{formatCurrency(g.total)}</span>
-                  )}
-                  <span className="w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{tempoAtras(g.created_at)}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+            </section>
+          ))}
+          {entregas.length > 0 && (
+            <section className={PAINEL_CLS}>
+              <CabecalhoPainel titulo="Próximas entregas"
+                acao={{ label: 'Semanário', onClick: () => ir('/fechamento') }} />
+              <ul className="divide-y divide-border/60">
+                {entregas.slice(0, MAX_LINHAS).map(e => (
+                  <LinhaEntrega key={e.pedido.chave} entrega={e} onClick={() => ir('/fechamento')} />
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       )}
 
-      <p className="home-enter mt-10 flex items-center gap-1.5 text-xs text-muted-foreground/60"
+      <p className="home-enter mt-10 flex items-center gap-1.5 text-xs text-foreground/65"
         style={{ '--enter-delay': '700ms' } as React.CSSProperties}>
         <Command className="h-3 w-3" />
         <kbd className="rounded border border-border bg-muted/50 px-1 py-0.5 text-[10px] font-semibold">K</kbd>

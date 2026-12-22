@@ -168,7 +168,7 @@ export default function TabCalculoCusto({ isLoading, error, toast }: Props) {
 
   if (isLoading) {
     return (
-      <div className="rounded-xl border-2 bg-card shadow-sm animate-pulse">
+      <div className="superficie animate-pulse">
         <div className="border-b px-5 py-4"><div className="h-5 w-48 rounded bg-muted" /></div>
         <div className="p-5 space-y-3">
           {[...Array(5)].map((_, i) => <div key={i} className="h-10 rounded bg-muted" />)}
@@ -311,7 +311,7 @@ export default function TabCalculoCusto({ isLoading, error, toast }: Props) {
       </div>
 
       {/* FiltersBar standalone */}
-      <div className="rounded-xl border border-border bg-card shadow-sm">
+      <div className="superficie">
         {/* Busca sempre visível + toggle filtros */}
         <div className="flex items-center gap-2.5 px-4 py-3">
           <div className="relative flex-1">
@@ -436,7 +436,7 @@ export default function TabCalculoCusto({ isLoading, error, toast }: Props) {
       </div>
 
       {/* Card da tabela */}
-      {custosOpen && <div className="rounded-xl border-2 bg-card shadow-sm">
+      {custosOpen && <div className="superficie">
         <div className="flex items-center justify-between border-b px-5 py-4">
           <h2 className="font-display text-sm font-medium tracking-wide">Planilha de Custos Internos</h2>
           <div className="flex items-center gap-2">

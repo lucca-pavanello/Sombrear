@@ -237,8 +237,8 @@ export default function SobrasTable({ toast }: Props) {
       className={cn(tbl.th, 'group cursor-pointer select-none hover:bg-muted/60')}
       onClick={e => toggleFilter(key, e)}
     >
-      <div className="flex w-full items-center justify-between gap-0.5">
-        <span className="flex-1 text-left">{label}</span>
+      <div className="flex w-full items-center justify-center gap-1">
+        <span>{label}</span>
         {sortKey && (
           <button
             onClick={e => { e.stopPropagation(); toggleSort(sortKey) }}
@@ -272,7 +272,7 @@ export default function SobrasTable({ toast }: Props) {
   return (
     <div className="space-y-4">
       {/* A pergunta que a vendedora faz com o cliente na frente vem antes de tudo */}
-      <section aria-labelledby="sobras-serve" className="rounded-xl border-2 bg-card px-4 py-3 shadow-sm">
+      <section aria-labelledby="sobras-serve" className="superficie px-4 py-3">
         <h3 id="sobras-serve" className="flex items-center gap-2 font-display text-base font-semibold">
           <Ruler className="h-4 w-4 text-primary" aria-hidden="true" /> Tem peça que serve?
         </h3>
@@ -313,8 +313,8 @@ export default function SobrasTable({ toast }: Props) {
       )}
 
       <div className={tbl.container}>
-        <div className={tbl.toolbar}>
-          <div className={tbl.searchWrap}>
+        <div className={cn(tbl.toolbar, 'flex-wrap')}>
+          <div className={cn(tbl.searchWrap, 'max-w-none basis-56')}>
             <Search className={tbl.searchIcon} />
             <input
               value={search}
@@ -339,14 +339,15 @@ export default function SobrasTable({ toast }: Props) {
             onClick={() => exportCsv(`sobras-${new Date().toISOString().slice(0, 10)}.csv`, linhasExport())}
             disabled={!sorted.length}
             title="Baixar em CSV tudo que está filtrado"
-            className="shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-50"
+            aria-label="Baixar em CSV"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-50"
           >
-            <Download className="h-3.5 w-3.5" />
+            <Download className="h-4 w-4" />
           </button>
 
           <button
             onClick={() => { setEditando(null); setFormOpen(true) }}
-            className={cn(tbl.addBtn, 'shrink-0')}
+            className={tbl.addBtn}
           >
             <Plus className="h-4 w-4" /> Nova sobra
           </button>
@@ -413,7 +414,7 @@ export default function SobrasTable({ toast }: Props) {
                         {STATUS_SOBRA[s.status].rotulo}
                       </span>
                     </td>
-                    <td className={cn(tbl.td, 'max-w-[220px] truncate text-left text-xs text-muted-foreground')} title={s.observacao ?? s.origem ?? ''}>
+                    <td className={cn(tbl.td, 'max-w-[220px] truncate text-xs text-muted-foreground')} title={s.observacao ?? s.origem ?? ''}>
                       {s.observacao ?? ''}
                     </td>
                     <td className={tbl.actionTd}>

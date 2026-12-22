@@ -329,8 +329,8 @@ export default function EstoqueProdutosTable({ toast, onNovoProduto, onEditar, o
   return (
     <>
       {/* ── Toolbar ── */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pb-2 justify-center">
-        <div className={tbl.searchWrap}>
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className={cn(tbl.searchWrap, 'max-w-none')}>
           <Search className={tbl.searchIcon} />
           <input
             value={search}
@@ -441,7 +441,7 @@ export default function EstoqueProdutosTable({ toast, onNovoProduto, onEditar, o
                   className={cn(tbl.th, 'cursor-pointer select-none hover:bg-muted/40 transition-colors')}
                   title="Ordenar por nome"
                 >
-                  <span className="flex items-center gap-1">Nome {sortIcon('nome')}</span>
+                  <span className="flex items-center justify-center gap-1">Nome {sortIcon('nome')}</span>
                 </th>
 
                 {/* Tipo */}
@@ -471,8 +471,8 @@ export default function EstoqueProdutosTable({ toast, onNovoProduto, onEditar, o
                   className={cn(tbl.th, 'cursor-pointer hover:bg-muted/60 select-none group')}
                   onClick={(e) => toggleFilter('estoque_atual', e)}
                 >
-                  <div className="flex items-center justify-between gap-0.5 w-full">
-                    <span className="flex-1 text-left">Estoque atual</span>
+                  <div className="flex items-center justify-center gap-1 w-full">
+                    <span>Estoque atual</span>
                     <button
                       onClick={(e) => { e.stopPropagation(); toggleSort('quantidade_atual') }}
                       className="shrink-0 rounded p-0.5 hover:bg-primary/10 transition-colors"
@@ -509,8 +509,8 @@ export default function EstoqueProdutosTable({ toast, onNovoProduto, onEditar, o
                     className={cn(tbl.th, 'cursor-pointer hover:bg-muted/60 select-none group hidden xl:table-cell')}
                     onClick={(e) => toggleFilter('custo_medio', e)}
                   >
-                    <div className="flex items-center justify-between gap-0.5 w-full">
-                      <span className="flex-1 text-left">Custo médio</span>
+                    <div className="flex items-center justify-center gap-1 w-full">
+                      <span>Custo médio</span>
                       <button
                         onClick={(e) => { e.stopPropagation(); toggleSort('custo_unitario') }}
                         className="shrink-0 rounded p-0.5 hover:bg-primary/10 transition-colors"
@@ -535,8 +535,8 @@ export default function EstoqueProdutosTable({ toast, onNovoProduto, onEditar, o
                     className={cn(tbl.th, 'cursor-pointer hover:bg-muted/60 select-none group hidden xl:table-cell')}
                     onClick={(e) => toggleFilter('preco_venda', e)}
                   >
-                    <div className="flex items-center justify-between gap-0.5 w-full">
-                      <span className="flex-1 text-left">Preço venda</span>
+                    <div className="flex items-center justify-center gap-1 w-full">
+                      <span>Preço venda</span>
                       <button
                         onClick={(e) => { e.stopPropagation(); toggleSort('preco_venda') }}
                         className="shrink-0 rounded p-0.5 hover:bg-primary/10 transition-colors"
@@ -561,8 +561,8 @@ export default function EstoqueProdutosTable({ toast, onNovoProduto, onEditar, o
                     className={cn(tbl.th, 'cursor-pointer hover:bg-muted/60 select-none group hidden sm:table-cell')}
                     onClick={(e) => toggleFilter('abc', e)}
                   >
-                    <div className="flex items-center justify-between gap-0.5 w-full">
-                      <span className="flex-1 text-left">ABC</span>
+                    <div className="flex items-center justify-center gap-1 w-full">
+                      <span>ABC</span>
                       <button
                         onClick={(e) => { e.stopPropagation(); toggleSort('classificacao_abc') }}
                         className="shrink-0 rounded p-0.5 hover:bg-primary/10 transition-colors"
@@ -744,7 +744,7 @@ export default function EstoqueProdutosTable({ toast, onNovoProduto, onEditar, o
 
 function FiltroHeader({ label, active }: { label: string; active: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-1.5 w-full">
+    <div className="flex items-center justify-center gap-1.5 w-full">
       <span>{label}</span>
       <Filter className={cn(
         'h-3 w-3 shrink-0 transition-colors',

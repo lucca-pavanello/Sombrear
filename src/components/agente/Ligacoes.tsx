@@ -17,7 +17,7 @@ import { ROTULO_ASSUNTO, ROTULO_WHATSAPP, duracao, filtrarLigacoes, telefoneBoni
 import AvisoErro from '@/components/shared/AvisoErro'
 import EmptyState from '@/components/shared/EmptyState'
 
-const CARTAO = 'rounded-xl border border-border bg-card shadow-sm'
+const CARTAO = 'superficie'
 const EYEBROW = 'text-[11px] font-bold uppercase tracking-wider text-foreground/50'
 /** teto das duas colunas: rolam por dentro e a aba cabe na tela */
 const ALTURA = 'lg:h-[calc(100svh-16rem)] lg:min-h-[28rem]'

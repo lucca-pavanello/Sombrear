@@ -16,7 +16,7 @@ export default function EstoqueAlertasPanel({ alertas, onMovimentar }: Props) {
   const baixos = alertas.filter((a) => a.quantidade_atual > 0)
 
   return (
-    <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+    <div className="superficie overflow-hidden">
       <button
         onClick={() => setOpen((v) => !v)}
         className="w-full flex items-center px-5 py-4 hover:bg-muted/40 transition-colors"

@@ -261,7 +261,7 @@ export default function FornecedoresTable({ toast }: Props) {
     <>
       {/* Toolbar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pb-3 justify-center">
-        <div className={tbl.searchWrap}>
+        <div className={cn(tbl.searchWrap, 'max-w-none')}>
           <Search className={tbl.searchIcon} />
           <input
             value={search}
@@ -373,8 +373,8 @@ export default function FornecedoresTable({ toast }: Props) {
                   className={cn(tbl.th, 'cursor-pointer hover:bg-muted/60 select-none group')}
                   onClick={e => toggleFilter('prazo_entrega', e)}
                 >
-                  <div className="flex items-center justify-between gap-0.5 w-full">
-                    <span className="flex-1 text-left">Prazo entrega</span>
+                  <div className="flex items-center justify-center gap-1 w-full">
+                    <span>Prazo entrega</span>
                     <button
                       onClick={(e) => { e.stopPropagation(); toggleSort('prazo_entrega_dias') }}
                       className="shrink-0 rounded p-0.5 hover:bg-primary/10 transition-colors"

@@ -152,7 +152,7 @@ export function CustomSelect({ value, onChange, options, placeholder = 'Selecion
           className,
         )}
       >
-        <span className="flex-1 text-center truncate">
+        <span data-select-texto className="flex-1 text-center truncate">
           {value ? (getLbl(options.find(o => getVal(o) === value) ?? value)) : placeholder}
         </span>
         <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground/50 transition-transform duration-200', open && 'rotate-180')} />

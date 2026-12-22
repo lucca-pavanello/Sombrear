@@ -5,7 +5,7 @@ import SeloStatus from '@/components/agente/SeloStatus'
 import SeloTemperatura from '@/components/agente/SeloTemperatura'
 import { normalizarTelefone, useCrmLeads, useOrcamentosIA, type CrmLead, type OrcamentoIA } from '@/hooks/useAgenteIA'
 import { nomeDaConversa, telefoneLegivel, type Conversa } from '@/lib/conversas/lista'
-import { cn, formatCurrency, formatDate } from '@/lib/utils'
+import { cn, formatCurrency, formatDate, formatMedida } from '@/lib/utils'
 import { BotaoIcone, Iniciais } from './pecas'
 import { SeletorAtendente } from './Atendente'
 
@@ -143,7 +143,7 @@ export default function DetalheLead({ conversa, fechar, provisoria = false }: { 
                         <span className="shrink-0 text-sm font-bold tabular-nums">{formatCurrency(totalDoOrcamento(o))}</span>
                       </div>
                       <p className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">
-                        {formatDate(o.created_at)}{o.largura && o.altura ? ` · ${o.largura} × ${o.altura} m` : ''}{o.ambiente ? ` · ${o.ambiente}` : ''}
+                        {formatDate(o.created_at)}{o.largura && o.altura ? ` · ${formatMedida(o.largura, o.altura)}` : ''}{o.ambiente ? ` · ${o.ambiente}` : ''}
                       </p>
                     </li>
                   ))}

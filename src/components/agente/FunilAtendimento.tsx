@@ -108,7 +108,7 @@ export function FunilAtendimento({ funil }: { funil: Funil }) {
   ]
 
   return (
-    <div className="rounded-xl border bg-card p-5 shadow-sm sm:p-6">
+    <div className="superficie p-5 sm:p-6">
       <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">Funil do atendimento</p>
@@ -129,7 +129,7 @@ export function FunilAtendimento({ funil }: { funil: Funil }) {
         // No celular a persiana ocupa a largura toda e os textos descem pra baixo dela (order),
         // cada um com o quadradinho da cor da sua lâmina. Lado a lado, o texto ficava mais
         // alto que a lâmina e abria buraco no funil.
-        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
           {/* bandô: o trilho de cima da persiana */}
           <div className="mb-1.5 h-2 rounded-full bg-foreground/80 shadow-sm" aria-hidden="true" />
           <div className="hidden sm:block" />

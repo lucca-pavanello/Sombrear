@@ -107,7 +107,7 @@ export default function EstoqueAnalises({ resetKey }: { resetKey?: number } = {}
   return (
     <div className="space-y-6">
       {/* Insights textuais */}
-      <div className="rounded-xl border-2 bg-card shadow-sm p-4 space-y-2">
+      <div className="superficie p-4 space-y-2">
         <h3 className="text-sm font-semibold">Insights Automáticos</h3>
         <ul className="space-y-1.5">
           {insights.map((insight, i) => (
@@ -120,7 +120,7 @@ export default function EstoqueAnalises({ resetKey }: { resetKey?: number } = {}
       </div>
 
       {/* Consumo Mensal */}
-      <div className="rounded-xl border-2 bg-card shadow-sm p-4">
+      <div className="superficie p-4">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-semibold">Consumo Mensal</h3>
           <div className={segmentado.trilho}>
@@ -153,7 +153,7 @@ export default function EstoqueAnalises({ resetKey }: { resetKey?: number } = {}
       </div>
 
       {/* Top produtos movimentados */}
-      <div className="rounded-xl border-2 bg-card shadow-sm p-4">
+      <div className="superficie p-4">
         <h3 className="text-sm font-semibold mb-4">Top 10 Produtos Mais Consumidos (90 dias)</h3>
         {loadingTop ? (
           <div className="h-52 flex items-center justify-center text-sm text-muted-foreground">Carregando…</div>
@@ -184,7 +184,7 @@ export default function EstoqueAnalises({ resetKey }: { resetKey?: number } = {}
 
       {/* Dias de estoque restantes */}
       {diasEstoque.length > 0 && (
-        <div className="rounded-xl border-2 bg-card shadow-sm p-4">
+        <div className="superficie p-4">
           <h3 className="text-sm font-semibold mb-4">Projeção de Dias de Estoque</h3>
           <p className="text-xs text-muted-foreground mb-3">Baseado no consumo médio dos últimos 60 dias.</p>
           <div className="space-y-3">

@@ -72,7 +72,7 @@ export default function FollowupControle({ toast }: { toast: (t: 'success' | 'er
   const teto = config.followup_teto_dia ?? '3'
 
   return (
-    <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+    <div className="superficie overflow-hidden">
       <div className="flex items-center gap-2 border-b border-border/60 bg-muted/20 px-4 py-2.5">
         <MessageCircleReply className="h-3.5 w-3.5 text-primary" />
         <p className="text-[11px] font-bold uppercase tracking-wider text-foreground/50">

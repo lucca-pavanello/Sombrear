@@ -57,12 +57,12 @@ export default function Resumo({
 
   return (
     <section aria-label="Resumo do período" className="space-y-3">
-      <div className="overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/[0.08] via-card to-card shadow-sm dark:from-primary/[0.13]">
+      <div className="overflow-hidden superficie border-primary/35">
         <div className="grid gap-6 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:p-6">
           {/* esquerda: o número forte e os três que clareiam */}
           <div className="flex flex-col justify-center gap-6">
             <div className="text-center sm:text-left">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-primary/80">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                 Faturamento · {rotuloPeriodo.toLowerCase()}
               </p>
               <p className="mt-1 font-display text-4xl font-bold leading-none tracking-tight text-primary sm:text-5xl">
@@ -88,7 +88,7 @@ export default function Resumo({
           </div>
 
           {/* direita: a curva dos seis meses */}
-          <div className="flex min-w-0 flex-col rounded-xl border border-border/60 bg-card/80 p-3 sm:p-4">
+          <div className="flex min-w-0 flex-col rounded-xl border border-border/60 bg-muted/30 p-3 sm:p-4">
             <div className="mb-1 flex items-baseline justify-between gap-2">
               <p className="text-[11px] font-bold uppercase tracking-wider text-foreground/50">
                 <InfoTooltip label="Últimos 6 meses"

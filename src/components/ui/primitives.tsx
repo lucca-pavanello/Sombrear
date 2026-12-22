@@ -69,9 +69,9 @@ export function SectionTitle({ icon: Icon, children, right, className }: {
   className?: string
 }) {
   return (
-    <div className={cn('flex items-center gap-2', className)}>
+    <div className={cn('flex flex-wrap items-center gap-x-2 gap-y-1.5', className)}>
       {Icon && <Icon className="h-4 w-4 text-primary" aria-hidden="true" />}
-      <h2 className="font-display text-sm font-semibold tracking-wide text-foreground">{children}</h2>
+      <h2 className="font-display text-base font-bold tracking-tight text-foreground">{children}</h2>
       {right != null && <div className="ml-auto">{right}</div>}
     </div>
   )

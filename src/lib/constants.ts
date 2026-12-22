@@ -6,6 +6,9 @@ export const ESTOQUE_EMAIL = 'luccapavanallo@gmail.com';
 // sem criar a rota correspondente no n8n. ('Teste' existe no n8n mas é só p/ QA.)
 export const RESPONSAVEIS = ['Sombrear', 'Stella', 'Rogério', 'Thais', 'Gregório', 'Sueli', 'Persianas de Fábrica'];
 
+/** Modo TV (botão no topo + tecla P). Desligado a pedido da loja; `true` religa os dois. */
+export const MODO_TV_ATIVO: boolean = false;
+
 export const META_KEY = 'sombrear-meta-mensal';
 
 export const MODELOS = ['Rolo', 'Romeu e Julieta', 'Vertical', 'Horizontal', 'Painel', 'Cortina'];

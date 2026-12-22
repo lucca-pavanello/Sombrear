@@ -8,10 +8,10 @@
 import { Fragment, Suspense, useMemo, useState } from 'react'
 import { lazyComRecarga } from '@/lib/lazyComRecarga'
 import {
-  Check, CheckCircle2, ChevronDown, ChevronRight, Download, HandCoins, Layers, Link2, Loader2,
+  Check, CheckCircle2, ChevronDown, Download, HandCoins, Layers, Link2, Loader2,
   PencilLine, Plus, Trash2, Wallet, X,
 } from 'lucide-react'
-import { cn, formatCurrency, formatDate } from '@/lib/utils'
+import { cn, formatCurrency, formatDate, formatMedida } from '@/lib/utils'
 import {
   useOrcamentos, usePedidos, useUpdatePedido, useVincularItensAoPedido, useExcluirPedido,
 } from '@/hooks/useOrcamentos'
@@ -31,6 +31,7 @@ import ConfirmarExclusaoVenda from '@/components/orcamentos/ConfirmarExclusaoVen
 import { CartaoCustoItem, TabelaCustoItem, descricaoItem } from '@/components/orcamentos/CustoItemAItem'
 import { useProfile } from '@/hooks/useProfile'
 import { ADMIN_EMAIL } from '@/lib/constants'
+import { AcoesDaArea } from '@/components/shared/CabecalhoArea'
 import { campoCompacto, tabela, kpi } from '@/components/shared/estilos'
 
 const TabSimulador = lazyComRecarga(() => import('@/components/tabs/TabSimulador'))
@@ -547,7 +548,7 @@ export default function TabFechamento() {
       (parseFloat(rascunho.parceira.replace(',', '.')) || 0)
     return (
       <Fragment key={o.id}>
-      <tr className={cn(tabela.tr, opts?.sub && 'bg-muted/5', emEdicao && 'bg-primary/[0.04]')}>
+      <tr className={cn(tabela.tr, opts?.sub && 'bg-muted/5', emEdicao && 'bg-muted/50')}>
         <td className="whitespace-nowrap px-3 py-3 text-center text-xs text-muted-foreground tabular-nums">
           <span className="flex items-center justify-center gap-2">
             {selecionando && (
@@ -571,7 +572,7 @@ export default function TabFechamento() {
           {o.tecido && <span className="text-xs">{o.tecido}</span>}
         </td>
         <td className="whitespace-nowrap px-3 py-3 text-center text-xs text-muted-foreground tabular-nums">
-          {o.largura && o.altura ? `${o.largura}×${o.altura}m` : '—'}
+          {o.largura && o.altura ? formatMedida(o.largura, o.altura) : '—'}
           {Number(o.quantidade) > 1 && <span className="ml-1">× {o.quantidade}</span>}
         </td>
         <td className={cn('whitespace-nowrap px-3 py-3 text-center font-semibold tabular-nums text-foreground')}>
@@ -751,34 +752,13 @@ export default function TabFechamento() {
 
   return (
     <>
-      {/* Cabeçalho */}
-      <div className="mb-6 flex flex-col items-center text-center gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs font-medium text-foreground/40">Dashboard</span>
-          <ChevronRight className="h-3 w-3 text-foreground/30" />
-          <span className="text-xs font-medium text-primary">Semanário</span>
-        </div>
-        <div>
-          <h2 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Semanário</h2>
-          <p className="mt-0.5 text-sm text-foreground/50">
-            As vendas efetivadas, quanto vai para a parceira e o que sobra para a loja.
-          </p>
-        </div>
-      </div>
-
-      {/* Filtros + ações */}
-      <div className="mb-4 flex flex-wrap items-center justify-center gap-2 rounded-xl border bg-card px-3 py-2.5 shadow-sm">
+      <AcoesDaArea area="fechamento">
         <CustomSelect className="w-44 py-2" value={periodo}
           onChange={v => { setPeriodo(v); setVendaSumiu(null); if (v !== 'custom') { setDe(''); setAte('') } }} options={PERIODOS} />
         <DatePicker value={de} onChange={v => { setDe(v); if (v) setPeriodo('custom') }}
           placeholder="De" triggerClassName="py-2" className="w-36" />
         <DatePicker value={ate} onChange={v => { setAte(v); if (v) setPeriodo('custom') }}
           placeholder="Até" min={de || undefined} triggerClassName="py-2" className="w-36" />
-        <Button variant="brand" onClick={() => setCalculando(v => !v)}>
-          <Plus className={cn('h-4 w-4 transition-transform duration-200', calculando && 'rotate-45')}
-            aria-hidden="true" />
-          {calculando ? 'Fechar calculadora' : 'Nova venda'}
-        </Button>
         <Button variant={montandoPdf ? 'primary' : 'outline'} onClick={() => setMontandoPdf(v => !v)}
           disabled={vendas.length === 0}>
           <Download className="h-4 w-4" aria-hidden="true" />
@@ -789,7 +769,12 @@ export default function TabFechamento() {
           <Link2 className="h-4 w-4" aria-hidden="true" />
           {selecionando ? 'Cancelar agrupar' : 'Agrupar itens'}
         </Button>
-      </div>
+        <Button variant="brand" onClick={() => setCalculando(v => !v)}>
+          <Plus className={cn('h-4 w-4 transition-transform duration-200', calculando && 'rotate-45')}
+            aria-hidden="true" />
+          {calculando ? 'Fechar calculadora' : 'Nova venda'}
+        </Button>
+      </AcoesDaArea>
 
       {/* Salvou, mas a venda saiu desta lista. Sem isto ela apenas some da tela e quem
           está fechando lança tudo de novo — o pedido 175 virou seis linhas assim. */}
@@ -819,7 +804,7 @@ export default function TabFechamento() {
 
       {/* Monta o PDF: desmarcar uma venda tira ela só do PDF — o Semanário continua igual */}
       {montandoPdf && (
-        <div className="mb-4 flex flex-col items-center gap-2.5 rounded-xl border border-primary/25 bg-primary/[0.03] px-3 py-3 shadow-sm">
+        <div className="mb-4 flex flex-col items-center gap-2.5 superficie border-primary/25 px-3 py-3">
           <p className="text-xs text-muted-foreground">
             Desmarque o que <b className="text-foreground/80">não deve ir no PDF</b>. Aqui no Semanário nada muda.
           </p>
@@ -859,7 +844,7 @@ export default function TabFechamento() {
       )}
 
       {selecionando && (
-        <div className="mb-4 flex flex-wrap items-center justify-center gap-2 rounded-xl border border-primary/25 bg-primary/[0.03] px-3 py-2.5 shadow-sm">
+        <div className="mb-4 flex flex-wrap items-center justify-center gap-2 superficie border-primary/25 px-3 py-2.5">
           <p className="text-xs text-muted-foreground">
             Marque as linhas do mesmo pedido (itens digitados separados por engano) —{' '}
             <b className="text-foreground/80">{selecionados.size} selecionada{selecionados.size !== 1 ? 's' : ''}</b>
@@ -880,7 +865,7 @@ export default function TabFechamento() {
 
       {/* Calculadora — a venda cai direto neste fechamento */}
       {calculando && (
-        <div className="mb-4 rounded-xl border border-primary/25 bg-primary/[0.03] p-4 shadow-sm sm:p-5">
+        <div className="mb-4 superficie border-primary/25 p-4 sm:p-5">
           <Suspense fallback={<p className="py-8 text-center text-sm text-muted-foreground">Carregando calculadora…</p>}>
             <TabSimulador modoVenda aoSalvar={() => refetch()} />
           </Suspense>
@@ -908,7 +893,7 @@ export default function TabFechamento() {
       </div>
 
       {/* Tabela */}
-      <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+      <div className="superficie superficie-trilho overflow-hidden">
         {isLoading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
@@ -918,7 +903,7 @@ export default function TabFechamento() {
             dica="Marque o orçamento como venda na Planilha (coluna Fechado) que ele aparece aqui — venha da IA, do balcão ou de lançamento manual."
             className="px-6 py-14" />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[960px] text-sm [&_td+td]:border-l [&_th+th]:border-l [&_td]:border-border/40 [&_th]:border-border/40">
               <thead>
                 <tr className={tabela.theadRow}>

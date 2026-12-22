@@ -68,7 +68,7 @@ export default function EtapaConferir({ linhas, onChange, ilegivel, produtos, re
       )}
 
       <div className={tabela.container}>
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[820px] text-left">
             <thead>
               <tr className={tabela.theadRow}>

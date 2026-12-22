@@ -78,7 +78,7 @@ function CartaoCanal({ l, i, maiorTaxa, temperatura, total, regua, divisao }: {
   return (
     <li className={cn('flex flex-col rounded-xl border p-4',
       regua ? 'border-dashed border-border bg-muted/20'
-        : forte ? 'border-primary/30 bg-primary/[0.05] dark:bg-primary/[0.09]' : 'border-border bg-card')}>
+        : forte ? 'border-primary/40 bg-card' : 'border-border bg-card')}>
       <div className="flex items-start justify-between gap-2">
         <span className="flex min-w-0 items-center gap-2">
           <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',

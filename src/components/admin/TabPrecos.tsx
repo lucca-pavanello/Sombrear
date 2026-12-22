@@ -8,6 +8,7 @@ import {
   Blinds, Calculator, ChevronDown, Cog, Download, FileSpreadsheet, FileText, Layers, Loader2, Lock, Pencil, Percent, Printer, Ruler, Search, Settings2, Sparkles, Tag, TriangleAlert, Wrench,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { AcoesDaArea } from '@/components/shared/CabecalhoArea'
 import { CabecalhoAba as CabecalhoAbaBase } from '@/components/shared/CabecalhoAba'
 import PrecosGrid, { ColunaDef } from './PrecosGrid'
 import PrecosIA from './PrecosIA'
@@ -94,12 +95,13 @@ export default function TabPrecos({ toast }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* barra única: grupos numa linha só (rola de lado se não couber) + baixar tabelas no canto */}
-      <div className="flex items-end gap-1.5 rounded-xl border border-border/60 bg-muted/50 p-1.5">
+      {/* barra única, presa no bandô: grupos numa linha só (rola de lado se não couber) + baixar tabelas no canto */}
+      <AcoesDaArea area="precos">
+      <div data-larga className="flex w-full min-w-0 items-end gap-1.5">
         <nav ref={barraRef} aria-label="Seções da tabela de preços" className="flex min-w-0 flex-1 items-end overflow-x-auto">
           {grupos.map((g, i) => (
             <div key={g.grupo} className={cn('flex shrink-0 flex-col gap-1', i > 0 && 'ml-2 border-l border-border pl-2 xl:ml-1 xl:pl-1 2xl:ml-2 2xl:pl-2')}>
-              <span className="whitespace-nowrap px-2 text-[10px] font-semibold uppercase leading-none tracking-wider text-muted-foreground/70">{g.grupo}</span>
+              <span className="whitespace-nowrap px-2 text-[10px] font-semibold uppercase leading-none tracking-wider text-muted-foreground">{g.grupo}</span>
               <div className="flex gap-0.5 xl:gap-0 2xl:gap-0.5">
                 {g.abas.map(({ id, label }) => {
                   const Icon = ICONE_ABA[id]
@@ -107,7 +109,7 @@ export default function TabPrecos({ toast }: Props) {
                     <button key={id} onClick={() => setSecao(id)} aria-current={secao === id ? 'page' : undefined}
                       className={cn(
                         'flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] font-semibold transition-colors duration-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 xl:px-1.5 2xl:px-2.5',
-                        secao === id ? 'bg-card text-primary shadow-elevated' : 'text-muted-foreground hover:bg-card/60 hover:text-foreground',
+                        secao === id ? 'bg-muted text-primary' : 'text-foreground/70 hover:bg-muted/60 hover:text-foreground',
                       )}>
                       {/* no desktop o ícone some para os 5 grupos caberem numa linha; ele fica só na barra que rola */}
                       <Icon className="h-4 w-4 shrink-0 xl:hidden" />{label}
@@ -122,6 +124,7 @@ export default function TabPrecos({ toast }: Props) {
           <BotaoBaixarTabelas toast={toast} />
         </div>
       </div>
+      </AcoesDaArea>
 
       <CabecalhoAba key={secao} id={secao} titulo={ABAS_PRECOS.find(a => a.id === secao)!.label} frase={frase}
         onSimulador={() => navigate('/orcamentos/calcular-orcamento?modo=na-hora')} />
@@ -225,7 +228,7 @@ function SecaoTecidos({ salvar, excluir, adicionar, onCriarPromocao }: SecaoProp
   return (
     <div className="space-y-3">
       {semModelo.length > 0 && (
-        <div className="rounded-xl border-2 border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
           <p className="flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-400">
             <TriangleAlert className="h-4 w-4 shrink-0" />
             {semModelo.length} tecido{semModelo.length > 1 ? 's' : ''} sem modelo marcado
@@ -300,7 +303,7 @@ function VinculoModelos({ tecidos, tecido, setTecido }: {
   }
 
   return (
-    <div id="vinculo-modelos" className="scroll-mt-24 rounded-xl border-2 bg-card shadow-sm p-4">
+    <div id="vinculo-modelos" className="scroll-mt-24 superficie p-4">
       <p className="font-display text-sm font-semibold tracking-wide">Em quais modelos cada tecido entra</p>
       <p className="mt-0.5 text-xs text-muted-foreground">
         Um tecido só aparece nos orçamentos dos modelos marcados aqui.
@@ -365,7 +368,7 @@ function SecaoPromocoes({ toast, prefill }: { toast: Props['toast']; prefill?: s
   if (isLoading) return <Carregando />
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border-2 bg-card shadow-sm p-4">
+      <div className="superficie p-4">
         <p className="mb-3 font-display text-sm font-semibold tracking-wide">Nova promoção de tecido</p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
           <CustomSelect className="py-2 sm:col-span-2" value={form.alvo_nome}
@@ -386,7 +389,7 @@ function SecaoPromocoes({ toast, prefill }: { toast: Props['toast']; prefill?: s
         </button>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-sm">
+      <div className="overflow-x-auto superficie">
         <table className="w-full min-w-[600px] text-sm">
           <thead><tr className={tabela.theadRow}>
             <th className={cn(tabela.th, 'text-center')}>Tecido</th>
@@ -545,7 +548,7 @@ function PainelAjustes({ titulo, aviso = 'só mexa aqui se quiser mudar os valor
 }) {
   const [aberto, setAberto] = useState(false)
   return (
-    <div className="rounded-xl border-2 bg-card shadow-sm overflow-hidden">
+    <div className="superficie superficie-trilho overflow-hidden">
       <button onClick={() => setAberto(a => !a)}
         className="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-muted/30 transition-colors">
         <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
@@ -615,7 +618,7 @@ function SecaoCortinas({ salvar, excluir, adicionar }: SecaoProps) {
   return (
     <div className="space-y-5">
       {pendentes.length > 0 && (
-        <div className="rounded-xl border-2 border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
           <p className="font-semibold text-amber-700 dark:text-amber-400">
             {pendentes.length} valor{pendentes.length > 1 ? 'es' : ''} ainda sem preço
           </p>
@@ -736,7 +739,7 @@ function BotaoBaixarTabelas({ toast }: { toast: Props['toast'] }) {
       {aberto && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setAberto(false)} />
-          <div className="absolute right-0 z-20 mt-1 w-80 overflow-hidden rounded-xl border-2 bg-card shadow-lg">
+          <div className="absolute right-0 z-20 mt-1 w-80 overflow-hidden rounded-xl border bg-card shadow-lg">
             <p className="border-b bg-muted/30 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
               Tudo junto
             </p>
@@ -811,7 +814,7 @@ function EscadaCalculada({ titulo, linhas, colunasExtras, altura = 480 }: {
   altura?: number
 }) {
   return (
-    <div className="rounded-xl border-2 bg-card shadow-sm overflow-hidden self-start">
+    <div className="superficie superficie-trilho overflow-hidden self-start">
       <div className="flex items-center border-b bg-muted/40 px-4 py-2">
         <p className="flex-1 text-center text-xs font-semibold uppercase tracking-widest text-muted-foreground">
           {titulo}
@@ -878,7 +881,7 @@ function MatrizRomana({ salvar }: { salvar: SalvarFn }) {
 
   return (
     <div className="space-y-2">
-      <div className="rounded-xl border-2 bg-card shadow-sm overflow-hidden">
+      <div className="superficie superficie-trilho overflow-hidden">
         <div className="border-b bg-muted/40 px-4 py-2.5 text-center">
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             Custo da Romana: largura (em cima) × altura (do lado)

@@ -439,7 +439,7 @@ export default function CatalogoCustosView({ toast }: Props) {
 
       <div className={tbl.container}>
         <div className={tbl.filterRow}>
-          <div className={tbl.searchWrap}>
+          <div className={cn(tbl.searchWrap, 'max-w-none basis-64')}>
             <Search className={tbl.searchIcon} />
             <input
               value={busca}
@@ -450,6 +450,7 @@ export default function CatalogoCustosView({ toast }: Props) {
           </div>
           {grupo === 'acessorio' && (
             <CustomSelect
+              className="w-full py-2 sm:w-56"
               value={categoria}
               onChange={setCategoria}
               options={[
@@ -462,6 +463,7 @@ export default function CatalogoCustosView({ toast }: Props) {
             />
           )}
           <CustomSelect
+            className="w-full py-2 sm:w-56"
             value={fornecedor}
             onChange={setFornecedor}
             options={[
@@ -470,6 +472,7 @@ export default function CatalogoCustosView({ toast }: Props) {
             ]}
           />
           <CustomSelect
+            className="w-full py-2 sm:w-44"
             value={ordem}
             onChange={v => setOrdem(v as Ordem)}
             options={(Object.keys(ROTULO_ORDEM) as Ordem[]).map(o => ({

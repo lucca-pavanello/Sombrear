@@ -152,7 +152,7 @@ export default function LeadTimeView(_: Props) {
       </div>
 
       {/* Tabela + filtros */}
-      <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+      <div className="superficie superficie-trilho overflow-hidden">
         {/* Toolbar */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 border-b px-4 py-3">
           <p className="text-sm font-semibold mr-auto">Todos os produtos</p>

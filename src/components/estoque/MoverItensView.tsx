@@ -108,7 +108,7 @@ export default function MoverItensView({ toast }: Props) {
       </div>
 
       {/* Tabela */}
-      <div className="rounded-xl border-2 bg-card shadow-sm overflow-hidden">
+      <div className="superficie superficie-trilho overflow-hidden">
         {/* Toolbar */}
         <div className="flex items-center gap-2 border-b px-4 py-3">
           <CustomSelect
@@ -294,7 +294,7 @@ function KpiCard({
   }[accent]
 
   return (
-    <div className={`rounded-xl border-2 bg-card shadow-sm px-4 py-3 flex items-center gap-3 ${borderCls}`}>
+    <div className={`superficie px-4 py-3 flex items-center gap-3 ${borderCls}`}>
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted/60">
         {icon}
       </div>

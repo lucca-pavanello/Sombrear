@@ -108,7 +108,7 @@ export default function PontoPedidoView(_: Props) {
       </div>
 
       {/* Tabela */}
-      <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
+      <div className="superficie superficie-trilho overflow-hidden">
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
           <p className="text-sm font-semibold mr-auto">Todos os produtos</p>

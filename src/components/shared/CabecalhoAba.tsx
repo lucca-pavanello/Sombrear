@@ -21,7 +21,7 @@ export function CabecalhoAba({ icone: Icon, titulo, oQueE, destaque, comoFuncion
   const [aberto, setAberto] = useState(false)
   const link = 'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60'
   return (
-    <header className="rounded-xl border-2 bg-card px-4 py-3 shadow-sm">
+    <header className="superficie px-4 py-3">
       <div className="flex flex-wrap items-start gap-x-4 gap-y-1.5">
         <div className="min-w-0 flex-1 basis-72">
           <h2 className="flex items-center gap-2 font-display text-base font-semibold text-foreground">
@@ -59,7 +59,7 @@ export function AvisoAcionavel({ icone: Icon, titulo, children }: {
   icone: LucideIcon; titulo: ReactNode; children?: ReactNode
 }) {
   return (
-    <div role="status" className="rounded-xl border-2 border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+    <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
       <p className="flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-400">
         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />{titulo}
       </p>

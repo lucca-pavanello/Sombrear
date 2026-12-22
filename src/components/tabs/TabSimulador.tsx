@@ -570,7 +570,7 @@ export default function TabSimulador({ modoVenda, aoSalvar, soConsulta }: {
           {/* SEÇÃO 1: Produto */}
           <section>
             <SectionHeader step="1" icon={<Layers className="h-3.5 w-3.5" />} title="Produto" />
-            <div className="mt-3 rounded-xl border border-border bg-card p-4 sm:p-5 shadow-sm space-y-4">
+            <div className="mt-3 superficie p-4 sm:p-5 space-y-4">
               {/* mesma grade do Calcular: Modelo | Tecido, depois Ferragem | Acabamento */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
@@ -831,7 +831,7 @@ export default function TabSimulador({ modoVenda, aoSalvar, soConsulta }: {
           <section className={soConsulta ? 'hidden' : undefined}>
             <SectionHeader step="2" icon={<User className="h-3.5 w-3.5" />} title="Cliente"
               hint="— opcional; vale pra todos os modelos que salvar nesta visita" />
-            <div className="mt-3 rounded-xl border border-border bg-card p-4 sm:p-5 shadow-sm">
+            <div className="mt-3 superficie p-4 sm:p-5">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="relative">
                   <label className={labelCls}>Nome</label>
@@ -878,7 +878,7 @@ export default function TabSimulador({ modoVenda, aoSalvar, soConsulta }: {
         {/* ── COLUNA DIREITA: valor + salvar + salvos da visita ── */}
         <div className="xl:sticky xl:top-24 h-fit space-y-3">
           <div className={cn(
-            'rounded-xl border-2 bg-card p-5 shadow-sm transition-all',
+            'superficie p-5 transition-all',
             ok ? 'border-primary/25' : 'border-border',
             calculando && 'opacity-60',
           )}>
@@ -1128,7 +1128,7 @@ export default function TabSimulador({ modoVenda, aoSalvar, soConsulta }: {
 
           {/* Salvos nesta visita */}
           {salvos.length > 0 && (
-            <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+            <div className="superficie overflow-hidden">
               <div className="flex items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2.5">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-foreground/50">
                   Salvos nesta visita ({salvos.length})

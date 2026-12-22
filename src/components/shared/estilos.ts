@@ -44,22 +44,26 @@ export const campoBusca =
  * dizia "px-4 py-3 em células"; agora o cabeçalho também tem receita.
  */
 export const tabela = {
-  /** wrapper do card que contém a tabela */
-  container: 'rounded-xl border border-border bg-card shadow-sm overflow-hidden',
+  /** wrapper do card que contém a tabela: pende do trilho (é a peça principal da tela) */
+  container: 'superficie superficie-trilho overflow-hidden',
   /** <tr> do thead */
-  theadRow: 'border-b border-border bg-muted/40',
+  theadRow: 'border-b border-border bg-muted/60',
   /** <th> */
-  th: 'px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground whitespace-nowrap',
+  th: 'px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-foreground/70 whitespace-nowrap',
   /** <th> ordenável — soma ao th */
   thOrdenavel: 'cursor-pointer select-none transition-colors hover:text-foreground',
   /** <tr> do tbody */
-  tr: 'border-b border-border/60 last:border-0 transition-colors hover:bg-muted/20',
+  tr: 'border-b border-border/60 last:border-0 transition-colors hover:bg-muted/40',
   /** <td> */
   td: 'px-4 py-3 text-sm align-middle',
   /** célula secundária (data, id): menor e apagada */
   tdApagado: 'px-4 py-3 text-xs text-muted-foreground whitespace-nowrap tabular-nums',
   /** linha vertical entre colunas — OPCIONAL, só em tabela larga com muita coluna numérica */
   regua: 'border-r border-border/40 last:border-r-0',
+  /** matriz (Permissões): cabeçalho marcado e divisória cheia entre colunas */
+  theadRowMatriz: 'border-b-2 border-border bg-muted',
+  thMatriz: 'px-3 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-foreground/85',
+  reguaMatriz: 'border-r border-border last:border-r-0',
   /** <tr> do tfoot */
   tfootRow: 'border-t border-border bg-muted/40',
   tfootCell: 'px-4 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground',
@@ -82,8 +86,8 @@ export const segmentado = {
 
 /* ── Cartão ──────────────────────────────────────────────────────────────── */
 
-/** Card padrão (DESIGN.md §Componentes). Filtros usam o MESMO card — sem border-2. */
-export const cartao = 'rounded-xl border border-border bg-card shadow-sm'
+/** Card padrão: o tecido (`.superficie` em index.css, DESIGN.md §Persiana). Filtros usam o MESMO card. */
+export const cartao = 'superficie'
 
 /* ── Card de KPI ─────────────────────────────────────────────────────────── */
 
@@ -94,19 +98,19 @@ export const cartao = 'rounded-xl border border-border bg-card shadow-sm'
  * passam a usar a mesma composição; o Estoque mantém a dele (tem tendência e
  * sparkline) mas com a MESMA tipografia.
  *
- * Acento = borda inteira tingida + banho de fundo (DESIGN.md) — sem border-2,
- * sem listra.
+ * Acento = a barra de peso no pé do tecido + o número na cor, sobre card branco: cor da
+ * marca nunca é fundo de card (regra da loja).
  */
 export const kpi = {
   /** moldura neutra */
-  cartao: 'rounded-xl border p-4 shadow-sm transition-colors',
+  cartao: 'superficie kpi-tecido p-4 pb-5',
   /** acentos — cor é significado, não categoria */
   acento: {
-    primario: 'border-primary/25 bg-primary/[0.07] dark:bg-primary/[0.12]',
-    emerald:  'border-emerald-500/25 bg-emerald-500/[0.05] dark:bg-emerald-500/[0.08]',
-    amber:    'border-amber-500/30 bg-amber-500/[0.05] dark:bg-amber-500/[0.08]',
-    vermelho: 'border-red-500/25 bg-red-500/[0.05] dark:bg-red-500/[0.08]',
-    neutro:   'border-border bg-card',
+    primario: '[--peso:hsl(var(--primary))]',
+    emerald:  '[--peso:theme(colors.emerald.500)]',
+    amber:    '[--peso:theme(colors.amber.500)]',
+    vermelho: '[--peso:theme(colors.red.500)]',
+    neutro:   '',
   },
   /** chip do ícone (quando houver) */
   chip: 'mb-1.5 inline-flex rounded-lg p-1.5',
@@ -120,7 +124,7 @@ export const kpi = {
   /** rótulo — a mesma tipografia do cabeçalho de tabela */
   rotulo: 'text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate',
   /** o número */
-  valor: 'font-display mt-1 text-2xl font-bold tracking-tight tabular-nums',
+  valor: 'font-display mt-1 text-[1.7rem] leading-tight font-bold tracking-tight tabular-nums',
   valorCor: {
     primario: 'text-primary',
     emerald:  'text-emerald-600 dark:text-emerald-400',

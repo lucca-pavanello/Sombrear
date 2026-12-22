@@ -247,7 +247,7 @@ A Sombrear FAZ limpeza e manutenção em alguns modelos — nunca proponha regra
   const rotuloDelta = rotuloAnterior(periodo)
 
   return (
-    <div className="rounded-xl border bg-card p-5 shadow-sm">
+    <div className="superficie p-5">
       {/* 11/12 (Lucca): título e lado (IA/equipe) numa linha só; a cobertura vai pra linha
           dos controles, ao lado do botão — antes eram 3 faixas empilhadas antes do conteúdo */}
       <div className="mb-4 flex flex-wrap items-center gap-2">

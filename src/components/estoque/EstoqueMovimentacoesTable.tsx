@@ -45,7 +45,7 @@ export default function EstoqueMovimentacoesTable({ defaultTipo = '', headerActi
   const totalPages = Math.ceil(total / PAGE_SIZE)
 
   return (
-    <div className="rounded-xl border-2 bg-card shadow-sm overflow-hidden">
+    <div className="superficie superficie-trilho overflow-hidden">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
         {headerAction && <div className="w-full sm:w-auto sm:ml-auto order-last sm:order-none">{headerAction}</div>}

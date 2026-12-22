@@ -29,7 +29,7 @@ export default function CardSemLocalizacao({ onClick }: Props) {
     <div
       onClick={onClick}
       className={cn(
-        'rounded-xl border-2 border-primary/20 bg-primary/5 dark:bg-primary/8 shadow-sm p-4 flex flex-col items-center text-center gap-2 transition-all',
+        'superficie kpi-tecido border-primary/20 p-4 pb-5 flex flex-col items-center text-center gap-2 transition-all',
         onClick && 'cursor-pointer hover:shadow-md hover:-translate-y-px',
       )}
     >

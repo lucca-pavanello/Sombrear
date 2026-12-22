@@ -159,7 +159,7 @@ export default function EditProfileModal({ mode, targetProfile, onClose, toast, 
         ref={panelRef}
         tabIndex={-1}
         className={isPagina
-          ? 'mx-auto w-full max-w-xl bg-card rounded-2xl border shadow-sm flex flex-col outline-none'
+          ? 'mx-auto w-full max-w-xl superficie flex flex-col outline-none'
           : 'w-full sm:max-w-md bg-card rounded-t-2xl sm:rounded-2xl shadow-elevated max-h-[92dvh] flex flex-col outline-none'}
       >
         {/* Header */}
