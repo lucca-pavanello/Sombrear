@@ -4,7 +4,7 @@
   "id": "EmxIkMe9qybzU20D",
   "nome": "Orçamentos | Rolo Motorizado",
   "ativo": true,
-  "atualizado_no_n8n": "2026-09-24T09:27:49.188Z"
+  "atualizado_no_n8n": "2026-12-17T13:43:36.237Z"
  },
  "nodes": [
   {
@@ -203,7 +203,7 @@
    "parameters": {
     "model": {
      "__rl": true,
-     "value": "muse-spark-1.3-contributor",
+     "value": "muse-ember-1.1",
      "mode": "id"
     },
     "options": {
@@ -225,7 +225,7 @@
    "parameters": {
     "model": {
      "__rl": true,
-     "value": "muse-spark-1.3-contributor",
+     "value": "muse-ember-1.1",
      "mode": "id"
     },
     "options": {

@@ -4,7 +4,7 @@
   "id": "XTzhHWUmv0ewvhh4",
   "nome": "Orçamentos | Supervisor",
   "ativo": true,
-  "atualizado_no_n8n": "2026-10-29T14:10:43.060Z"
+  "atualizado_no_n8n": "2026-12-10T20:43:54.016Z"
  },
  "nodes": [
   {
@@ -300,6 +300,10 @@
       {
        "fieldId": "user_id",
        "fieldValue": "={{ $json.user_id }}"
+      },
+      {
+       "fieldId": "pedido_id",
+       "fieldValue": "={{ ($('Webhook').first().json.body || {}).pedido_id || null }}"
       }
      ]
     }

@@ -4,7 +4,7 @@
   "id": "QdS7PySPhz7WBqOd",
   "nome": "Orçamentos | Double",
   "ativo": true,
-  "atualizado_no_n8n": "2026-09-24T09:27:51.204Z"
+  "atualizado_no_n8n": "2026-12-17T13:43:38.781Z"
  },
  "nodes": [
   {
@@ -204,7 +204,7 @@
    "parameters": {
     "model": {
      "__rl": true,
-     "value": "muse-spark-1.3-contributor",
+     "value": "muse-ember-1.1",
      "mode": "id"
     },
     "options": {
@@ -226,7 +226,7 @@
    "parameters": {
     "model": {
      "__rl": true,
-     "value": "muse-spark-1.3-contributor",
+     "value": "muse-ember-1.1",
      "mode": "id"
     },
     "options": {
